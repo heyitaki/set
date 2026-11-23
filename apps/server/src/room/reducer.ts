@@ -5,6 +5,7 @@ import {
   emptyTypeStats,
   isOver,
   isSet,
+  LOCKOUT_MS,
   newSeed,
   setMask,
   startDeal,
@@ -19,7 +20,6 @@ import {
  */
 
 export const MAX_PLAYERS = 10;
-export const LOCKOUT_MS = 3000;
 /** Bounds `team_add`; more teams than players is never useful. */
 export const MAX_TEAMS = MAX_PLAYERS;
 

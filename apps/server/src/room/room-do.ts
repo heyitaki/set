@@ -106,12 +106,14 @@ export class RoomDO extends Server<Env> {
     else if (emptyKind(this.room) === "lobby") {
       this.room = null;
       await this.ctx.storage.deleteAll();
+      // Sockets admitted but never seated would otherwise outlive the room.
+      for (const c of this.getConnections()) c.close(CLOSE_NO_ROOM, "no such room");
     }
   }
 
   onClose(connection: Connection): void {
     const uid = stateOf(connection)?.uid;
-    if (!uid) return;
+    if (!uid || !this.room) return;
     // A reconnect may open the new socket before the old one closes; the seat stays connected.
     for (const c of this.getConnections(uid))
       if (c.id !== connection.id && stateOf(c)?.admitted) return;
@@ -145,8 +147,7 @@ export class RoomDO extends Server<Env> {
     }
     await this.dispatch({ kind: "message", msg, uid: st.uid, username: st.username });
     // The last seat went to someone else between admission and join.
-    const joined = this.room?.seats.some((x) => x.uid === st.uid);
-    if ((msg as { type?: unknown }).type === "join" && !joined)
+    if ((msg as { type?: unknown } | null)?.type === "join" && !canSeat(this.room, st.uid))
       connection.close(CLOSE_FULL, "room full");
   }
 
@@ -156,6 +157,12 @@ export class RoomDO extends Server<Env> {
 
   onStart(): void {
     this.room = this.ctx.storage.kv.get<RoomState>(STORAGE_KEY) ?? null;
+    // A restart (deploy, crash) drops every socket without an onClose; a seat still marked
+    // connected with no live socket would otherwise block the empty-room alarms forever.
+    const live = new Set([...this.getConnections()].map((c) => stateOf(c)?.uid));
+    for (const seat of this.room?.seats ?? [])
+      if (seat.connected && !live.has(seat.uid))
+        void this.dispatch({ kind: "disconnect", uid: seat.uid });
   }
 
   /** Stores the new state and moves the empty-room alarm when emptiness changed. */

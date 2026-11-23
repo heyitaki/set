@@ -314,6 +314,19 @@ describe("game over the socket", () => {
     back.forEach((c) => c.close());
   });
 
+  it("after a restart, a player who never returns is marked disconnected", async () => {
+    const { clients, code } = await game("gh-a", "gh-b");
+    await runInDurableObject(await stubOf(code), (_o, s) => s.abort("restart")).catch(() => {});
+    await Promise.all(clients.map((c) => c.closed));
+    const back = await connect(code, "gh-a");
+    await back.join();
+    back.close();
+    await until(code, (s) => s?.seats.every((x) => !x.connected) === true);
+    // The 15 s alarm ends the game early, which needs gh-b's seat to read disconnected.
+    expect(await runDurableObjectAlarm(await stubOf(code))).toBe(true);
+    expect((await roomOf(code))?.game).toBeNull();
+  });
+
   it("a late joiner gets score 0 and the smallest team", async () => {
     const { clients, code } = await lobby("alice", "bob", "carol");
     const [alice, bob, carol] = clients;
@@ -463,6 +476,56 @@ describe("game end", () => {
       scores: { "rm-c": 0 },
       teams,
     });
+    clients.forEach((x) => x.close());
+  });
+
+  it("rates teams as teams", async () => {
+    await addUsers("tr-a", "tr-b", "tr-c");
+    const { clients, code } = await lobby("tr-a", "tr-b", "tr-c");
+    const [a, b, c] = clients;
+    a.send({ on: true, type: "team_mode" });
+    a.send({ team: 0, type: "team_join" });
+    b.send({ team: 1, type: "team_join" });
+    c.send({ team: 0, type: "team_join" });
+    await until(code, (s) => s?.teams.flat().length === 3);
+    a.send({ type: "start" });
+    const [{ board }] = await Promise.all(clients.map((x) => x.next("room_state")));
+    // tr-c takes every set, so team 0 (tr-a with tr-c) wins.
+    const [over] = await playOut(clients, board, () => c);
+    // Teammates move together; the loser's ordinal can still rise as sigma shrinks, so mu shows it.
+    expect(over.ratings!["tr-a"]).toEqual(over.ratings!["tr-c"]);
+    expect(over.ratings!["tr-b"].after).toBeLessThan(over.ratings!["tr-a"].after);
+    const [match] = await rows("SELECT * FROM matches WHERE room_code = ?", code);
+    expect(match.team_mode).toBe(1);
+    const players = await rows(
+      "SELECT uid, team_id, rank FROM match_players WHERE match_id = ? ORDER BY uid",
+      match.id,
+    );
+    expect(players).toMatchObject([
+      { rank: 1, uid: "tr-a" },
+      { rank: 2, uid: "tr-b" },
+      { rank: 1, uid: "tr-c" },
+    ]);
+    expect(players[0].team_id).toBe(players[2].team_id);
+    expect(players[1].team_id).not.toBe(players[0].team_id);
+    const mus = await rows("SELECT mu FROM ratings WHERE uid LIKE 'tr-%' ORDER BY uid");
+    expect(mus.map((r) => (r.mu as number) > 25)).toEqual([true, false, true]);
+    clients.forEach((x) => x.close());
+  });
+
+  it("deleting an account after a match removes its uid from the stored timeline", async () => {
+    await addUsers("tl-a", "tl-b");
+    const { board, clients, code } = await game("tl-a", "tl-b");
+    await playOut(clients, board);
+    const res = await exports.default.fetch("http://x/me", {
+      headers: authHeader("tl-a"),
+      method: "DELETE",
+    });
+    expect(res.status).toBe(200);
+    const [match] = await rows("SELECT events_json FROM matches WHERE room_code = ?", code);
+    const timeline = JSON.parse(match.events_json as string) as { by: string | null }[];
+    expect(timeline.length).toBeGreaterThan(0);
+    expect(timeline.every((t) => t.by === null)).toBe(true);
     clients.forEach((x) => x.close());
   });
 
