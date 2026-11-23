@@ -150,6 +150,8 @@ test("a signed-in Challenge a friend creates a fresh challenge and opens the fri
   await flush();
   expect(calls.find((c) => c.url === "/challenges")?.auth).toBe("Bearer token-me");
   expect(router.push).toHaveBeenCalledWith("/c/QRSTUVWX/send");
+  // The challenge screen, with its Play button, sits under the picker.
+  expect(router.replace).toHaveBeenCalledWith("/c/QRSTUVWX");
 });
 
 test("daily leaderboard renders entries, the caller's row below the top, and the friends tab", async () => {

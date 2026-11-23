@@ -15,7 +15,11 @@ export default function StartScreen() {
     if (!requireSignIn()) return;
     setError("");
     try {
-      openSend((await createFreshChallenge(mode, targetMask)).id);
+      const { id } = await createFreshChallenge(mode, targetMask);
+      // The challenge screen (Play, leaderboard) sits under the picker, so the creator can
+      // play it for an entry (req 15) by going back.
+      router.replace(`/c/${id}`);
+      openSend(id);
     } catch {
       setError("Couldn't create the challenge, try again");
     }
