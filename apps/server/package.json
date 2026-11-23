@@ -15,5 +15,8 @@
     "@vitest/snapshot": "^4.1.12",
     "vitest": "^4.1.12",
     "wrangler": "^4.166.0"
+  },
+  "dependencies": {
+    "jose": "^6.2.18"
   }
 }
