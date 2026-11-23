@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { identify } from "./analytics";
 import { api } from "./api";
 import { deleteFirebaseUser, signOut, watchUser } from "./auth";
 import { registerPush, unregisterPush } from "./notifications";
@@ -57,6 +58,7 @@ export function startAccount(): () => void {
   return watchUser((uid) => {
     if (uid === (current?.uid ?? null)) return;
     set(uid ? { uid, username: undefined } : null);
+    identify(uid);
     if (!uid) return;
     void onSignedIn(uid);
     void registerPush(uid);

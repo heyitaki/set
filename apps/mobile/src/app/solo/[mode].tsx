@@ -1,9 +1,10 @@
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Board } from "../../components/Board";
 import { Card } from "../../components/Card";
 import { IsSetDrill, ThirdCardDrill } from "../../components/Drill";
+import { track } from "../../analytics";
 import { currentUid } from "../../auth";
 import { type LocalResult, saveResult } from "../../db";
 import { useBoardGame } from "../../game/useBoardGame";
@@ -32,12 +33,18 @@ export default function SoloScreen() {
   }>();
   const [seed] = useState(() => (isMode(mode) ? seedFor(mode, given, mask) : null));
   const theme = themeById(useSettings().theme);
+  useEffect(() => {
+    if (isMode(mode) && seed) track("mode_started", { mode });
+  }, [mode, seed]);
   if (!isMode(mode) || !seed) return <Redirect href="/" />;
 
   const onFinish = (r: LocalResult) => {
     // A signed-in result joins the sync queue; a guest result stays local (req 27).
     saveResult({ ...r, challengeId: challenge ?? null, uid: currentUid() });
     void syncResults();
+    track("mode_finished", { mode, score: r.score });
+    if (mode === "daily") track("daily_played");
+    if (challenge) track("challenge_played", { mode });
     // Req 29: a played daily drops its reminder.
     if (mode === "daily") void scheduleReminders();
     router.replace(`/results/${r.id}`);

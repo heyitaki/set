@@ -1,5 +1,6 @@
 import { router } from "expo-router";
 import { getAccount } from "./account";
+import { track } from "./analytics";
 import { api } from "./api";
 import { syncResults } from "./sync";
 
@@ -16,8 +17,10 @@ export function requireSignIn(): boolean {
 }
 
 /** "Challenge a friend" from a start screen: a fresh seed for `mode`, with an optional practice mask. */
-export function createFreshChallenge(mode: string, targetMask?: number): Promise<Challenge> {
-  return api<Challenge>("/challenges", { body: { mode, targetMask }, method: "POST" });
+export async function createFreshChallenge(mode: string, targetMask?: number): Promise<Challenge> {
+  const c = await api<Challenge>("/challenges", { body: { mode, targetMask }, method: "POST" });
+  track("challenge_created", { mode });
+  return c;
 }
 
 /**
@@ -26,7 +29,9 @@ export function createFreshChallenge(mode: string, targetMask?: number): Promise
  */
 export async function createChallengeFromResult(resultId: string): Promise<Challenge> {
   await syncResults();
-  return api<Challenge>("/challenges", { body: { resultId }, method: "POST" });
+  const c = await api<Challenge>("/challenges", { body: { resultId }, method: "POST" });
+  track("challenge_created", { mode: c.mode });
+  return c;
 }
 
 /** Opens the friend picker plus share sheet for a created challenge. */

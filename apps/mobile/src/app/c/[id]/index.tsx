@@ -2,6 +2,7 @@ import type { Mode } from "@trios/core";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { track } from "../../../analytics";
 import { api, ApiError } from "../../../api";
 import { openSend, requireSignIn } from "../../../challenges";
 import { Leaderboard } from "../../../components/Leaderboard";
@@ -17,7 +18,12 @@ export default function ChallengeScreen() {
   useEffect(() => {
     let live = true;
     api<Info>(`/challenges/${encodeURIComponent(id)}`, { anonymous: true }).then(
-      (c) => live && setInfo(isMode(c.mode) && c.mode !== "daily" ? c : "missing"),
+      (c) => {
+        if (!live) return;
+        const ok = isMode(c.mode) && c.mode !== "daily";
+        if (ok) track("challenge_opened", { mode: c.mode });
+        setInfo(ok ? c : "missing");
+      },
       (e) => live && setInfo(e instanceof ApiError && e.status === 404 ? "missing" : "error"),
     );
     return () => {

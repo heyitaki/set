@@ -3,6 +3,7 @@ import { Redirect, router, Stack } from "expo-router";
 import { useState } from "react";
 import { Button, StyleSheet, Text, TextInput, View } from "react-native";
 import { useAccount } from "../account";
+import { track } from "../analytics";
 import { api } from "../api";
 
 const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{4}$`);
@@ -20,6 +21,7 @@ export default function PlayScreen() {
     setError(null);
     try {
       const room = await api<{ code: string }>("/rooms", { method: "POST" });
+      track("room_created");
       router.push(`/r/${room.code}`);
     } catch {
       setError("Couldn't create a room. Check your connection.");

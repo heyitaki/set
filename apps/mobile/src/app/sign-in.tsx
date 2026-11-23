@@ -2,6 +2,7 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { track } from "../analytics";
 import {
   clearPendingLink,
   errorCode,
@@ -38,7 +39,7 @@ export default function SignInScreen() {
   // Leaving the screen abandons a pending link.
   useEffect(() => clearPendingLink, []);
 
-  const run = async (attempt: () => Promise<SignInOutcome>) => {
+  const run = async (provider: string, attempt: () => Promise<SignInOutcome>) => {
     if (busy) return;
     setBusy(true);
     setMessage(null);
@@ -46,6 +47,7 @@ export default function SignInScreen() {
       const outcome = await attempt();
       // The root layout sends a first sign-in on to the username picker (req 26).
       if (outcome === "ok") {
+        track("sign_in", { provider });
         if (router.canGoBack()) router.back();
         else router.replace("/");
       } else if (outcome === "conflict") setMessage(CONFLICT);
@@ -79,17 +81,17 @@ export default function SignInScreen() {
         buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
         cornerRadius={10}
         style={styles.apple}
-        onPress={() => run(signInWithApple)}
+        onPress={() => run("apple", signInWithApple)}
       />
       <Button
         testID="sign-in-google"
         label="Sign in with Google"
-        onPress={() => run(signInWithGoogle)}
+        onPress={() => run("google", signInWithGoogle)}
       />
       <Button
         testID="sign-in-facebook"
         label="Sign in with Facebook"
-        onPress={() => run(signInWithFacebook)}
+        onPress={() => run("facebook", signInWithFacebook)}
       />
       <Text style={styles.or}>or with email</Text>
       <TextInput
@@ -114,12 +116,12 @@ export default function SignInScreen() {
         <Button
           testID="email-sign-in"
           label="Sign in"
-          onPress={() => run(() => signInWithEmail(email, password))}
+          onPress={() => run("email", () => signInWithEmail(email, password))}
         />
         <Button
           testID="email-sign-up"
           label="Create account"
-          onPress={() => run(() => signUpWithEmail(email, password))}
+          onPress={() => run("email", () => signUpWithEmail(email, password))}
         />
       </View>
       <Pressable testID="forgot-password" accessibilityRole="button" onPress={reset}>

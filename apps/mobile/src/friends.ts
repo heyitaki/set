@@ -1,3 +1,4 @@
+import { track } from "./analytics";
 import { api, ApiError } from "./api";
 
 const MESSAGES: Record<string, string> = {
@@ -15,6 +16,7 @@ const MESSAGES: Record<string, string> = {
 export async function addFriend(username: string): Promise<string> {
   try {
     const r = await api<{ status: string }>("/friends", { body: { username }, method: "POST" });
+    track("friend_added");
     return MESSAGES[r.status] ?? r.status;
   } catch (e) {
     return (e instanceof ApiError && e.code && MESSAGES[e.code]) || "Couldn't add, try again";

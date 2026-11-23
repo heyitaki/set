@@ -3,6 +3,7 @@ import PartySocket from "partysocket";
 import { useEffect, useReducer, useRef } from "react";
 // Type-only: the protocol types live with the server's reducer (spec Architecture).
 import type { Breakdown, ServerMsg } from "../../server/src/room/reducer";
+import { track } from "./analytics";
 import { idToken } from "./auth";
 import { API_URL } from "./config";
 import { localDate, saveMultiplayerGame } from "./db";
@@ -87,6 +88,7 @@ export function useRoom(code: string, uid: string) {
   const seq = useRef(0);
   /** Last broadcast `v`; null until a `room_state` syncs this connection. */
   const lastV = useRef<number | null>(null);
+  const joined = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -128,6 +130,9 @@ export function useRoom(code: string, uid: string) {
         return;
       }
       if (m.type === "room_state") {
+        // The first snapshot means this hook's join was admitted; reconnects don't count.
+        if (!joined.current) track("room_joined");
+        joined.current = true;
         lastV.current = m.v;
         // A pending claim's reply may have been lost with the old connection.
         r.pending = null;
@@ -161,6 +166,7 @@ export function useRoom(code: string, uid: string) {
           r.pending = null;
           const me = m.breakdown.players.find((p) => p.uid === uid);
           if (me) saveMultiplayerGame({ rank: me.rank, sets: me.sets });
+          track("match_finished", { rank: me?.rank ?? 0, sets: me?.sets ?? 0 });
           return;
         }
         case "player_update":

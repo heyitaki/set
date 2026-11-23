@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { useAccount } from "../account";
+import { track } from "../analytics";
 import { api } from "../api";
 import type { Person } from "../components/FriendPicker";
 import { addFriend } from "../friends";
@@ -58,15 +59,17 @@ function Friends({ username }: { username: string | null }) {
     setStatus(await addFriend(name));
     reload();
   };
-  const act = async (path: string, method: string) => {
+  const act = async (path: string, method: string, onDone?: () => void) => {
     try {
       await api(path, { method });
+      onDone?.();
     } catch {
       setStatus("Couldn't update, try again");
     }
     reload();
   };
-  const accept = (p: Person) => act(`/friends/${encodeURIComponent(p.uid)}/accept`, "POST");
+  const accept = (p: Person) =>
+    act(`/friends/${encodeURIComponent(p.uid)}/accept`, "POST", () => track("friend_added"));
   const remove = (p: Person) => act(`/friends/${encodeURIComponent(p.uid)}`, "DELETE");
 
   const row = (p: Person, actions: [string, (p: Person) => void][]) => (

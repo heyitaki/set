@@ -1,5 +1,6 @@
 import { compareResults, type Mode, randomCode, type RankedResult } from "@trios/core";
 import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
+import { useSyncExternalStore } from "react";
 
 /** A finished solo game or drill as stored on the device (spec Data model). */
 export interface LocalResult extends RankedResult {
@@ -52,6 +53,26 @@ CREATE TABLE IF NOT EXISTS multiplayer_games (
 `;
 
 let db: SQLiteDatabase | null = null;
+
+// Bumped on every stored game and every sync ack, so mounted screens (Home) re-read
+// local rows and refetch server stats.
+let version = 0;
+const listeners = new Set<() => void>();
+function changed() {
+  version++;
+  listeners.forEach((l) => l());
+}
+
+/** Changes whenever a game is stored or the server acknowledges results. */
+export function useGamesVersion(): number {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => version,
+  );
+}
 
 function getDb(): SQLiteDatabase {
   if (!db) {
@@ -129,6 +150,7 @@ export function saveResult(r: LocalResult): void {
       );
     }
   });
+  changed();
 }
 
 export function getResult(id: string): LocalResult | null {
@@ -163,6 +185,8 @@ export function markSynced(uid: string, ids: string[]): void {
     for (const id of ids)
       d.runSync("DELETE FROM sync_queue WHERE result_id = ? AND uid = ?", id, uid);
   });
+  // The server now has these results, so its stats changed too.
+  changed();
 }
 
 /**
@@ -214,6 +238,7 @@ export function saveMultiplayerGame(g: { rank: number; sets: number }): void {
     g.sets,
     g.rank,
   );
+  changed();
 }
 
 /** Every local date with a finished game of any mode, the streak's input (req 35). */
