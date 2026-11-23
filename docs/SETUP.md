@@ -1,3 +1,215 @@
 # Owner setup
 
-Placeholder: Task 24 writes the full post-completion steps here.
+Steps the build loop could not do: accounts, real credentials, deploys, and on-device checks. Each section replaces placeholders that the repo ships with. Run commands from the repo root unless a step says otherwise. Placeholders in angle brackets (`<DOMAIN>`, `<TEAM_ID>`) are values you choose or copy from a console.
+
+The identity constants live in two files that must stay in sync: `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts` (Expo's config loader cannot import TS modules). The Worker's copies are the `vars` in `apps/server/wrangler.jsonc`.
+
+## 1. Apple Developer Program
+
+1. Enroll at https://developer.apple.com/programs/enroll/ and wait for approval.
+2. In Certificates, Identifiers & Profiles, create an App ID with your bundle id (for example `com.<you>.trios`) and enable the Sign in with Apple and Associated Domains capabilities.
+3. Copy the 10-character team id from Membership details.
+4. Replace the placeholders:
+   - `BUNDLE_ID` in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`com.example.trios` today).
+   - `APPLE_TEAM_ID` in `apps/server/wrangler.jsonc` (`XXXXXXXXXX` today). The Worker uses it in `/.well-known/apple-app-site-association`.
+5. Regenerate the native project so the new bundle id lands in Xcode:
+
+```sh
+cd apps/mobile
+npx expo prebuild --platform ios --clean
+```
+
+## 2. Expo account and project (push only)
+
+Expo is used for the push service only. Do not set up EAS Build or EAS Update.
+
+```sh
+cd apps/mobile
+npx expo login
+npx expo whoami
+```
+
+1. Create a project at https://expo.dev (slug `trios`, matching `slug` in `app.config.ts`) and copy its project id (a UUID).
+2. Set `EXPO_PROJECT_ID` in `apps/mobile/src/config.ts`. Push registration is skipped while it is empty.
+3. In the Apple developer console, create an APNs key (Keys, then the plus button, then Apple Push Notifications service). Download the `.p8` file once and note its key id.
+4. On the Expo project page, open Credentials, iOS, your bundle id, and upload the `.p8` key with its key id and your team id.
+
+## 3. Firebase project
+
+1. Create a project at https://console.firebase.google.com and note its project id.
+2. Add an iOS app with your bundle id and download `GoogleService-Info.plist`. Replace the placeholder at `apps/mobile/GoogleService-Info.plist`.
+3. In `apps/mobile/app.config.ts`, set `GOOGLE_IOS_URL_SCHEME` to the plist's `REVERSED_CLIENT_ID` value:
+
+```sh
+/usr/libexec/PlistBuddy -c 'Print :REVERSED_CLIENT_ID' apps/mobile/GoogleService-Info.plist
+```
+
+4. Set `FIREBASE_PROJECT_ID` in `apps/server/wrangler.jsonc` (`demo-trios` today). Leave `AUTH_EMULATOR` at `"false"`; `npm run dev` and the tests override it.
+5. In Authentication, Sign-in method, enable:
+   - Email/Password (the password-reset email template is under Templates).
+   - Apple (needs a Services ID and key from step 1's developer account; follow the console's Apple panel).
+   - Google (enabled from the same panel; it uses the OAuth client Firebase creates for the iOS app).
+   - Facebook (needs the Meta app id and secret from section 4).
+6. Under Authentication, Settings, Authorized domains, add `<DOMAIN>`.
+
+Release builds talk to real Firebase: `USE_AUTH_EMULATOR` in `config.ts` is false when `NODE_ENV` is `production`.
+
+## 4. Google OAuth and Meta app
+
+Google: Firebase creates the iOS OAuth client when you add the iOS app. Confirm it at https://console.cloud.google.com/apis/credentials (an "iOS client" with your bundle id) and fill in the OAuth consent screen (app name, support email, and publishing status "In production" so friends outside the test-user list can sign in).
+
+Facebook:
+
+1. Create an app at https://developers.facebook.com/apps with the "Authenticate and request data from users with Facebook Login" use case.
+2. Add the iOS platform with your bundle id.
+3. Copy the app id and the client token (App settings, Advanced).
+4. Set `FACEBOOK_APP_ID` and `FACEBOOK_CLIENT_TOKEN` in both `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts`.
+5. Paste the app id and app secret into Firebase's Facebook provider, and copy Firebase's OAuth redirect URI into Facebook Login's Valid OAuth Redirect URIs.
+6. Switch the Meta app to Live mode.
+7. Rebuild native config: `cd apps/mobile && npx expo prebuild --platform ios --clean`.
+
+## 5. Cloudflare
+
+### Account, domain, API Worker
+
+1. Create an account at https://dash.cloudflare.com, add your domain, and point its nameservers at Cloudflare.
+2. Log in and note the account id:
+
+```sh
+npx wrangler login
+npx wrangler whoami
+```
+
+3. Set `DOMAIN` to your domain in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`trios.example` today).
+4. Set `API_URL` in `apps/mobile/src/config.ts` to `https://<DOMAIN>` (it points at `wrangler dev` today).
+5. Serve the Worker on the domain by adding this top-level key to `apps/server/wrangler.jsonc`:
+
+```jsonc
+"routes": [{ "pattern": "<DOMAIN>", "custom_domain": true }],
+```
+
+6. Create the API database and paste the printed `database_id` into the `DB` entry of `apps/server/wrangler.jsonc`:
+
+```sh
+npx wrangler d1 create trios
+```
+
+7. Apply migrations and deploy once by hand (CI deploys after that, see section 7):
+
+```sh
+cd apps/server
+npx wrangler d1 migrations apply DB --remote
+npx wrangler deploy
+```
+
+8. Check the universal-links file: `curl -s https://<DOMAIN>/.well-known/apple-app-site-association` should list `<TEAM_ID>.<BUNDLE_ID>`.
+
+Worker secrets: the API Worker has none. Every value it reads is a plain var in `apps/server/wrangler.jsonc` (none are sensitive, including `SENTRY_DSN`). If you add a sensitive value later, remove it from `vars` and set it with `cd apps/server && npx wrangler secret put <NAME>`, so the var and the secret never share a name.
+
+### OTA server (needs Node 24.22.1 or later)
+
+The hot-updater CLI declares Node `^24.22.1`. Check with `node --version` and upgrade first if needed. Deploy only through `npm run deploy:ota`, which uses `apps/ota/wrangler.jsonc`; never use the CLI's own Cloudflare setup wizard, because it deploys the package's bundled config instead of `apps/ota/`.
+
+1. Create the OTA database and bucket:
+
+```sh
+npx wrangler d1 create trios-ota
+npx wrangler r2 bucket create trios-ota
+```
+
+2. In `apps/ota/wrangler.jsonc`, paste the printed `database_id` into the `DB` entry and set `ACCOUNT_ID` to your account id.
+3. Deploy (applies `apps/ota/migrations/` remotely, then deploys the Worker):
+
+```sh
+npm run deploy:ota
+```
+
+4. Note the deployed URL (`https://trios-ota.<subdomain>.workers.dev`, or add a custom domain the same way as the API Worker). Check it: `curl -s <OTA_URL>/version` returns JSON with a `version` field.
+5. Create credentials for the CLI:
+   - An R2 API token with Object Read & Write on `trios-ota` (R2, Manage API tokens). Note its access key id and secret access key.
+   - A Cloudflare API token with D1 Edit permission (My Profile, API Tokens).
+6. Write `apps/mobile/.env.hotupdater` (gitignored; `apps/mobile/hot-updater.config.ts` reads it):
+
+```sh
+HOT_UPDATER_CLOUDFLARE_ACCOUNT_ID=<account id>
+HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME=trios-ota
+HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID=<R2 access key id>
+HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY=<R2 secret access key>
+HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID=<trios-ota database_id>
+HOT_UPDATER_CLOUDFLARE_API_TOKEN=<D1 API token>
+```
+
+`hot-updater.config.ts` already uses the Expo build plugin, the R2 storage plugin, the D1 database plugin, and `plugins: [insights(), apiKeys(), remoteConfig()]` to match the deployed Worker. `api-key create` refuses a config without `apiKeys()`, so keep that entry.
+
+7. Provision the app's client key:
+
+```sh
+cd apps/mobile
+npx hot-updater api-key create --name ios
+```
+
+8. Set `HOT_UPDATER_URL` to the OTA URL and `HOT_UPDATER_API_KEY` to the printed key in `apps/mobile/src/config.ts`. Update checks are skipped while either is empty.
+9. Check that the key authenticates (expect 200; without the header it is 401):
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -H 'x-api-key: <key>' <OTA_URL>/release-catalogs/app-version/ios/production/1.0.0
+```
+
+10. Publish an update after a JS change: `cd apps/mobile && npx hot-updater deploy -p ios`.
+
+## 6. PostHog and Sentry
+
+1. PostHog: create a project at https://posthog.com and copy the project API key. Set `POSTHOG_KEY` in `apps/mobile/src/config.ts`; change `POSTHOG_HOST` if the project is in the EU region (`https://eu.i.posthog.com`).
+2. Sentry: create two projects at https://sentry.io, one React Native and one Cloudflare Workers. Set the React Native DSN as `SENTRY_DSN` in `apps/mobile/src/config.ts` and the Workers DSN as `SENTRY_DSN` in `apps/server/wrangler.jsonc`. Both report nothing while empty.
+3. Debug-symbol upload stays off (`disableAutoUpload: true` in `app.config.ts`). To turn it on, create a Sentry auth token, remove that option, and export `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT` before archiving.
+
+## 7. GitHub and CI deploys
+
+1. Create a private repo and push:
+
+```sh
+gh repo create trios --private --source . --push
+```
+
+2. Create a Cloudflare API token from the "Edit Cloudflare Workers" template, plus D1 Edit permission, and store it:
+
+```sh
+gh secret set CLOUDFLARE_API_TOKEN
+```
+
+3. `.github/workflows/ci.yml` runs typecheck, lint, and tests on pull requests. `.github/workflows/deploy.yml` runs on pushes to `main`: it applies the API Worker's D1 migrations and deploys it (the OTA Worker is deployed by hand with `npm run deploy:ota`).
+4. Push a commit to `main` and confirm the Deploy run is green:
+
+```sh
+gh run list --workflow deploy.yml --limit 1
+gh run watch
+```
+
+## 8. First TestFlight build
+
+1. Regenerate and open the native project:
+
+```sh
+cd apps/mobile
+npx expo prebuild --platform ios --clean
+cd ios && pod install && cd ..
+open ios/Trios.xcworkspace
+```
+
+2. In Xcode, select the Trios target, Signing & Capabilities, choose your team, and keep automatic signing.
+3. Select "Any iOS Device (arm64)", then Product, Archive. In the Organizer, Distribute App, App Store Connect, Upload.
+4. In App Store Connect, create the app record if prompted, wait for the build to finish processing, then under TestFlight create an external group, add the build, and submit it for beta review.
+5. Enable the group's public link and copy it. Set `TESTFLIGHT_URL` in `apps/server/src/links.ts` (`https://testflight.apple.com/join/XXXXXXXX` today) and push so the link fallback pages use it.
+
+## 9. Checks on real phones
+
+Install the TestFlight build on at least two phones and check:
+
+- Latency (req 24): on LTE, run a room with two or more phones and confirm claims feel instant; the target is claim-sent to result-received p95 under 150 ms. `npm run bench:room` covers the local budgets only.
+- Feel: tap response on cards and the find/miss animations on an older and a newer phone.
+- Universal links: open `https://<DOMAIN>/r/<code>`, `https://<DOMAIN>/c/<id>`, and `https://<DOMAIN>/u/<username>` from Messages; each opens the app, and on a phone without the app shows the fallback page with the TestFlight link.
+- QR: scan a friend's profile QR from Friends and confirm the request arrives.
+- Push: friend request and accept, room invite, challenge received, and challenge beaten each arrive; the 10:00 daily reminder fires.
+- OTA: publish a visible JS change with `npx hot-updater deploy -p ios`, relaunch the app twice, and confirm it shows.
+- Password reset: request one from the email sign-in screen and complete it from the email.
+- Sign-in: Apple, Google, Facebook, and email each sign in, and a guest's local results import after the first sign-in.
