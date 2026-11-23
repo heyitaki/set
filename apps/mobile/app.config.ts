@@ -1,0 +1,72 @@
+import type { ExpoConfig } from "expo/config";
+
+// Expo's config loader cannot import TS modules, so these mirror src/config.ts; keep them in sync.
+const APP_NAME = "Trios";
+const BUNDLE_ID = "com.example.trios";
+const DOMAIN = "trios.example";
+const FACEBOOK_APP_ID = "000000000000000";
+const FACEBOOK_CLIENT_TOKEN = "00000000000000000000000000000000";
+const SCHEME = "trios";
+
+// Must match REVERSED_CLIENT_ID in GoogleService-Info.plist.
+const GOOGLE_IOS_URL_SCHEME =
+  "com.googleusercontent.apps.123456789012-abcdefghijklmnopqrstuvwxyz012345";
+
+const config: ExpoConfig = {
+  name: APP_NAME,
+  slug: "trios",
+  scheme: SCHEME,
+  version: "1.0.0",
+  orientation: "portrait",
+  userInterfaceStyle: "automatic",
+  ios: {
+    bundleIdentifier: BUNDLE_ID,
+    supportsTablet: true,
+    googleServicesFile: "./GoogleService-Info.plist",
+    usesAppleSignIn: true,
+    associatedDomains: [`applinks:${DOMAIN}`],
+    infoPlist: {
+      NSCameraUsageDescription: "Scan a friend's QR code to add them.",
+      // iPad would otherwise require every orientation for multitasking.
+      UIRequiresFullScreen: true,
+    },
+  },
+  plugins: [
+    "expo-router",
+    "expo-sqlite",
+    "expo-audio",
+    "expo-localization",
+    ["expo-camera", { cameraPermission: "Scan a friend's QR code to add them." }],
+    "expo-notifications",
+    "expo-apple-authentication",
+    [
+      "expo-build-properties",
+      // RN Firebase 27 needs dynamic frameworks; precompiled modules off keeps RNSentry dynamic.
+      { ios: { useFrameworks: "dynamic", usePrecompiledModules: false } },
+    ],
+    "@react-native-firebase/app",
+    "@react-native-firebase/auth",
+    [
+      "@react-native-google-signin/google-signin",
+      { iosUrlScheme: GOOGLE_IOS_URL_SCHEME, iosDependencyManager: "spm" },
+    ],
+    [
+      "react-native-fbsdk-next",
+      {
+        appID: FACEBOOK_APP_ID,
+        clientToken: FACEBOOK_CLIENT_TOKEN,
+        displayName: APP_NAME,
+        scheme: `fb${FACEBOOK_APP_ID}`,
+        isAutoInitEnabled: false,
+        advertiserIDCollectionEnabled: false,
+        autoLogAppEventsEnabled: false,
+      },
+    ],
+    // No Sentry auth token exists, so the debug-symbol upload phase must not run.
+    ["@sentry/react-native", { disableAutoUpload: true }],
+    "@hot-updater/expo",
+  ],
+  experiments: { typedRoutes: true },
+};
+
+export default config;

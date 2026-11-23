@@ -9,7 +9,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "npm test -w @trios/core && npm test -w @trios/server",
+    "test": "npm test -w @trios/core && npm test -w @trios/server && npm test -w @trios/mobile",
     "bench:room": "echo 'not implemented yet' && exit 1",
     "e2e:ios": "echo 'not implemented yet' && exit 1"
   },
@@ -17,6 +17,7 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.73.0"
