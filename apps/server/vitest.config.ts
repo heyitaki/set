@@ -9,8 +9,7 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
-          // Pinned to the shipped placeholders, so the owner's real values in wrangler.jsonc
-          // (docs/SETUP.md) never change what the tests expect.
+          // Pinned test values, so the real ones in wrangler.jsonc never change what the tests expect.
           bindings: {
             APPLE_TEAM_ID: "XXXXXXXXXX",
             AUTH_EMULATOR: "true",

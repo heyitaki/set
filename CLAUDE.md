@@ -8,7 +8,7 @@
 
 ## Conventions
 
-- Identity constants (`DOMAIN`, `BUNDLE_ID`, Facebook ids) are duplicated in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and the `vars` in `apps/server/wrangler.jsonc`. Change all three together.
+- Identity constants (`DOMAIN`, `BUNDLE_ID`, Facebook ids) are duplicated in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and the `vars` in `apps/server/wrangler.jsonc`. Change all three together. `DOMAIN` carries a path (`akshath.me/set`): the Worker strips it from requests (`basePath` in `apps/server/src/links.ts`) and serves the AASA file at the host root, and the app claims universal links for the host only.
 - Never change values in `apps/mobile/src/themes/*`; they are copied from the card-theme source.
 - Room logic lives in the pure reducer (`apps/server/src/room/reducer.ts`); `RoomDO` only admits sockets, persists, and runs alarms. Mobile imports the room protocol types from it, type-only.
 - `compatibility_date` in `apps/server/wrangler.jsonc` is pinned because the workerd bundled with vitest-pool-workers rejects later dates.

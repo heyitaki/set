@@ -4,10 +4,10 @@ Steps the build loop could not do: accounts, real credentials, deploys, and on-d
 
 The identity constants live in two files that must stay in sync: `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts` (Expo's config loader cannot import TS modules). The Worker's copies are the `vars` in `apps/server/wrangler.jsonc`.
 
-Renaming these does not break the server tests, `bench:room`, or local dev: they pin the shipped placeholders (`apps/server/vitest.config.ts`, and `--var FIREBASE_PROJECT_ID:demo-set` on every `wrangler dev`). Two other places hardcode them and need the same edit:
+Renaming these does not break the server tests, `bench:room`, or local dev: they pin their own values (`apps/server/vitest.config.ts`, and `--var FIREBASE_PROJECT_ID:demo-set` on every `wrangler dev`). Two other places hardcode them and need the same edit:
 
 - The Maestro flows: `appId: me.akshath.set` in every file under `apps/mobile/e2e/` (including `subflows/`). Change them with the bundle id, or `npm run e2e:ios` cannot launch the app.
-- The mobile unit tests expect `set.example` in challenge links (`apps/mobile/src/__tests__/challenges.test.tsx`). Change them with `DOMAIN`.
+- The mobile unit tests expect `akshath.me/set` in challenge links (`apps/mobile/src/__tests__/challenges.test.tsx`). Change them with `DOMAIN`.
 
 ## 1. Apple Developer Program
 
@@ -16,7 +16,7 @@ Renaming these does not break the server tests, `bench:room`, or local dev: they
 3. Copy the 10-character team id from Membership details.
 4. Replace the placeholders:
    - `BUNDLE_ID` in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`me.akshath.set` today).
-   - `APPLE_TEAM_ID` in `apps/server/wrangler.jsonc` (`XXXXXXXXXX` today). The Worker uses it in `/.well-known/apple-app-site-association`.
+   - `APPLE_TEAM_ID` in `apps/server/wrangler.jsonc` (`7Q3YBVM9K4` today). The Worker uses it in `/.well-known/apple-app-site-association`.
 5. Regenerate the native project so the new bundle id lands in Xcode:
 
 ```sh
@@ -55,7 +55,7 @@ npx expo whoami
    - Apple (needs a Services ID and key from step 1's developer account; follow the console's Apple panel).
    - Google (enabled from the same panel; it uses the OAuth client Firebase creates for the iOS app).
    - Facebook (needs the Meta app id and secret from section 4).
-6. Under Authentication, Settings, Authorized domains, add `<DOMAIN>`.
+6. Under Authentication, Settings, Authorized domains, add `DOMAIN`'s host (`akshath.me`).
 
 Release builds talk to real Firebase: `USE_AUTH_EMULATOR` in `config.ts` is false when `NODE_ENV` is `production`.
 
@@ -85,13 +85,9 @@ npx wrangler login
 npx wrangler whoami
 ```
 
-3. Set `DOMAIN` to your domain in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`set.example` today).
+3. Set `DOMAIN` to your host plus an optional path prefix in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`akshath.me/set` today).
 4. Nothing to do for `API_URL` in `apps/mobile/src/config.ts`: release builds use `https://<DOMAIN>`, and Debug and e2e builds keep `wrangler dev` on localhost.
-5. Serve the Worker on the domain by adding this top-level key to `apps/server/wrangler.jsonc`:
-
-```jsonc
-"routes": [{ "pattern": "<DOMAIN>", "custom_domain": true }],
-```
+5. The `routes` in `apps/server/wrangler.jsonc` send `akshath.me/set/*` and the host-root `/.well-known/apple-app-site-association` to the Worker. Zone routes only run on proxied DNS records, so keep the `akshath.me` records proxied in Cloudflare. For another domain, change both patterns and `zone_name`.
 
 6. Create the API database and paste the printed `database_id` into the `DB` entry of `apps/server/wrangler.jsonc`:
 
@@ -107,7 +103,7 @@ npx wrangler d1 migrations apply DB --remote
 npx wrangler deploy
 ```
 
-8. Check the universal-links file: `curl -s https://<DOMAIN>/.well-known/apple-app-site-association` should list `<TEAM_ID>.<BUNDLE_ID>`.
+8. Check the universal-links file at the host root: `curl -s https://akshath.me/.well-known/apple-app-site-association` should list `<TEAM_ID>.<BUNDLE_ID>` with components under `/set/`.
 
 Worker secrets: the API Worker has none. Every value it reads is a plain var in `apps/server/wrangler.jsonc` (none are sensitive, including `SENTRY_DSN`). If you add a sensitive value later, remove it from `vars` and set it with `cd apps/server && npx wrangler secret put <NAME>`, so the var and the secret never share a name.
 
@@ -129,7 +125,7 @@ npx wrangler r2 bucket create set-ota
 npm run deploy:ota
 ```
 
-4. Note the deployed URL (`https://set-ota.<subdomain>.workers.dev`, or add a custom domain the same way as the API Worker). Check it: `curl -s <OTA_URL>/version` returns JSON with a `version` field.
+4. Note the deployed URL (`https://set-ota.<subdomain>.workers.dev`, or a custom domain you add). Check it: `curl -s <OTA_URL>/version` returns JSON with a `version` field.
 5. Create credentials for the CLI:
    - An R2 API token with Object Read & Write on `set-ota` (R2, Manage API tokens). Note its access key id and secret access key.
    - A Cloudflare API token with D1 Edit permission (My Profile, API Tokens).
@@ -144,7 +140,7 @@ HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID=<set-ota database_id>
 HOT_UPDATER_CLOUDFLARE_API_TOKEN=<D1 API token>
 ```
 
-`hot-updater.config.ts` already uses the Expo build plugin, the R2 storage plugin, the D1 database plugin, and `plugins: [insights(), apiKeys(), remoteConfig()]` to match the deployed Worker. `api-key create` refuses a config without `apiKeys()`, so keep that entry.
+Keep `apiKeys()` in the `plugins` of `hot-updater.config.ts`: `api-key create` refuses a config without it.
 
 7. Provision the app's client key:
 
@@ -182,7 +178,7 @@ gh repo create set --private --source . --push
 gh secret set CLOUDFLARE_API_TOKEN
 ```
 
-3. `.github/workflows/ci.yml` runs typecheck, lint, and tests on pull requests. `.github/workflows/deploy.yml` runs on pushes to `main`: it applies the API Worker's D1 migrations and deploys it (the OTA Worker is deployed by hand with `npm run deploy:ota`).
+3. `.github/workflows/ci.yml` runs typecheck, lint, and tests on pull requests. `.github/workflows/deploy.yml` runs on pushes to `main`: it runs the same checks, then applies the API Worker's D1 migrations and deploys it (the OTA Worker is deployed by hand with `npm run deploy:ota`).
 4. Push a commit to `main` and confirm the Deploy run is green:
 
 ```sh
