@@ -9,7 +9,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "npm test -w @trios/core",
+    "test": "npm test -w @trios/core && npm test -w @trios/server",
     "bench:room": "echo 'not implemented yet' && exit 1",
     "e2e:ios": "echo 'not implemented yet' && exit 1"
   },
