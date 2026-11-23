@@ -1,6 +1,7 @@
 import * as fb from "@react-native-firebase/auth";
 import { setsOn, startDeal, thirdCard } from "@trios/core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { startAccount } from "../account";
 import RoomScreen from "../app/r/[code]";
 import { localDate, playedDates } from "../db";
@@ -88,6 +89,15 @@ beforeEach(() => {
 afterEach(() => {
   stopAccount();
   jest.useRealTimers();
+});
+
+test("a signed-out player gets sign-in pushed over the room, so back returns to it", async () => {
+  mockAuthState.setUser(null);
+  jest.mocked(router.push).mockClear();
+  await render(<RoomScreen />);
+  expect(router.push).toHaveBeenCalledWith("/sign-in");
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(screen.getByText("Sign in to join this room")).toBeTruthy();
 });
 
 test("joins with the room's base path, a fresh token, and the local date", async () => {

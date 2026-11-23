@@ -1,5 +1,5 @@
-import { Redirect, Stack, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import { Button, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from "react-native";
 import { useAccount } from "../../account";
 import { api } from "../../api";
@@ -16,9 +16,13 @@ import { themeById } from "../../themes";
 export default function RoomScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const account = useAccount();
-  // undefined: Firebase has not restored the session yet; redirecting now would drop the link.
+  // Sign-in is pushed over this screen, not redirected to, so back after signing in returns
+  // here. undefined: Firebase has not restored the session yet, so wait.
+  useEffect(() => {
+    if (account === null) router.push("/sign-in");
+  }, [account]);
   if (account === undefined) return null;
-  if (!account) return <Redirect href="/sign-in" />;
+  if (!account) return <Text style={styles.center}>Sign in to join this room</Text>;
   return <Room code={code.toUpperCase()} uid={account.uid} />;
 }
 
