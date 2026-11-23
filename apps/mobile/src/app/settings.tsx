@@ -1,8 +1,9 @@
 import { router, Stack } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
-import { useAccount } from "../account";
-import { signOut } from "../auth";
+import { useState } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { deleteAccount, signOutAccount, useAccount } from "../account";
 import { Card } from "../components/Card";
+import { reminderEnabled, setReminderEnabled } from "../notifications";
 import { type Settings, updateSettings, useSettings } from "../settings";
 import { THEMES } from "../themes";
 
@@ -19,6 +20,31 @@ const TOGGLES: Toggle[] = [
 export default function SettingsScreen() {
   const settings = useSettings();
   const account = useAccount();
+  const [reminder, setReminder] = useState(reminderEnabled);
+  const [status, setStatus] = useState("");
+  const toggleReminder = (on: boolean) => {
+    setReminder(on);
+    void setReminderEnabled(on);
+  };
+  const confirmDelete = () =>
+    Alert.alert(
+      "Delete account?",
+      "Your username, friends, results, stats, and ratings are deleted. This can't be undone.",
+      [
+        { style: "cancel", text: "Cancel" },
+        {
+          onPress: () => {
+            setStatus("Deleting…");
+            deleteAccount(askPassword).then(
+              () => setStatus("Account deleted"),
+              () => setStatus("Couldn't delete the account, try again"),
+            );
+          },
+          style: "destructive",
+          text: "Delete",
+        },
+      ],
+    );
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Settings" }} />
@@ -57,6 +83,15 @@ export default function SettingsScreen() {
           />
         </View>
       ))}
+      <View style={styles.row}>
+        <Text style={styles.label}>Daily reminder</Text>
+        <Switch
+          testID="toggle-reminder"
+          accessibilityLabel="Daily reminder"
+          value={reminder}
+          onValueChange={toggleReminder}
+        />
+      </View>
       <Text style={styles.heading}>Account</Text>
       {account ? (
         <>
@@ -70,7 +105,8 @@ export default function SettingsScreen() {
               onPress={() => router.push("/username")}
             />
           </View>
-          <TextButton testID="sign-out" label="Sign out" onPress={() => void signOut()} />
+          <TextButton testID="sign-out" label="Sign out" onPress={() => void signOutAccount()} />
+          <TextButton testID="delete-account" label="Delete account" onPress={confirmDelete} />
         </>
       ) : (
         <TextButton
@@ -79,9 +115,28 @@ export default function SettingsScreen() {
           onPress={() => router.push("/sign-in")}
         />
       )}
+      {status !== "" && (
+        <Text testID="account-status" style={styles.label}>
+          {status}
+        </Text>
+      )}
     </ScrollView>
   );
 }
+
+/** iOS's secure text prompt, for re-authenticating an email account before deletion. */
+const askPassword = () =>
+  new Promise<string | null>((resolve) =>
+    Alert.prompt(
+      "Confirm your password",
+      "Firebase needs a recent sign-in to delete the account.",
+      [
+        { onPress: () => resolve(null), style: "cancel", text: "Cancel" },
+        { onPress: (p?: string) => resolve(p ?? ""), style: "destructive", text: "Delete" },
+      ],
+      "secure-text",
+    ),
+  );
 
 type TextButtonProps = { label: string; onPress: () => void; testID: string };
 

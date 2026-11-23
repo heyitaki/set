@@ -2,8 +2,10 @@ import { Redirect, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Button, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from "react-native";
 import { useAccount } from "../../account";
+import { api } from "../../api";
 import { Board } from "../../components/Board";
 import { Card } from "../../components/Card";
+import { FriendPicker, sentTo } from "../../components/FriendPicker";
 import { roomUrl } from "../../links";
 import { formatMs, typeName } from "../../modes";
 import { type GameOver, type PublicSeat, useRoom } from "../../room";
@@ -60,6 +62,14 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
   const isHost = room.host === uid;
   /** The player the host picked to move; the next column tap moves them. */
   const [moving, setMoving] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const invite = async (uids: string[]) => {
+    const r = await api<{ sent: string[] }>(`/rooms/${code}/invite`, {
+      body: { uids },
+      method: "POST",
+    });
+    return sentTo(r.sent.length);
+  };
   const connected = room.seats.filter((s) => s.connected);
   const canStart =
     connected.length >= 2 && (!room.teams || room.teams.filter((t) => t.length > 0).length >= 2);
@@ -94,6 +104,12 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
         {code}
       </Text>
       <Button title="Share link" onPress={() => void Share.share({ message: roomUrl(code) })} />
+      <Button
+        testID="invite-friends"
+        title="Invite friends"
+        onPress={() => setInviting((on) => !on)}
+      />
+      {inviting && <FriendPicker testID="send-invite" onSend={invite} />}
       {isHost && (
         <View style={styles.row}>
           <Text>Teams</Text>

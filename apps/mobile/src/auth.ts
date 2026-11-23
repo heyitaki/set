@@ -3,6 +3,8 @@ import {
   type AuthCredential,
   connectAuthEmulator,
   createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
   FacebookAuthProvider,
   getAuth,
   getIdToken,
@@ -10,6 +12,7 @@ import {
   linkWithCredential,
   OAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithCredential,
   signInWithEmailAndPassword,
@@ -111,8 +114,9 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   return "ok";
 }
 
+// Each provider flow yields a Firebase credential, or null when the user cancels.
 // Apple and Facebook get the SHA-256 of a nonce; Firebase checks it against the raw one.
-export async function signInWithApple(): Promise<SignInOutcome> {
+async function appleCredential(): Promise<AuthCredential | null> {
   const rawNonce = randomCode(32);
   let r: AppleAuthentication.AppleAuthenticationCredential;
   try {
@@ -124,29 +128,27 @@ export async function signInWithApple(): Promise<SignInOutcome> {
       nonce: sha256(rawNonce),
     });
   } catch (e) {
-    if (errorCode(e) === "ERR_REQUEST_CANCELED") return "cancelled";
+    if (errorCode(e) === "ERR_REQUEST_CANCELED") return null;
     throw e;
   }
   if (!r.identityToken) throw new Error("Apple returned no identity token");
-  return withCredential(
-    new OAuthProvider("apple.com").credential({ idToken: r.identityToken, rawNonce }),
-  );
+  return new OAuthProvider("apple.com").credential({ idToken: r.identityToken, rawNonce });
 }
 
-export async function signInWithGoogle(): Promise<SignInOutcome> {
+async function googleCredential(): Promise<AuthCredential | null> {
   if (!googleConfigured) {
     // The iOS client id comes from GoogleService-Info.plist.
     GoogleSignin.configure();
     googleConfigured = true;
   }
   const r = await GoogleSignin.signIn();
-  if (r.type === "cancelled") return "cancelled";
+  if (r.type === "cancelled") return null;
   if (!r.data.idToken) throw new Error("Google returned no ID token");
-  return withCredential(GoogleAuthProvider.credential(r.data.idToken));
+  return GoogleAuthProvider.credential(r.data.idToken);
 }
 
 // ponytail: Limited Login is iOS-only; Android (a non-goal) would need the access-token path.
-export async function signInWithFacebook(): Promise<SignInOutcome> {
+async function facebookCredential(): Promise<AuthCredential | null> {
   if (!facebookInitialized) {
     FacebookSettings.initializeSDK();
     facebookInitialized = true;
@@ -157,8 +159,53 @@ export async function signInWithFacebook(): Promise<SignInOutcome> {
     "limited",
     sha256(rawNonce),
   );
-  if (r.isCancelled) return "cancelled";
+  if (r.isCancelled) return null;
   const token = await AuthenticationToken.getAuthenticationTokenIOS();
   if (!token) throw new Error("Facebook returned no authentication token");
-  return withCredential(FacebookAuthProvider.credential(token.authenticationToken, rawNonce));
+  return FacebookAuthProvider.credential(token.authenticationToken, rawNonce);
+}
+
+const PROVIDER_CREDENTIALS: Record<string, () => Promise<AuthCredential | null>> = {
+  "apple.com": appleCredential,
+  "facebook.com": facebookCredential,
+  "google.com": googleCredential,
+};
+
+async function signInWith(get: () => Promise<AuthCredential | null>): Promise<SignInOutcome> {
+  const credential = await get();
+  return credential ? withCredential(credential) : "cancelled";
+}
+
+export const signInWithApple = () => signInWith(appleCredential);
+export const signInWithFacebook = () => signInWith(facebookCredential);
+export const signInWithGoogle = () => signInWith(googleCredential);
+
+/**
+ * Deletes the signed-in Firebase user (req 30's last step). When Firebase wants a recent
+ * login, re-runs the user's provider flow (or asks `password` for an email account) and
+ * retries. Returns false when the user cancels the re-authentication.
+ */
+export async function deleteFirebaseUser(password: () => Promise<string | null>): Promise<boolean> {
+  const user = auth().currentUser;
+  if (!user) return true;
+  try {
+    await deleteUser(user);
+    return true;
+  } catch (e) {
+    if (errorCode(e) !== "auth/requires-recent-login") throw e;
+  }
+  const provider = user.providerData[0]?.providerId;
+  let credential: AuthCredential | null;
+  if (provider === "password") {
+    const p = await password();
+    credential = p === null ? null : EmailAuthProvider.credential(user.email ?? "", p);
+  } else {
+    const get = provider ? PROVIDER_CREDENTIALS[provider] : undefined;
+    if (!get) throw new Error(`cannot re-authenticate provider ${provider}`);
+    credential = await get();
+  }
+  if (!credential) return false;
+  await reauthenticateWithCredential(user, credential);
+  await deleteUser(user);
+  return true;
 }

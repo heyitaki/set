@@ -1,29 +1,15 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { api, ApiError } from "../../api";
 import { requireSignIn } from "../../challenges";
-
-const MESSAGES: Record<string, string> = {
-  accepted: "You're friends",
-  not_found: "No player with that username",
-  pending: "Request sent",
-  self: "That's you",
-  username_required: "Pick a username first",
-};
+import { addFriend } from "../../friends";
 
 /** A profile link `/u/<username>` (req 28): send that player a friend request. */
 export default function ProfileLink() {
   const { username } = useLocalSearchParams<{ username: string }>();
   const [status, setStatus] = useState("");
   const add = async () => {
-    if (!requireSignIn()) return;
-    try {
-      const r = await api<{ status: string }>("/friends", { body: { username }, method: "POST" });
-      setStatus(MESSAGES[r.status] ?? r.status);
-    } catch (e) {
-      setStatus((e instanceof ApiError && e.code && MESSAGES[e.code]) || "Couldn't add, try again");
-    }
+    if (requireSignIn()) setStatus(await addFriend(username));
   };
   return (
     <View style={styles.screen}>

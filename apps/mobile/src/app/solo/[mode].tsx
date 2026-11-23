@@ -8,6 +8,7 @@ import { currentUid } from "../../auth";
 import { type LocalResult, saveResult } from "../../db";
 import { useBoardGame } from "../../game/useBoardGame";
 import { type BoardMode, formatMs, isMode, MODE_TITLES, seedFor } from "../../modes";
+import { scheduleReminders } from "../../notifications";
 import { useSettings } from "../../settings";
 import { syncResults } from "../../sync";
 import { themeById } from "../../themes";
@@ -37,6 +38,8 @@ export default function SoloScreen() {
     // A signed-in result joins the sync queue; a guest result stays local (req 27).
     saveResult({ ...r, challengeId: challenge ?? null, uid: currentUid() });
     void syncResults();
+    // Req 29: a played daily drops its reminder.
+    if (mode === "daily") void scheduleReminders();
     router.replace(`/results/${r.id}`);
   };
   return (

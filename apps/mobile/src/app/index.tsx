@@ -25,6 +25,11 @@ export default function Home() {
           Sign in
         </Link>
       )}
+      {account && (
+        <Link testID="friends" href="/friends">
+          Friends
+        </Link>
+      )}
       <Link href="/settings">Settings</Link>
     </View>
   );

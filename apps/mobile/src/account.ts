@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { api } from "./api";
-import { watchUser } from "./auth";
+import { deleteFirebaseUser, signOut, watchUser } from "./auth";
+import { registerPush, unregisterPush } from "./notifications";
+import { closeRooms } from "./room";
 import { onSignedIn } from "./sync";
 
 /** `username` is undefined until GET /me answers, and null until the first pick (req 26). */
@@ -33,6 +35,23 @@ async function loadMe(uid: string) {
   }
 }
 
+/**
+ * Req 30: leaves any room, has the server delete the account's rows, then deletes the
+ * Firebase user. `password` answers an email account's re-authentication prompt. If the
+ * user cancels that, the data is already gone, so the device just signs out.
+ */
+export async function deleteAccount(password: () => Promise<string | null>): Promise<void> {
+  closeRooms();
+  await api("/me", { method: "DELETE" });
+  if (!(await deleteFirebaseUser(password).catch(() => false))) await signOut();
+}
+
+/** Signs out after dropping this device's push token for the account. */
+export async function signOutAccount(): Promise<void> {
+  await unregisterPush();
+  await signOut();
+}
+
 /** Tracks the signed-in account for the app's lifetime. */
 export function startAccount(): () => void {
   return watchUser((uid) => {
@@ -40,6 +59,7 @@ export function startAccount(): () => void {
     set(uid ? { uid, username: undefined } : null);
     if (!uid) return;
     void onSignedIn(uid);
+    void registerPush(uid);
     void loadMe(uid);
   });
 }

@@ -11,6 +11,8 @@ const SHARED_LINK = new RegExp(
 
 /** The share URL for a challenge (req 15). */
 export const challengeUrl = (id: string) => `https://${DOMAIN}/c/${id}`;
+/** A player's profile link, also encoded in their QR code (req 28). */
+export const profileUrl = (username: string) => `https://${DOMAIN}/u/${username}`;
 /** The share URL for a room (req 17). */
 export const roomUrl = (code: string) => `https://${DOMAIN}/r/${code}`;
 

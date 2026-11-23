@@ -60,6 +60,15 @@ const initial = (): RoomView => ({
   toast: null,
 });
 
+// Every live room socket, so account deletion can leave rooms first (req 30).
+const sockets = new Set<PartySocket>();
+
+/** Closes every room connection; each seat stays as a disconnected seat (req 30). */
+export function closeRooms(): void {
+  sockets.forEach((ws) => ws.close());
+  sockets.clear();
+}
+
 /** A server epoch-ms deadline as a local `performance.now()` one, capped at a full lockout. */
 const localDeadline = (until: number) =>
   performance.now() + Math.min(LOCKOUT_MS, Math.max(0, until - Date.now()));
@@ -88,6 +97,7 @@ export function useRoom(code: string, uid: string) {
       shouldReconnectOnClose: (e) => !(e.code in CLOSE_MESSAGES),
     });
     socket.current = ws;
+    sockets.add(ws);
     const send = (m: object) => ws.send(JSON.stringify(m));
 
     const showToast = (text: string) => {
@@ -181,6 +191,7 @@ export function useRoom(code: string, uid: string) {
     });
     return () => {
       clearTimeout(toastTimer.current);
+      sockets.delete(ws);
       ws.close();
     };
     // One socket per screen; the code and uid are fixed for its lifetime.
