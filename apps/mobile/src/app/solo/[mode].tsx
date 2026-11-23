@@ -1,3 +1,4 @@
+import { CODE_ALPHABET } from "@trios/core";
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -13,6 +14,10 @@ import { scheduleReminders } from "../../notifications";
 import { useSettings } from "../../settings";
 import { syncResults } from "../../sync";
 import { themeById } from "../../themes";
+
+// A challenge id as the server issues it; any other `challenge` param is ignored, since the
+// server refuses a result carrying a malformed one.
+const CHALLENGE_RE = new RegExp(`^[${CODE_ALPHABET}]{8}$`);
 
 /**
  * Every solo mode and drill. `seed` fixes the board (dev links, challenges), and `challenge`
@@ -31,6 +36,7 @@ export default function SoloScreen() {
     mask?: string;
     challenge?: string;
   }>();
+  const challengeId = challenge && CHALLENGE_RE.test(challenge) ? challenge : null;
   const [seed] = useState(() => (isMode(mode) ? seedFor(mode, given, mask) : null));
   const theme = themeById(useSettings().theme);
   useEffect(() => {
@@ -40,11 +46,11 @@ export default function SoloScreen() {
 
   const onFinish = (r: LocalResult) => {
     // A signed-in result joins the sync queue; a guest result stays local (req 27).
-    saveResult({ ...r, challengeId: challenge ?? null, uid: currentUid() });
+    saveResult({ ...r, challengeId, uid: currentUid() });
     void syncResults();
     track("mode_finished", { mode, score: r.score });
     if (mode === "daily") track("daily_played");
-    if (challenge) track("challenge_played", { mode });
+    if (challengeId) track("challenge_played", { mode });
     // Req 29: a played daily drops its reminder.
     if (mode === "daily") void scheduleReminders();
     router.replace(`/results/${r.id}`);

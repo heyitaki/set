@@ -38,6 +38,8 @@ type Upload = { token: string; ids: string[]; guest: boolean[] };
 let uploads: Upload[];
 /** Ids the fake server refuses to acknowledge (a failed batch write). */
 let refuse: Set<string>;
+/** Ids the fake server finds malformed: any batch holding one gets a 400, like the real one. */
+let malformed: Set<string>;
 let offline: boolean;
 
 async function fakeServer(url: string, init: RequestInit) {
@@ -48,12 +50,15 @@ async function fakeServer(url: string, init: RequestInit) {
     results: { id: string; guestUpload: boolean }[];
   };
   uploads.push({ token, ids: results.map((r) => r.id), guest: results.map((r) => r.guestUpload) });
+  if (results.some((r) => malformed.has(r.id)))
+    return Response.json({ error: "results_invalid" }, { status: 400 });
   return Response.json({ acked: results.map((r) => r.id).filter((id) => !refuse.has(id)) });
 }
 
 beforeEach(() => {
   uploads = [];
   refuse = new Set();
+  malformed = new Set();
   offline = false;
 });
 
@@ -100,6 +105,18 @@ test("a partial failure retries only the unacknowledged ids", async () => {
   expect(uploads[0].ids).toEqual(["g1", "g2"]);
   expect(uploads.slice(1).map((u) => u.ids)).toEqual(uploads.slice(1).map(() => ["g2"]));
   expect(db.queuedResultIds()).toEqual([]);
+});
+
+test("a row the server finds malformed is dropped, so later results still upload", async () => {
+  const { db, sync, signIn } = device();
+  signIn("M");
+  await sync.syncResults();
+  malformed.add("m1");
+  db.saveResult(result("m1", "M"));
+  db.saveResult(result("m2", "M"));
+  await sync.syncResults();
+  expect(db.queuedResultIds()).toEqual([]);
+  expect(uploads.map((u) => u.ids)).toContainEqual(["m2"]);
 });
 
 test("a network error keeps the queue for the next trigger", async () => {
