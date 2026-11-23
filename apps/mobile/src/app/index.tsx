@@ -18,7 +18,8 @@ export default function Home() {
   const practice = useStats(account?.uid).stats?.weakness.practice[0];
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
+    // The root layout hides the native header here; "automatic" clears the status bar.
+    <ScrollView contentContainerStyle={styles.screen} contentInsetAdjustmentBehavior="automatic">
       <View style={styles.header}>
         <Text testID="home-streak" style={styles.streak}>
           {days === 1 ? "1 day streak" : `${days} day streak`}

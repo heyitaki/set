@@ -1,0 +1,11 @@
+# Signed out with empty local data: Firebase Auth keeps its session in the keychain,
+# which clearState does not touch.
+appId: com.example.trios
+---
+- clearKeychain
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: play-friends
+    timeout: 120000

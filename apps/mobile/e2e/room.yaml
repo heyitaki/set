@@ -1,0 +1,33 @@
+# A room created on the simulator; scripts/e2e-bot.ts joins over WS and takes a set,
+# and the host's scoreboard shows it. BOT_URL comes from scripts/e2e-ios.ts.
+appId: com.example.trios
+---
+- runFlow: subflows/fresh-launch.yaml
+- runFlow:
+    file: subflows/sign-up.yaml
+    env:
+      EMAIL: host@example.com
+      USERNAME: host_e2e
+- tapOn:
+    id: play-friends
+- tapOn:
+    id: create-room
+- extendedWaitUntil:
+    visible:
+      id: room-code
+    timeout: 30000
+- copyTextFrom:
+    id: room-code
+- evalScript: "${output.join = http.post(BOT_URL + '/join', { body: maestro.copiedText }).status}"
+- assertTrue: "${output.join == 200}"
+- extendedWaitUntil:
+    visible:
+      id: seat-e2e-bot
+    timeout: 15000
+- tapOn:
+    id: start-game
+- extendedWaitUntil:
+    visible:
+      id: score-e2e-bot
+      text: e2ebot 1
+    timeout: 15000

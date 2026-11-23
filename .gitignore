@@ -7,3 +7,5 @@ apps/mobile/ios/
 *.tsbuildinfo
 .DS_Store
 .env.hotupdater
+*-debug.log
+expo-env.d.ts

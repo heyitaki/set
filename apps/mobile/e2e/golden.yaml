@@ -1,0 +1,13 @@
+# Req 3's golden vector, computed by Hermes on the simulator.
+appId: com.example.trios
+---
+- runFlow: subflows/fresh-launch.yaml
+- runFlow:
+    file: subflows/open-link.yaml
+    env:
+      LINK: trios://dev/golden
+- extendedWaitUntil:
+    visible:
+      id: golden-vector
+      text: 50,69,11,74,7,33,35,23,80,18,26,41
+    timeout: 30000

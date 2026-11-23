@@ -1,0 +1,9 @@
+# Email sign-up, then the username pick, ending signed in on Home.
+appId: com.example.trios
+---
+- runFlow: subflows/fresh-launch.yaml
+- runFlow:
+    file: subflows/sign-up.yaml
+    env:
+      EMAIL: player@example.com
+      USERNAME: player_e2e

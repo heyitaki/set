@@ -8,6 +8,7 @@ import {
   parseSeed,
   type RankedResult,
 } from "@trios/core";
+import type { Href } from "expo-router";
 
 /** Home's Solo group (spec UI/UX). */
 export const SOLO_BOARD_MODES = ["full", "trial60", "trial180"] as const;
@@ -19,7 +20,7 @@ export type BoardMode = Exclude<Mode, "isset" | "third">;
 export const isMode = (m: unknown): m is Mode => MODES.includes(m as Mode);
 
 /** The play route for `mode`; a practice variant (req 13) carries its mask. */
-export function playHref(mode: Mode, targetMask?: number): string {
+export function playHref(mode: Mode, targetMask?: number): Href {
   return targetMask === undefined ? `/solo/${mode}` : `/solo/${mode}?mask=${targetMask}`;
 }
 

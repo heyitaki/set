@@ -1,12 +1,11 @@
 import "../crypto";
-// partysocket extends EventTarget, which Hermes may lack; this only fills it in when missing.
-import "partysocket/event-target-polyfill";
+import "../websocket-events";
 import { HotUpdater } from "@hot-updater/react-native";
 import { router, Stack, usePathname } from "expo-router";
 import { useEffect } from "react";
 import { startAccount, useAccount } from "../account";
 import { track } from "../analytics";
-import { HOT_UPDATER_API_KEY, HOT_UPDATER_URL } from "../config";
+import { APP_NAME, HOT_UPDATER_API_KEY, HOT_UPDATER_URL } from "../config";
 import { startNotifications } from "../notifications";
 
 function RootLayout() {
@@ -19,7 +18,14 @@ function RootLayout() {
   useEffect(() => {
     if (account?.username === null && pathname !== "/username") router.push("/username");
   }, [account?.username, pathname]);
-  return <Stack />;
+  // On iOS 26 the default header is a transparent Liquid Glass bar that screens draw under;
+  // every screen here is laid out for an opaque header.
+  return (
+    <Stack screenOptions={{ headerTransparent: false }}>
+      {/* Home draws its own header row; the title names it in other screens' back buttons. */}
+      <Stack.Screen name="index" options={{ headerShown: false, title: APP_NAME }} />
+    </Stack>
+  );
 }
 
 // Req 41: OTA update checks send the client API key, and are skipped when the

@@ -1,0 +1,36 @@
+# Solo find-all to completion on a fixed seed. Its board holds exactly these 5 sets
+# (findAllBoard("findall:E2EAAAAAAAAA") in packages/core).
+appId: com.example.trios
+---
+- runFlow: subflows/fresh-launch.yaml
+- runFlow:
+    file: subflows/open-link.yaml
+    env:
+      LINK: trios://dev/seed/findall:E2EAAAAAAAAA
+- extendedWaitUntil:
+    visible:
+      text: Found 0 of 5
+    timeout: 30000
+- tapOn: { id: card-19 }
+- tapOn: { id: card-60 }
+- tapOn: { id: card-41 }
+- assertVisible: Found 1 of 5
+- tapOn: { id: card-19 }
+- tapOn: { id: card-8 }
+- tapOn: { id: card-12 }
+- assertVisible: Found 2 of 5
+- tapOn: { id: card-53 }
+- tapOn: { id: card-47 }
+- tapOn: { id: card-50 }
+- assertVisible: Found 3 of 5
+- tapOn: { id: card-58 }
+- tapOn: { id: card-50 }
+- tapOn: { id: card-12 }
+- assertVisible: Found 4 of 5
+- tapOn: { id: card-76 }
+- tapOn: { id: card-6 }
+- tapOn: { id: card-38 }
+- extendedWaitUntil:
+    visible:
+      id: result-score
+    timeout: 10000

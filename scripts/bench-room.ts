@@ -6,13 +6,13 @@
  * then times the pure claim reducer in Node over the same claim pattern, and exits non-zero
  * when a budget fails.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setsOn } from "@trios/core";
+import { emulatorToken, freePort, spawnGroup, stopGroup, waitFor } from "./dev-stack";
 import { emptyRoom, reduce, type RoomState, type ServerMsg } from "../apps/server/src/room/reducer";
 
 const CLIENTS = 10;
@@ -22,31 +22,6 @@ const REDUCER_P99_MS = 5;
 const TIMEOUT_MS = Number(process.env.BENCH_TIMEOUT_MS ?? 180_000);
 
 const serverDir = fileURLToPath(new URL("../apps/server/", import.meta.url));
-const b64url = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
-
-/** An unsigned token shaped like the Firebase Auth emulator's (accepted under AUTH_EMULATOR). */
-function token(uid: string): string {
-  const now = Math.floor(Date.now() / 1000);
-  const claims = {
-    aud: "demo-trios",
-    exp: now + 3600,
-    iat: now - 1,
-    iss: "https://securetoken.google.com/demo-trios",
-    sub: uid,
-  };
-  return `${b64url({ alg: "none", typ: "JWT" })}.${b64url(claims)}.`;
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = srv.address() as { port: number };
-      srv.close(() => resolve(port));
-    });
-    srv.on("error", reject);
-  });
-}
-
 function percentile(xs: number[], p: number): number {
   const sorted = [...xs].sort((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
@@ -55,24 +30,11 @@ function percentile(xs: number[], p: number): number {
 const fmt = (xs: number[]) =>
   [50, 95, 99].map((p) => `p${p} ${percentile(xs, p).toFixed(3)} ms`).join(", ");
 
-async function waitForHealth(base: string): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    try {
-      if ((await fetch(`${base}/health`)).ok) return;
-    } catch {
-      // Not listening yet.
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  throw new Error("wrangler dev never became healthy");
-}
-
 /** Plays against the live server; resolves with every claim's round-trip ms. */
 async function runClients(base: string): Promise<{ games: number; rtts: number[] }> {
   const host = "bench-0";
   const res = await fetch(`${base}/rooms`, {
-    headers: { Authorization: `Bearer ${token(host)}` },
+    headers: { Authorization: `Bearer ${emulatorToken(host)}` },
     method: "POST",
   });
   if (!res.ok) throw new Error(`POST /rooms: ${res.status}`);
@@ -92,7 +54,7 @@ async function runClients(base: string): Promise<{ games: number; rtts: number[]
   const open = Array.from({ length: CLIENTS }, (_, i) => {
     const uid = `bench-${i}`;
     const ws = new WebSocket(
-      `${base.replace("http", "ws")}/rooms/${code}/ws?token=${encodeURIComponent(token(uid))}`,
+      `${base.replace("http", "ws")}/rooms/${code}/ws?token=${encodeURIComponent(emulatorToken(uid))}`,
     );
     const inFlight = new Map<number, number>();
     let seq = 0;
@@ -195,8 +157,7 @@ async function main(): Promise<number> {
     { cwd: serverDir, env: { ...process.env, CI: "true" }, stdio: "inherit" },
   );
   if (migrate.status !== 0) throw new Error("D1 migrations failed");
-  // Its own process group, so one kill stops wrangler and its workerd child.
-  const dev = spawn(
+  const dev = spawnGroup(
     "npx",
     [
       "wrangler",
@@ -213,10 +174,10 @@ async function main(): Promise<number> {
       "AUTH_EMULATOR:true",
       "--show-interactive-dev-session=false",
     ],
-    { cwd: serverDir, detached: true, stdio: ["ignore", "inherit", "inherit"] },
+    { cwd: serverDir },
   );
   try {
-    await waitForHealth(base);
+    await waitFor(`${base}/health`);
     const { games, rtts } = await runClients(base);
     const reducer = timeReducer(rtts.length);
     const rttP95 = percentile(rtts, 95);
@@ -228,11 +189,7 @@ async function main(): Promise<number> {
     console.log(ok ? "PASS" : "FAIL: a req 24 budget was missed");
     return ok ? 0 : 1;
   } finally {
-    try {
-      process.kill(-dev.pid!, "SIGTERM");
-    } catch {
-      // Already gone.
-    }
+    stopGroup(dev);
     rmSync(persist, { force: true, recursive: true });
   }
 }

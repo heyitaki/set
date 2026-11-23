@@ -1,0 +1,7 @@
+# iOS asks "Open in “Trios”?" for a custom-scheme link opened from outside the app.
+appId: com.example.trios
+---
+- openLink: ${LINK}
+- tapOn:
+    text: Open
+    optional: true

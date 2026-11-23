@@ -11,13 +11,14 @@
     "format": "prettier --write .",
     "test": "npm test -w @trios/core && npm test -w @trios/server && npm test -w @trios/mobile",
     "bench:room": "tsx scripts/bench-room.ts",
-    "e2e:ios": "echo 'not implemented yet' && exit 1",
+    "e2e:ios": "tsx scripts/e2e-ios.ts",
     "deploy:ota": "wrangler d1 migrations apply DB --remote -c apps/ota/wrangler.jsonc && wrangler deploy -c apps/ota/wrangler.jsonc"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
+    "firebase-tools": "^15.37.0",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",
