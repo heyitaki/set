@@ -14,6 +14,8 @@ export default function PlayScreen() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // undefined: Firebase has not restored the session yet; redirecting now would drop the link.
+  if (account === undefined) return null;
   if (!account) return <Redirect href="/sign-in" />;
 
   const create = async () => {

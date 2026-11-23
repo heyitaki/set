@@ -2,14 +2,13 @@ import { LOCKOUT_MS } from "@trios/core";
 import PartySocket from "partysocket";
 import { useEffect, useReducer, useRef } from "react";
 // Type-only: the protocol types live with the server's reducer (spec Architecture).
-import type { Breakdown, ServerMsg } from "../../server/src/room/reducer";
+import type { ServerMsg } from "../../server/src/room/reducer";
 import { track } from "./analytics";
 import { idToken } from "./auth";
 import { API_URL } from "./config";
 import { localDate, saveMultiplayerGame } from "./db";
 import { feedback } from "./feedback";
 
-export type { Breakdown };
 type Msg<T extends ServerMsg["type"]> = Extract<ServerMsg, { type: T }>;
 export type PublicSeat = Msg<"room_state">["seats"][number];
 export type GameOver = Pick<Msg<"game_over">, "breakdown" | "ratings">;
@@ -134,9 +133,10 @@ export function useRoom(code: string, uid: string) {
         if (!joined.current) track("room_joined");
         joined.current = true;
         lastV.current = m.v;
-        // A pending claim's reply may have been lost with the old connection.
+        // A pending claim's reply may have been lost with the old connection; its three
+        // cards would otherwise stay selected with nothing in flight.
+        r.selected = r.pending === null ? r.selected.filter((c) => m.board.includes(c)) : [];
         r.pending = null;
-        r.selected = r.selected.filter((c) => m.board.includes(c));
         r.board = m.board;
         r.deckLeft = m.deck_left;
         r.host = m.host;

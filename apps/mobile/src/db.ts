@@ -189,14 +189,18 @@ export function markSynced(uid: string, ids: string[]): void {
   changed();
 }
 
+/** Drops every row queued for `uid`, whose server account was deleted (req 30). */
+export function dropQueued(uid: string): void {
+  getDb().runSync("DELETE FROM sync_queue WHERE uid = ?", uid);
+}
+
 /**
  * req 27: the device's first sign-in writes the import record, queueing every guest
- * result stored so far for `uid`. Returns false when a record already exists, so later
- * sign-ins (by any account) import nothing and later guest results stay local.
+ * result stored so far for `uid`. When a record already exists, later sign-ins (by any
+ * account) import nothing and later guest results stay local.
  */
-export function startGuestImport(uid: string): boolean {
+export function startGuestImport(uid: string): void {
   const d = getDb();
-  let started = false;
   d.withTransactionSync(() => {
     if (d.getFirstSync("SELECT 1 FROM guest_import")) return;
     d.runSync("INSERT INTO guest_import (uid, created_at) VALUES (?, ?)", uid, Date.now());
@@ -205,9 +209,7 @@ export function startGuestImport(uid: string): boolean {
        SELECT id, ?, 1 FROM results WHERE uid IS NULL`,
       uid,
     );
-    started = true;
   });
-  return started;
 }
 
 /** Best stored result for `mode` other than `excludeId`, by the leaderboard ordering (req 15). */

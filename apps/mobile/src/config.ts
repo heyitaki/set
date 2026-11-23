@@ -6,8 +6,9 @@ export const DOMAIN = "trios.example";
 export const SCHEME = "trios";
 export const BUNDLE_ID = "com.example.trios";
 
-// wrangler dev on the host is reachable from the iOS simulator at localhost.
-export const API_URL = "http://localhost:8787";
+// Dev and e2e builds use wrangler dev on the host, reachable from the iOS simulator at localhost.
+export const API_URL =
+  process.env.NODE_ENV === "production" ? `https://${DOMAIN}` : "http://localhost:8787";
 
 export const POSTHOG_KEY = "";
 export const POSTHOG_HOST = "https://us.i.posthog.com";

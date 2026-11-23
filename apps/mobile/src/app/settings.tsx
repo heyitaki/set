@@ -36,7 +36,12 @@ export default function SettingsScreen() {
           onPress: () => {
             setStatus("Deleting…");
             deleteAccount(askPassword).then(
-              () => setStatus("Account deleted"),
+              (full) =>
+                setStatus(
+                  full
+                    ? "Account deleted"
+                    : "Your data was deleted, but not the sign-in. Sign in and delete again to remove it.",
+                ),
               () => setStatus("Couldn't delete the account, try again"),
             );
           },

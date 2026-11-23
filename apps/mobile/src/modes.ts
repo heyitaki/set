@@ -79,7 +79,9 @@ export function bestDelta(mode: Mode, r: RankedResult, best: RankedResult | null
     amount = `${Math.abs(gain)} ${unit}`;
   }
   if (better) return gain > 0 ? `New personal best, ${amount} better` : "New personal best";
-  return gain === 0 ? "Tied with your best" : `${amount} behind your best`;
+  if (gain !== 0) return `${amount} behind your best`;
+  // Same primary metric; the tie-breaker (misses or mean time) decides.
+  return compareResults(mode, r, best) === 0 ? "Tied with your best" : "Just behind your best";
 }
 
 const ATTRIBUTES = ["count", "shape", "color", "fill"];

@@ -43,7 +43,8 @@ async function flush(): Promise<void> {
  * triggers never send the same rows at once; call after each result, sign-in, and app open.
  */
 export function syncResults(): Promise<void> {
-  return (chain = chain.then(flush));
+  // A throw in one flush must not leave the chain rejected, or no later sync would run.
+  return (chain = chain.then(flush, flush));
 }
 
 /** First sign-in on this device starts the guest import; every sign-in retries the queue. */

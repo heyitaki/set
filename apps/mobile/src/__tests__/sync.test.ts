@@ -10,11 +10,13 @@ function device() {
   const account = require("../account") as typeof import("../account");
   const { mockAuthState } =
     require("@react-native-firebase/auth") as typeof import("../../__mocks__/@react-native-firebase/auth");
+  const auth =
+    require("@react-native-firebase/auth") as typeof import("../../__mocks__/@react-native-firebase/auth");
   /* eslint-enable @typescript-eslint/no-require-imports */
   // Set after the requires, which can reinstall expo's own fetch.
   global.fetch = fakeServer as unknown as typeof fetch;
   account.startAccount();
-  return { db, sync, signIn: (uid: string | null) => mockAuthState.setUser(uid) };
+  return { account, auth, db, sync, signIn: (uid: string | null) => mockAuthState.setUser(uid) };
 }
 
 const result = (id: string, uid: string | null): LocalResult => ({
@@ -134,4 +136,46 @@ test("after A's partial import, B uploads nothing of it and A's retries resume w
   await sync.syncResults();
   expect(uploads.slice(afterA + 1)).toEqual([{ token: "token-A", ids: ["g2"], guest: [true] }]);
   expect(db.queuedResultIds()).toEqual([]);
+});
+
+test("account deletion drops the queue, so a surviving Firebase user never re-uploads", async () => {
+  const { account, auth, db, sync, signIn } = device();
+  signIn("D");
+  refuse.add("d1");
+  db.saveResult(result("d1", "D"));
+  await sync.syncResults();
+  expect(db.queuedResultIds()).toEqual(["d1"]);
+
+  // A failed Firebase deletion signs out instead, and says so.
+  auth.deleteUser.mockRejectedValueOnce(new Error("network"));
+  expect(await account.deleteAccount(async () => null)).toBe(false);
+  expect(auth.signOut).toHaveBeenCalled();
+  expect(db.queuedResultIds()).toEqual([]);
+
+  uploads = [];
+  refuse.clear();
+  signIn("D");
+  await sync.syncResults();
+  expect(uploads).toEqual([]);
+});
+
+test("account deletion resolves true once Firebase deletes the user", async () => {
+  const { account, auth, signIn } = device();
+  signIn("E");
+  expect(await account.deleteAccount(async () => null)).toBe(true);
+  expect(auth.deleteUser).toHaveBeenCalled();
+  expect(auth.signOut).not.toHaveBeenCalled();
+});
+
+test("a sync that throws does not stop later syncs", async () => {
+  const { db, sync, signIn } = device();
+  signIn("F");
+  await sync.syncResults();
+  jest.spyOn(db, "queuedResults").mockImplementationOnce(() => {
+    throw new Error("corrupt row");
+  });
+  await expect(sync.syncResults()).rejects.toThrow("corrupt row");
+  db.saveResult(result("f1", "F"));
+  await sync.syncResults();
+  expect(uploads.map((u) => u.ids)).toContainEqual(["f1"]);
 });

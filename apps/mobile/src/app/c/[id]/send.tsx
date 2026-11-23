@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Platform, Pressable, ScrollView, Share, StyleSheet, Text } from "react-native";
+import { Pressable, ScrollView, Share, StyleSheet, Text } from "react-native";
 import { api } from "../../../api";
 import { FriendPicker, sentTo } from "../../../components/FriendPicker";
 import { challengeUrl } from "../../../links";
@@ -23,8 +23,7 @@ export default function SendChallenge() {
       <Pressable
         testID="share-challenge"
         accessibilityRole="button"
-        // iOS shows `url` as a link preview; Android only reads `message`.
-        onPress={() => void Share.share(Platform.OS === "ios" ? { url } : { message: url })}
+        onPress={() => void Share.share({ url })}
         style={styles.secondary}
       >
         <Text style={styles.line}>Share link</Text>

@@ -5,6 +5,7 @@ import {
   isOver,
   isSet,
   LOCKOUT_MS,
+  MIN_TAKE_GAP_MS,
   randomCode,
   startDeal,
   takeSet,
@@ -22,6 +23,8 @@ interface Game {
   found: number[][];
   /** Find-all and daily: the number of sets on the fixed board (req 5). */
   k: number;
+  /** Elapsed ms of the last new take, 0 before the first. */
+  lastTakeT: number;
   /** Elapsed ms at which the current lockout ends (req 12). */
   lockoutT: number;
   misses: number;
@@ -47,6 +50,7 @@ function newGame(mode: BoardMode, seed: string, trialMs: number | undefined): Ga
     events: [],
     found: [],
     k: fixed?.k ?? 0,
+    lastTakeT: 0,
     lockoutT: 0,
     misses: 0,
     notice: null,
@@ -111,9 +115,16 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
   const tap = (id: number) => {
     const t = Math.floor(performance.now() - g.t0);
     if (g.over || t < g.lockoutT || (trialMs !== undefined && t > trialMs)) return;
+    const sel = g.selected.includes(id) ? g.selected.filter((x) => x !== id) : [...g.selected, id];
+    const fresh =
+      sel.length === 3 &&
+      isSet(sel[0], sel[1], sel[2]) &&
+      !(fixed && g.found.some((s) => sameSet(s, sel)));
+    // The replay validator rejects a take under 400 ms after the last one or the start
+    // (req 6); the tap is ignored rather than recording a log the server would reject.
+    if (fresh && t - g.lastTakeT < MIN_TAKE_GAP_MS) return;
     feedback.tap();
     g.notice = null;
-    const sel = g.selected.includes(id) ? g.selected.filter((x) => x !== id) : [...g.selected, id];
     g.selected = sel.length < 3 ? sel : [];
     if (sel.length === 3) {
       g.events.push({ cards: sel, t });
@@ -126,6 +137,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
         g.notice = "Already found";
       } else {
         g.takes++;
+        g.lastTakeT = t;
         feedback.set();
         if (fixed) {
           g.found.push(sel);

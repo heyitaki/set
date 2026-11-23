@@ -197,6 +197,30 @@ test("a dropped connection shows Reconnecting and freezes the board until room_s
   expect(screen.getByTestId(`card-${board[0]}`)).toBeSelected();
 });
 
+test("a room_state that drops a pending claim clears its selection", async () => {
+  await inGame();
+  const set = setsOn(board)[0];
+  for (const id of set) await tap(id);
+  // The reply was lost with the old connection; the snapshot replaces it.
+  await act(() => socket().emit("close", { code: 1006 }));
+  await act(() => socket().emit("open", {}));
+  await server({
+    board,
+    deck_left,
+    host: ME,
+    lockouts: {},
+    phase: "game",
+    scores: {},
+    seats,
+    teams: null,
+    type: "room_state",
+    v: 9,
+  });
+  for (const id of set) expect(screen.getByTestId(`card-${id}`)).not.toBeSelected();
+  for (const id of set) await tap(id);
+  expect(socket().sent.at(-1)).toEqual({ cards: set, seq: 2, type: "claim" });
+});
+
 test("a gap in v reconnects for a fresh room_state", async () => {
   await inGame();
   await server({ host: ME, seats, teams: null, type: "player_update", v: 5 });

@@ -84,10 +84,11 @@ export function resetPassword(email: string): Promise<void> {
   return sendPasswordResetEmail(auth(), email.trim());
 }
 
+/** The sign-in already succeeded, so a failed link is logged and never fails it. */
 async function linkPending(user: User): Promise<void> {
   const c = pending;
   pending = null;
-  if (c) await linkWithCredential(user, c);
+  if (c) await linkWithCredential(user, c).catch((e: unknown) => console.warn("link failed", e));
 }
 
 async function withCredential(credential: AuthCredential): Promise<SignInOutcome> {

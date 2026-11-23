@@ -129,3 +129,24 @@ test("results show the delta against the personal best, and signed-in results qu
   expect(screen.getByTestId("result-score")).toHaveTextContent("0:06.5");
   expect(screen.getByTestId("result-delta")).toHaveTextContent("New personal best, 2.5 s better");
 });
+
+test("a take under 400 ms after the last one is held back, so the log still replays", async () => {
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  await advance(500);
+  const first = setsOn(boardIds())[0];
+  await claim(first);
+  await advance(300);
+  const second = setsOn(boardIds())[0];
+  await claim(second);
+  expect(screen.getByTestId("game-status")).toHaveTextContent("Sets 1");
+  // Past the gap, the same third card completes the take.
+  await advance(100);
+  await fireEvent(screen.getByTestId(`card-${second[2]}`), "pressIn");
+  expect(screen.getByTestId("game-status")).toHaveTextContent("Sets 2");
+  await advance(60_000);
+  const id = jest.mocked(router.replace).mock.calls[0][0].toString().replace("/results/", "");
+  const r = getResult(id)!;
+  expect(r.events).toMatchObject([{ t: 500 }, { t: 900 }]);
+  expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true, result: { score: 2 } });
+});

@@ -16,6 +16,8 @@ import { themeById } from "../../themes";
 export default function RoomScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const account = useAccount();
+  // undefined: Firebase has not restored the session yet; redirecting now would drop the link.
+  if (account === undefined) return null;
   if (!account) return <Redirect href="/sign-in" />;
   return <Room code={code.toUpperCase()} uid={account.uid} />;
 }

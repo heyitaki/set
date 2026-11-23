@@ -1,16 +1,7 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Redirect, Stack } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Button,
-  Platform,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Button, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { useAccount } from "../account";
 import { track } from "../analytics";
@@ -26,6 +17,8 @@ const PROFILE_PATH = /^\/u\/([^/]+)$/;
 /** Req 28: requests and friends, plus Add by search, QR scan, or my profile link. */
 export default function FriendsScreen() {
   const account = useAccount();
+  // undefined: Firebase has not restored the session yet; redirecting now would drop the link.
+  if (account === undefined) return null;
   if (!account) return <Redirect href="/sign-in" />;
   return <Friends username={account.username ?? null} />;
 }
@@ -140,8 +133,7 @@ function Friends({ username }: { username: string | null }) {
           <Button
             testID="share-profile"
             title="Share my link"
-            // iOS shows `url` as a link preview; Android only reads `message`.
-            onPress={() => void Share.share(Platform.OS === "ios" ? { url } : { message: url })}
+            onPress={() => void Share.share({ url })}
           />
           <View testID="profile-qr" style={styles.qr}>
             <QRCode value={url} size={200} />

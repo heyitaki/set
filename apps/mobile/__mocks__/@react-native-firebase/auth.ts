@@ -39,6 +39,10 @@ export const createUserWithEmailAndPassword = jest.fn(async () => signedIn("emai
 export const linkWithCredential = jest.fn(async (user: User) => ({ user }));
 export const sendPasswordResetEmail = jest.fn(async () => {});
 export const signOut = jest.fn(async () => mockAuthState.setUser(null));
+export const deleteUser = jest.fn(async () => mockAuthState.setUser(null));
+export const reauthenticateWithCredential = jest.fn(async () => ({}));
+
+export const EmailAuthProvider = { credential: jest.fn(credential("password")) };
 
 export const FacebookAuthProvider = { credential: jest.fn(credential("facebook.com")) };
 export const GoogleAuthProvider = { credential: jest.fn(credential("google.com")) };
