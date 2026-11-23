@@ -1,16 +1,27 @@
 import { dailySeed } from "@trios/core";
 import { router, Stack, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { AppState, Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { Leaderboard } from "../components/Leaderboard";
 import { hasPlayed } from "../db";
 
 /** Req 14: today's UTC find-all board, the same for everyone, and its leaderboard. */
 export default function DailyScreen() {
-  const [seed] = useState(() => dailySeed(new Date()));
+  const [seed, setSeed] = useState(() => dailySeed(new Date()));
   const [done, setDone] = useState(false);
-  // Refresh on focus so returning from a finished daily shows it as done.
-  useFocusEffect(useCallback(() => setDone(hasPlayed(seed)), [seed]));
+  // Re-read the UTC date and status on focus, foregrounding, and Play: returning from a finished
+  // daily shows it as done, and across midnight the screen never shows yesterday while Play
+  // starts today's board.
+  const refresh = useCallback(() => {
+    const today = dailySeed(new Date());
+    setSeed(today);
+    setDone(hasPlayed(today));
+  }, []);
+  useFocusEffect(refresh);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => s === "active" && refresh());
+    return () => sub.remove();
+  }, [refresh]);
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -22,7 +33,10 @@ export default function DailyScreen() {
       <Pressable
         testID="daily-play"
         accessibilityRole="button"
-        onPress={() => router.push("/solo/daily")}
+        onPress={() => {
+          refresh();
+          router.push("/solo/daily");
+        }}
         style={styles.button}
       >
         <Text style={styles.buttonText}>{done ? "Play again" : "Play"}</Text>
