@@ -1,5 +1,7 @@
-import { MODES, type Mode, parseSeed, replay } from "@trios/core";
+import { compareResults, MODES, type Mode, parseSeed, replay } from "@trios/core";
+import { usernameOf } from "./friends";
 import type { Env } from "./index";
+import { sendPush } from "./push";
 
 const MAX_BATCH = 100;
 const MAX_EVENTS = 2000;
@@ -132,6 +134,47 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
     }
   }
   await env.DB.batch(stmts);
+  if (r && s.challengeId && !s.guestUpload) await notifyBeaten(uid, s.id, s.challengeId, env);
+}
+
+/**
+ * req 15: pushes "challenge beaten" to the creator when the entry just written ranks above
+ * the creator's own. A creator with no entry yet gets nothing.
+ */
+async function notifyBeaten(uid: string, resultId: string, challengeId: string, env: Env) {
+  const cols = (t: string) =>
+    `${t}.duration_ms AS ${t}_duration_ms, ${t}.score AS ${t}_score, ${t}.mean_ms AS ${t}_mean_ms,
+     ${t}.misses AS ${t}_misses, ${t}.received_at AS ${t}_received_at`;
+  try {
+    // Joining on result_id = this result means a later attempt (history only) never notifies.
+    const row = await env.DB.prepare(
+      `SELECT c.creator_uid, c.mode, ${cols("m")}, ${cols("t")}
+       FROM challenges c
+       JOIN challenge_entries me ON me.challenge_id = c.id AND me.uid = ?2 AND me.result_id = ?3
+       JOIN results m ON m.id = me.result_id
+       JOIN challenge_entries ce ON ce.challenge_id = c.id AND ce.uid = c.creator_uid
+       JOIN results t ON t.id = ce.result_id
+       WHERE c.id = ?1 AND c.creator_uid != ?2`,
+    )
+      .bind(challengeId, uid, resultId)
+      .first<Record<string, number | string | null>>();
+    if (!row) return;
+    const ranked = (t: string) => ({
+      durationMs: row[`${t}_duration_ms`] as number,
+      meanMs: row[`${t}_mean_ms`] as number | null,
+      misses: row[`${t}_misses`] as number,
+      receivedAt: row[`${t}_received_at`] as number,
+      score: row[`${t}_score`] as number,
+    });
+    if (compareResults(row.mode as Mode, ranked("m"), ranked("t")) >= 0) return;
+    await sendPush(env, [row.creator_uid as string], {
+      title: "Challenge beaten",
+      body: `${(await usernameOf(uid, env)) ?? "Someone"} beat your challenge`,
+      data: { type: "challenge_beaten", challengeId },
+    });
+  } catch (e) {
+    console.error("challenge beaten check failed", challengeId, e);
+  }
 }
 
 /**

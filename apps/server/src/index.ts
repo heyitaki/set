@@ -1,7 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
+import { deleteAccount } from "./account";
 import { authenticate } from "./auth";
 import { createChallenge, getChallenge, sendChallenge } from "./challenges";
+import {
+  acceptFriend,
+  inviteToRoom,
+  listFriends,
+  removeFriend,
+  requestFriend,
+  searchUsers,
+} from "./friends";
 import { challengeLeaderboard, dailyLeaderboard } from "./leaderboard";
+import { checkReceipts, deletePushToken, registerPushToken } from "./push";
 import { submitResults } from "./results";
 import { getStats } from "./stats";
 import { getMe, setUsername } from "./users";
@@ -13,6 +23,8 @@ export interface Env {
   BUNDLE_ID: string;
   DB: D1Database;
   DOMAIN: string;
+  /** Expo push API base; tests point it at a mocked endpoint. */
+  EXPO_PUSH_URL: string;
   FIREBASE_PROJECT_ID: string;
   ROOM: DurableObjectNamespace<RoomDO>;
   SENTRY_DSN: string;
@@ -33,16 +45,28 @@ export default {
     if (!uid) return Response.json({ error: "unauthorized" }, { status: 401 });
     const friends = url.searchParams.get("tab") === "friends";
     switch (route) {
+      case "DELETE /me":
+        return deleteAccount(uid, env);
+      case "DELETE /push-tokens":
+        return deletePushToken(uid, await readJson(request), env);
+      case "GET /friends":
+        return listFriends(uid, env);
       case "GET /me":
         return getMe(uid, env);
       case "GET /stats":
         return getStats(uid, env);
+      case "GET /users/search":
+        return searchUsers(uid, url.searchParams.get("q"), env);
       case "POST /challenges":
         return createChallenge(uid, await readJson(request), env);
+      case "POST /friends":
+        return requestFriend(uid, await readJson(request), env);
       case "POST /results":
         return submitResults(uid, await readJson(request), env);
       case "PUT /me/username":
         return setUsername(uid, await readJson(request), env);
+      case "PUT /push-tokens":
+        return registerPushToken(uid, await readJson(request), env);
     }
     if ((m = /^GET \/daily\/(\d{4}-\d{2}-\d{2})\/leaderboard$/.exec(route)))
       return dailyLeaderboard(uid, m[1], friends, env);
@@ -50,7 +74,16 @@ export default {
       return challengeLeaderboard(uid, m[1], friends, env);
     if ((m = /^POST \/challenges\/([^/]+)\/send$/.exec(route)))
       return sendChallenge(uid, m[1], await readJson(request), env);
+    if ((m = /^POST \/friends\/([^/]+)\/accept$/.exec(route))) return acceptFriend(uid, m[1], env);
+    if ((m = /^DELETE \/friends\/([^/]+)$/.exec(route))) return removeFriend(uid, m[1], env);
+    if ((m = /^POST \/rooms\/([^/]+)\/invite$/.exec(route)))
+      return inviteToRoom(uid, m[1], await readJson(request), env);
     return Response.json({ error: "not_found" }, { status: 404 });
+  },
+
+  // Cron Trigger every 30 minutes: push receipt cleanup.
+  async scheduled(_controller, env) {
+    await checkReceipts(env);
   },
 } satisfies ExportedHandler<Env>;
 

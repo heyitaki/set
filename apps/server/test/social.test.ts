@@ -1,0 +1,299 @@
+import { createScheduledController } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { newSeed } from "@trios/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import worker from "../src/index";
+import type { PushData } from "../src/push";
+import { api, changingLog, result, submit } from "./play";
+
+const rows = (sql: string, ...binds: unknown[]) =>
+  env.DB.prepare(sql)
+    .bind(...binds)
+    .all<Record<string, unknown>>()
+    .then((r) => r.results);
+
+interface Sent {
+  data: PushData;
+  to: string;
+}
+
+/** The mocked Expo push service: records sends and answers with configurable tickets and receipts. */
+let sent: Sent[];
+let ticketFor: (to: string) => object;
+let receipts: Record<string, object>;
+let receiptRequests: string[][];
+let tickets = 0;
+
+beforeEach(() => {
+  sent = [];
+  receipts = {};
+  receiptRequests = [];
+  ticketFor = () => ({ status: "ok", id: `tk${++tickets}` });
+  const real = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.startsWith("https://expo.test/push/")) return real(input, init);
+    const body = JSON.parse(String(init?.body));
+    if (url.endsWith("/send")) {
+      sent.push(...(body as Sent[]));
+      return Response.json({ data: (body as Sent[]).map((m) => ticketFor(m.to)) });
+    }
+    receiptRequests.push(body.ids);
+    return Response.json({ data: receipts });
+  });
+});
+afterEach(() => vi.restoreAllMocks());
+
+const token = (uid: string) => `ExponentPushToken[${uid}]`;
+
+/** A signed-in user with a username and one registered device. */
+async function user(uid: string) {
+  await api(uid, "/me/username", "PUT", { username: uid });
+  expect((await api(uid, "/push-tokens", "PUT", { token: token(uid) })).status).toBe(200);
+}
+
+const pushesTo = (uid: string) => sent.filter((m) => m.to === token(uid)).map((m) => m.data);
+
+async function befriend(a: string, b: string) {
+  await api(a, "/friends", "POST", { username: b });
+  await api(b, `/friends/${a}/accept`, "POST");
+}
+
+describe("friends", () => {
+  it("request, accept, list, and remove, with a push for the request and the accept", async () => {
+    await user("fr_a");
+    await user("fr_b");
+    const req = await api("fr_a", "/friends", "POST", { username: "FR_B" });
+    expect(req.status).toBe(201);
+    expect(await req.json()).toEqual({ uid: "fr_b", status: "pending" });
+    expect(pushesTo("fr_b")).toEqual([{ type: "friend_request", uid: "fr_a" }]);
+    // A repeat request is idempotent and pushes nothing new.
+    expect(await (await api("fr_a", "/friends", "POST", { username: "fr_b" })).json()).toEqual({
+      uid: "fr_b",
+      status: "pending",
+    });
+    expect(sent).toHaveLength(1);
+
+    const list = (uid: string) => api(uid, "/friends").then((r) => r.json());
+    expect(await list("fr_a")).toEqual({
+      friends: [],
+      incoming: [],
+      outgoing: [{ uid: "fr_b", username: "fr_b" }],
+    });
+    expect(await list("fr_b")).toMatchObject({ incoming: [{ uid: "fr_a", username: "fr_a" }] });
+
+    // Only the recipient can accept.
+    expect((await api("fr_a", "/friends/fr_b/accept", "POST")).status).toBe(404);
+    expect((await api("fr_b", "/friends/fr_a/accept", "POST")).status).toBe(200);
+    expect(pushesTo("fr_a")).toEqual([{ type: "friend_accept", uid: "fr_b" }]);
+    expect(await list("fr_a")).toEqual({
+      friends: [{ uid: "fr_b", username: "fr_b" }],
+      incoming: [],
+      outgoing: [],
+    });
+
+    expect((await api("fr_b", "/friends/fr_a", "DELETE")).status).toBe(200);
+    expect(await list("fr_a")).toEqual({ friends: [], incoming: [], outgoing: [] });
+  });
+
+  it("a request back to a pending requester accepts it; decline removes the request", async () => {
+    await user("mu_a");
+    await user("mu_b");
+    await user("mu_c");
+    await api("mu_a", "/friends", "POST", { username: "mu_b" });
+    const back = await api("mu_b", "/friends", "POST", { username: "mu_a" });
+    expect(await back.json()).toEqual({ uid: "mu_a", status: "accepted" });
+    expect(pushesTo("mu_a")).toEqual([{ type: "friend_accept", uid: "mu_b" }]);
+
+    await api("mu_c", "/friends", "POST", { username: "mu_a" });
+    await api("mu_a", "/friends/mu_c", "DELETE");
+    expect(
+      await rows("SELECT * FROM friendships WHERE user_a = 'mu_a' AND user_b = 'mu_c'"),
+    ).toEqual([]);
+  });
+
+  it("rejects self, unknown usernames, and callers without a username", async () => {
+    await user("rj_a");
+    expect((await api("rj_a", "/friends", "POST", { username: "rj_a" })).status).toBe(400);
+    expect((await api("rj_a", "/friends", "POST", { username: "nobody_here" })).status).toBe(404);
+    expect((await api("rj_a", "/friends", "POST", {})).status).toBe(400);
+    expect((await api("rj_nameless", "/friends", "POST", { username: "rj_a" })).status).toBe(409);
+  });
+
+  it("searches usernames by prefix, excluding the caller, with _ matched literally", async () => {
+    for (const u of ["sr_x", "srxy", "sr_me"]) await user(u);
+    const search = (q: string) =>
+      api("sr_me", `/users/search?q=${q}`).then((r) => r.json<{ users: { uid: string }[] }>());
+    expect((await search("SR_")).users.map((u) => u.uid)).toEqual(["sr_x"]);
+    expect((await search("sr")).users.map((u) => u.uid)).toEqual(["sr_x", "srxy"]);
+    expect((await api("sr_me", "/users/search?q=a%25")).status).toBe(400);
+  });
+});
+
+describe("push", () => {
+  it("rejects malformed tokens and moves a token to the uid that registers it", async () => {
+    expect((await api("pt_a", "/push-tokens", "PUT", { token: "nope" })).status).toBe(400);
+    await api("pt_a", "/push-tokens", "PUT", { token: "ExpoPushToken[shared]" });
+    await api("pt_b", "/push-tokens", "PUT", { token: "ExpoPushToken[shared]" });
+    expect(await rows("SELECT uid FROM push_tokens WHERE token = 'ExpoPushToken[shared]'")).toEqual(
+      [{ uid: "pt_b" }],
+    );
+    await api("pt_b", "/push-tokens", "DELETE", { token: "ExpoPushToken[shared]" });
+    expect(await rows("SELECT uid FROM push_tokens WHERE token = 'ExpoPushToken[shared]'")).toEqual(
+      [],
+    );
+  });
+
+  it("room invite goes only to accepted friends", async () => {
+    for (const u of ["ri_host", "ri_f", "ri_x"]) await user(u);
+    await befriend("ri_host", "ri_f");
+    sent = [];
+    const res = await api("ri_host", "/rooms/AB23/invite", "POST", { uids: ["ri_f", "ri_x"] });
+    expect(await res.json()).toEqual({ sent: ["ri_f"] });
+    expect(sent.map((m) => [m.to, m.data])).toEqual([
+      [token("ri_f"), { type: "room_invite", code: "AB23" }],
+    ]);
+    expect((await api("ri_host", "/rooms/0OIL/invite", "POST", { uids: [] })).status).toBe(404);
+  });
+
+  it("challenge received goes to the chosen friends", async () => {
+    for (const u of ["cr_a", "cr_b"]) await user(u);
+    await befriend("cr_a", "cr_b");
+    sent = [];
+    const c = await (
+      await api("cr_a", "/challenges", "POST", { mode: "full" })
+    ).json<{
+      id: string;
+    }>();
+    await api("cr_a", `/challenges/${c.id}/send`, "POST", { uids: ["cr_b"] });
+    expect(pushesTo("cr_b")).toEqual([{ type: "challenge_received", challengeId: c.id }]);
+  });
+
+  it("challenge beaten goes to the creator only when a new entry ranks above theirs", async () => {
+    for (const u of ["cb_c", "cb_slow", "cb_fast", "cb_early"]) await user(u);
+    const seed = newSeed("trial60");
+    const c = await (
+      await api("cb_c", "/challenges", "POST", { mode: "trial60" })
+    ).json<{
+      id: string;
+      seed: string;
+    }>();
+    const play = (gap: number) =>
+      result(c.seed, changingLog(c.seed, gap, 60_000), { challengeId: c.id });
+    expect(seed).not.toBe(c.seed);
+
+    // No creator entry yet: no push.
+    await submit("cb_early", play(400));
+    expect(pushesTo("cb_c")).toEqual([]);
+
+    await submit("cb_c", play(800)); // 75 sets
+    await submit("cb_slow", play(1000)); // 60 sets: below the creator
+    expect(pushesTo("cb_c")).toEqual([]);
+    await submit("cb_fast", play(500)); // 120 sets: above
+    expect(pushesTo("cb_c")).toEqual([{ type: "challenge_beaten", challengeId: c.id }]);
+    // A later, better attempt by cb_slow is history only and pushes nothing.
+    await submit("cb_slow", play(400));
+    expect(pushesTo("cb_c")).toHaveLength(1);
+  });
+
+  it("a failing push service never fails the request", async () => {
+    for (const u of ["pf_a", "pf_b"]) await user(u);
+    ticketFor = () => {
+      throw new Error("down");
+    };
+    expect((await api("pf_a", "/friends", "POST", { username: "pf_b" })).status).toBe(201);
+  });
+
+  it("a DeviceNotRegistered ticket deletes the token at send time", async () => {
+    for (const u of ["dn_a", "dn_b"]) await user(u);
+    ticketFor = () => ({ status: "error", details: { error: "DeviceNotRegistered" } });
+    await api("dn_a", "/friends", "POST", { username: "dn_b" });
+    expect(await rows("SELECT * FROM push_tokens WHERE uid = 'dn_b'")).toEqual([]);
+    expect(await rows("SELECT * FROM push_tickets WHERE token = ?", token("dn_b"))).toEqual([]);
+  });
+
+  it("the cron checks receipts older than 15 minutes and cleans up", async () => {
+    const now = Date.now();
+    const old = now - 16 * 60_000;
+    await env.DB.prepare(
+      `INSERT INTO push_tokens (token, uid, updated_at) VALUES ('ExpoPushToken[gone]', 'rc', 0),
+         ('ExpoPushToken[fine]', 'rc', 0), ('ExpoPushToken[wait]', 'rc', 0)`,
+    ).run();
+    await env.DB.prepare(
+      `INSERT INTO push_tickets (ticket_id, token, created_at) VALUES
+         ('t_gone', 'ExpoPushToken[gone]', ?1), ('t_fine', 'ExpoPushToken[fine]', ?1),
+         ('t_pending', 'ExpoPushToken[wait]', ?1), ('t_expired', 'ExpoPushToken[wait]', ?2),
+         ('t_new', 'ExpoPushToken[fine]', ?3)`,
+    )
+      .bind(old, now - 25 * 3600_000, now)
+      .run();
+    receipts = {
+      t_gone: { status: "error", details: { error: "DeviceNotRegistered" } },
+      t_fine: { status: "ok" },
+    };
+    await worker.scheduled(createScheduledController({ cron: "*/30 * * * *" }), env);
+
+    expect(receiptRequests.flat().sort()).toEqual(["t_expired", "t_fine", "t_gone", "t_pending"]);
+    expect(
+      (
+        await rows(
+          "SELECT ticket_id FROM push_tickets WHERE token LIKE 'ExpoPushToken[%' ORDER BY ticket_id",
+        )
+      ).map((r) => r.ticket_id),
+    ).toEqual(["t_new", "t_pending"]);
+    expect(
+      (await rows("SELECT token FROM push_tokens WHERE uid = 'rc' ORDER BY token")).map(
+        (r) => r.token,
+      ),
+    ).toEqual(["ExpoPushToken[fine]", "ExpoPushToken[wait]"]);
+  });
+});
+
+describe("account deletion", () => {
+  it("deletes the user's rows and anonymizes the shared ones", async () => {
+    for (const u of ["del", "del_f"]) await user(u);
+    await befriend("del", "del_f");
+    const c = await (
+      await api("del", "/challenges", "POST", { mode: "full" })
+    ).json<{
+      id: string;
+      seed: string;
+    }>();
+    await submit("del", result(c.seed, changingLog(c.seed), { challengeId: c.id }));
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO ratings (uid, mu, sigma, games) VALUES ('del', 25, 8, 1)"),
+      env.DB.prepare(
+        `INSERT INTO match_players (match_id, uid, sets, misses, rank, local_date) VALUES
+           ('dm', 'del', 3, 0, 1, '2026-11-20'), ('dm', 'del_f', 2, 0, 2, '2026-11-20')`,
+      ),
+      env.DB.prepare(
+        "INSERT INTO daily_entries (utc_date, uid, result_id, duration_ms, misses, received_at) VALUES ('2026-11-20', 'del', 'x', 1, 0, 0)",
+      ),
+    ]);
+    expect(await (await api("del", "/me", "DELETE")).json()).toEqual({ deleted: true });
+
+    for (const table of [
+      "users",
+      "push_tokens",
+      "results",
+      "type_stats",
+      "ratings",
+      "daily_entries",
+      "challenge_entries",
+    ]) {
+      expect(await rows(`SELECT * FROM ${table} WHERE uid = 'del'`), table).toEqual([]);
+    }
+    expect(await rows("SELECT * FROM friendships WHERE user_a = 'del' OR user_b = 'del'")).toEqual(
+      [],
+    );
+    expect(await rows("SELECT uid FROM match_players WHERE match_id = 'dm' ORDER BY uid")).toEqual([
+      { uid: null },
+      { uid: "del_f" },
+    ]);
+    const after = await exports.default.fetch(`http://x/challenges/${c.id}`);
+    expect(await after.json()).toMatchObject({ id: c.id, creator: null });
+    expect(await rows("SELECT creator_uid FROM challenges WHERE id = ?", c.id)).toEqual([
+      { creator_uid: null },
+    ]);
+  });
+});

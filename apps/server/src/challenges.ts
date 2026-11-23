@@ -1,8 +1,8 @@
 import { MASKABLE_MODES, MODES, type Mode, newSeed, randomCode } from "@trios/core";
+import { sendToFriends, usernameOf } from "./friends";
 import type { Env } from "./index";
 
 const ID_LENGTH = 8;
-const MAX_RECIPIENTS = 50;
 
 interface ChallengeRow {
   id: string;
@@ -100,33 +100,23 @@ export async function getChallenge(id: string, env: Env): Promise<Response> {
   return Response.json({ ...view(row, env), creator: row.creator });
 }
 
-/**
- * POST /challenges/<id>/send `{uids}`: the chosen recipients that are accepted friends.
- * The "challenge received" push to them arrives with the push service (req 29).
- */
+/** POST /challenges/<id>/send `{uids}`: "challenge received" to the chosen friends (reqs 15, 29). */
 export async function sendChallenge(
   uid: string,
   id: string,
   body: unknown,
   env: Env,
 ): Promise<Response> {
-  const uids = (body as { uids?: unknown } | null)?.uids;
-  if (
-    !Array.isArray(uids) ||
-    uids.length > MAX_RECIPIENTS ||
-    !uids.every((u) => typeof u === "string")
-  ) {
-    return Response.json({ error: "uids_invalid" }, { status: 400 });
-  }
   const exists = await env.DB.prepare("SELECT 1 FROM challenges WHERE id = ?").bind(id).first();
   if (!exists) return Response.json({ error: "not_found" }, { status: 404 });
-  const { results } = await env.DB.prepare(
-    `SELECT CASE WHEN user_a = ?1 THEN user_b ELSE user_a END AS uid FROM friendships
-     WHERE status = 'accepted' AND (user_a = ?1 OR user_b = ?1)`,
-  )
-    .bind(uid)
-    .all<{ uid: string }>();
-  const friends = new Set(results.map((r) => r.uid));
-  const sent = [...new Set(uids as string[])].filter((u) => friends.has(u));
-  return Response.json({ sent });
+  return sendToFriends(
+    uid,
+    body,
+    {
+      title: "Challenge received",
+      body: `${(await usernameOf(uid, env)) ?? "A friend"} challenged you`,
+      data: { type: "challenge_received", challengeId: id },
+    },
+    env,
+  );
 }

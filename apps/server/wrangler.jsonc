@@ -8,6 +8,7 @@
   "vars": {
     "APP_NAME": "Trios",
     "DOMAIN": "trios.example",
+    "EXPO_PUSH_URL": "https://exp.host/--/api/v2/push",
     "BUNDLE_ID": "com.example.trios",
     "APPLE_TEAM_ID": "XXXXXXXXXX",
     "SENTRY_DSN": "",
@@ -24,6 +25,7 @@
       "migrations_dir": "migrations",
     },
   ],
+  "triggers": { "crons": ["*/30 * * * *"] },
   "durable_objects": {
     "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }],
   },

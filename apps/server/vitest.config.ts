@@ -8,7 +8,13 @@ export default defineConfig(async () => {
     plugins: [
       cloudflareTest({
         wrangler: { configPath: "./wrangler.jsonc" },
-        miniflare: { bindings: { AUTH_EMULATOR: "true", TEST_MIGRATIONS: migrations } },
+        miniflare: {
+          bindings: {
+            AUTH_EMULATOR: "true",
+            EXPO_PUSH_URL: "https://expo.test/push",
+            TEST_MIGRATIONS: migrations,
+          },
+        },
       }),
     ],
     test: { setupFiles: ["./test/apply-migrations.ts"] },
