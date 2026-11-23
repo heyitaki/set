@@ -12,14 +12,16 @@ export class ApiError extends Error {
   }
 }
 
-type Options = { body?: unknown; method?: string; uid?: string };
+/** `anonymous` skips the token, for the few unauthenticated routes (`GET /challenges/<id>`). */
+type Options = { anonymous?: boolean; body?: unknown; method?: string; uid?: string };
 
 /** JSON call with the Firebase ID token (spec Architecture). `uid` pins the account. */
 export async function api<T>(
   path: string,
-  { body, method = "GET", uid }: Options = {},
+  { anonymous = false, body, method = "GET", uid }: Options = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { Authorization: `Bearer ${await idToken(uid)}` };
+  const headers: Record<string, string> = {};
+  if (!anonymous) headers.Authorization = `Bearer ${await idToken(uid)}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(API_URL + path, {
     body: body === undefined ? undefined : JSON.stringify(body),

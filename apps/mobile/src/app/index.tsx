@@ -13,7 +13,7 @@ export default function Home() {
         Daily
       </Link>
       {[...SOLO_BOARD_MODES, ...DRILL_MODES].map((m) => (
-        <Link key={m} testID={`play-${m}`} href={`/solo/${m}`}>
+        <Link key={m} testID={`play-${m}`} href={`/start/${m}`}>
           {MODE_TITLES[m]}
         </Link>
       ))}

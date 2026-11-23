@@ -13,18 +13,21 @@ import { syncResults } from "../../sync";
 import { themeById } from "../../themes";
 
 /**
- * Every solo mode and drill. `seed` fixes the board (dev links, challenges);
- * `mask` starts a practice variant (req 13); the daily uses today's UTC seed.
+ * Every solo mode and drill. `seed` fixes the board (dev links, challenges), and `challenge`
+ * tags the result for that challenge's leaderboard (req 15); `mask` starts a practice
+ * variant (req 13); the daily uses today's UTC seed.
  */
 export default function SoloScreen() {
   const {
     mode,
     seed: given,
     mask,
+    challenge,
   } = useLocalSearchParams<{
     mode: string;
     seed?: string;
     mask?: string;
+    challenge?: string;
   }>();
   const [seed] = useState(() => (isMode(mode) ? seedFor(mode, given, mask) : null));
   const theme = themeById(useSettings().theme);
@@ -32,7 +35,7 @@ export default function SoloScreen() {
 
   const onFinish = (r: LocalResult) => {
     // A signed-in result joins the sync queue; a guest result stays local (req 27).
-    saveResult({ ...r, uid: currentUid() });
+    saveResult({ ...r, challengeId: challenge ?? null, uid: currentUid() });
     void syncResults();
     router.replace(`/results/${r.id}`);
   };
