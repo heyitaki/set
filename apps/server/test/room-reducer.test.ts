@@ -414,6 +414,21 @@ function playOut(room: Room, order: string[]) {
 }
 
 describe("game end", () => {
+  it("answers too_slow to a losing claim that arrives after the game ended", () => {
+    const room = new Room().join("a", "b");
+    room.start();
+    let last: number[] = [];
+    for (let i = 0; room.state.game; i++) {
+      last = room.set();
+      room.claim("a", last, i);
+    }
+    const before = room.state;
+    expect(room.claim("b", last, 99).out).toEqual([
+      { msg: { result: "too_slow", seq: 99, type: "claim_result" }, to: "b" },
+    ]);
+    expect(room.state).toBe(before);
+  });
+
   it("ends when the deck is empty and no set remains: game_over, then the lobby snapshot", () => {
     const room = new Room().join("a", "b", "c");
     room.start();

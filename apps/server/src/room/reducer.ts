@@ -96,7 +96,7 @@ export interface Breakdown {
   timeline: Take[];
 }
 
-/** Everything the game-end write needs (Task 13 rates and stores it). */
+/** Everything the game-end write needs; RoomDO rates and stores it (`record.ts`). */
 export interface GameEnd {
   breakdown: Breakdown;
   endedAt: number;
@@ -260,20 +260,21 @@ class Run {
     const g = this.s.game;
     const { cards, seq } = msg;
     // A claim from a connection with no seat in the game is ignored (Edge cases).
-    if (!g || !(uid in g.scores) || !Number.isInteger(seq)) return false;
+    if ((g && !(uid in g.scores)) || !Number.isInteger(seq)) return false;
     const reply = (result: "invalid" | "locked" | "ok" | "too_slow", lockout_until?: number) =>
       this.out.push({
         msg: { lockout_until, result, seq: seq as number, type: "claim_result" },
         to: uid,
       });
     // Req 19's order: lockout, shape, on board, is a set.
-    const until = g.lockouts[uid];
+    const until = g?.lockouts[uid];
     if (until !== undefined && until > this.ctx.now) {
       reply("locked", until);
       return false;
     }
     if (!isCardList(cards)) return false;
-    if (!cards.every((c) => g.deal.board.includes(c))) {
+    // With no game the board is empty: a claim that raced the game's end is too slow.
+    if (!g || !cards.every((c) => g.deal.board.includes(c))) {
       reply("too_slow");
       return false;
     }

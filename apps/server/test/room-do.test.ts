@@ -380,3 +380,127 @@ describe("alarms", () => {
     back.close();
   });
 });
+
+const addUsers = (...uids: string[]) =>
+  env.DB.batch(
+    uids.map((u) =>
+      env.DB.prepare("INSERT INTO users (uid, username, created_at) VALUES (?, ?, 0)").bind(u, u),
+    ),
+  );
+const rows = async (sql: string, ...binds: unknown[]) =>
+  (
+    await env.DB.prepare(sql)
+      .bind(...binds)
+      .all<Record<string, unknown>>()
+  ).results;
+
+/** Takes every set until the deck runs out, `pick(i)` choosing the claimer of the i-th set. */
+async function playOut(
+  clients: Client[],
+  board: number[],
+  pick: (i: number) => Client = () => clients[0],
+) {
+  for (let i = 0; setsOn(board).length > 0; i++) {
+    const c = pick(i);
+    expect((await c.claim(firstSet(board), 100 + i)).result).toBe("ok");
+    // Everyone reads each broadcast, so whoever claims next holds the current board.
+    board = (await Promise.all(clients.map((x) => x.next("set_taken"))))[0].board;
+  }
+  return Promise.all(clients.map((c) => c.next("game_over")));
+}
+
+describe("game end", () => {
+  it("writes the match and the OpenSkill update, then returns to the lobby", async () => {
+    await addUsers("os-a", "os-b");
+    const { board, clients, code } = await game("os-a", "os-b");
+    const [over] = await playOut(clients, board);
+    const lobbyState = await clients[1].next("room_state");
+    expect(lobbyState).toMatchObject({ phase: "lobby", v: over.v + 1 });
+    expect(over.breakdown.players.map((p) => p.rank)).toEqual([1, 2]);
+    const { after, before } = over.ratings!["os-a"];
+    expect(before).toBe(0);
+    expect(after).toBeGreaterThan(before);
+    expect(over.ratings!["os-b"].after).toBeLessThan(after);
+
+    const [match] = await rows("SELECT * FROM matches WHERE room_code = ?", code);
+    expect(match).toMatchObject({ ended_early: 0, team_mode: 0 });
+    const players = await rows(
+      "SELECT * FROM match_players WHERE match_id = ? ORDER BY rank",
+      match.id,
+    );
+    expect(players).toMatchObject([
+      { local_date: "2026-11-23", rank: 1, rating_before: 0, uid: "os-a" },
+      { rank: 2, uid: "os-b" },
+    ]);
+    expect(players[0].sets).toBe(over.breakdown.players[0].sets);
+    expect(Math.round(players[0].rating_after as number)).toBe(after);
+    const ratings = await rows("SELECT * FROM ratings WHERE uid IN ('os-a', 'os-b') ORDER BY uid");
+    expect(ratings).toMatchObject([{ games: 1 }, { games: 1 }]);
+    expect(ratings[0].mu).toBeGreaterThan(25);
+    expect(ratings[1].mu).toBeLessThan(25);
+    expect(await rows("SELECT * FROM type_stats WHERE uid = 'os-a'")).not.toEqual([]);
+    clients.forEach((c) => c.close());
+  });
+
+  it("rematch keeps teams", async () => {
+    const { clients, code } = await lobby("rm-a", "rm-b", "rm-c");
+    const [a, b, c] = clients;
+    a.send({ on: true, type: "team_mode" });
+    a.send({ team: 0, type: "team_join" });
+    b.send({ team: 1, type: "team_join" });
+    c.send({ team: 0, type: "team_join" });
+    await until(code, (s) => s?.teams.flat().length === 3);
+    const teams = (await roomOf(code))!.teams;
+    a.send({ type: "start" });
+    const [{ board }] = await Promise.all(clients.map((x) => x.next("room_state")));
+    const [over] = await playOut(clients, board, (i) => clients[i % 3]);
+    expect(over.breakdown.teams).toHaveLength(2);
+    const lobbies = await Promise.all(clients.map((x) => x.next("room_state")));
+    expect(lobbies[0]).toMatchObject({ phase: "lobby", teams });
+    a.send({ type: "rematch" });
+    expect(await c.next("room_state")).toMatchObject({
+      phase: "game",
+      scores: { "rm-c": 0 },
+      teams,
+    });
+    clients.forEach((x) => x.close());
+  });
+
+  for (const early of [false, true]) {
+    it(`a deleted account gets no rating or type stats (${early ? "early" : "normal"} end)`, async () => {
+      const [a, b, gone] = ["a", "b", "gone"].map((x) => `del-${early}-${x}`);
+      await addUsers(a, b, gone);
+      const { board, clients, code } = await game(a, b, gone);
+      // The client leaves the room before deleting the account (req 30).
+      clients[2].close();
+      await until(code, (s) => s?.seats[2].connected === false);
+      const res = await exports.default.fetch("http://x/me", {
+        headers: authHeader(gone),
+        method: "DELETE",
+      });
+      expect(res.status).toBe(200);
+      if (early) {
+        clients.slice(0, 2).forEach((c) => c.close());
+        await until(code, (s) => s?.seats.every((x) => !x.connected) === true);
+        expect(await runDurableObjectAlarm(await stubOf(code))).toBe(true);
+      } else {
+        const overs = await playOut(clients.slice(0, 2), board, (i) => clients[i % 2]);
+        expect(Object.keys(overs[0].ratings!).sort()).toEqual([a, b].sort());
+      }
+      const [match] = await rows("SELECT * FROM matches WHERE room_code = ?", code);
+      expect(match.ended_early).toBe(early ? 1 : 0);
+      const players = await rows("SELECT * FROM match_players WHERE match_id = ?", match.id);
+      expect(players.map((p) => p.uid).sort()).toEqual([a, b, null].sort());
+      const anon = players.find((p) => p.uid === null)!;
+      expect(anon).toMatchObject({ rating_after: null, rating_before: null });
+      for (const p of players) expect(p.rating_after === null).toBe(early || p.uid === null);
+      expect(await rows("SELECT * FROM ratings WHERE uid = ?", gone)).toEqual([]);
+      expect(await rows("SELECT * FROM type_stats WHERE uid = ?", gone)).toEqual([]);
+      expect(await rows("SELECT uid FROM ratings WHERE uid IN (?, ?)", a, b)).toHaveLength(
+        early ? 0 : 2,
+      );
+      expect(await rows("SELECT * FROM type_stats WHERE uid = ?", a)).not.toEqual([]);
+      clients.forEach((c) => c.close());
+    });
+  }
+});

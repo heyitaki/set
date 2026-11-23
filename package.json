@@ -6,11 +6,11 @@
     "apps/*"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "npm test -w @trios/core && npm test -w @trios/server && npm test -w @trios/mobile",
-    "bench:room": "echo 'not implemented yet' && exit 1",
+    "bench:room": "tsx scripts/bench-room.ts",
     "e2e:ios": "echo 'not implemented yet' && exit 1"
   },
   "devDependencies": {
@@ -19,6 +19,7 @@
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.73.0"
   }

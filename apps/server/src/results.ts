@@ -1,4 +1,4 @@
-import { compareResults, MODES, type Mode, parseSeed, replay } from "@trios/core";
+import { compareResults, MODES, type Mode, parseSeed, replay, type TypeStats } from "@trios/core";
 import { usernameOf } from "./friends";
 import type { Env } from "./index";
 import { sendPush } from "./push";
@@ -79,33 +79,7 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
   ];
   // req 32 counts every stored result, validated or not; guest uploads feed stats too (req 27).
   const stats = out.ok ? out.result.typeStats : out.typeStats;
-  for (let mask = 1; mask < 16; mask++) {
-    const t = stats[mask];
-    if (!t.opportunities && !t.takes && !t.drillAttempts) continue;
-    stmts.push(
-      env.DB.prepare(
-        `INSERT INTO type_stats (uid, type_mask, opportunities, takes, total_ms, drill_attempts,
-           drill_correct, drill_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-         ON CONFLICT (uid, type_mask) DO UPDATE SET
-           opportunities = opportunities + excluded.opportunities,
-           takes = takes + excluded.takes,
-           total_ms = total_ms + excluded.total_ms,
-           drill_attempts = drill_attempts + excluded.drill_attempts,
-           drill_correct = drill_correct + excluded.drill_correct,
-           drill_ms = drill_ms + excluded.drill_ms`,
-      ).bind(
-        uid,
-        mask,
-        t.opportunities,
-        t.takes,
-        t.totalMs,
-        t.drillAttempts,
-        t.drillCorrect,
-        t.drillMs,
-      ),
-    );
-  }
+  stmts.push(...typeStatsWrites(uid, stats, env));
   // Leaderboards take only a validated, signed-in first attempt. "First" counts every earlier
   // non-guest submission with the same seed or challenge, validated or not (reqs 14, 15, 27).
   // OR IGNORE: an entry conflict must never fail the batch, or the result could never be stored.
@@ -203,4 +177,37 @@ export async function submitResults(uid: string, body: unknown, env: Env): Promi
     }
   }
   return Response.json({ acked });
+}
+
+/** Increments `type_stats` by one game's per-type counts (req 32), skipping empty types. */
+export function typeStatsWrites(uid: string, stats: TypeStats, env: Env): D1PreparedStatement[] {
+  const stmts: D1PreparedStatement[] = [];
+  for (let mask = 1; mask < 16; mask++) {
+    const t = stats[mask];
+    if (!t.opportunities && !t.takes && !t.drillAttempts) continue;
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO type_stats (uid, type_mask, opportunities, takes, total_ms, drill_attempts,
+           drill_correct, drill_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT (uid, type_mask) DO UPDATE SET
+           opportunities = opportunities + excluded.opportunities,
+           takes = takes + excluded.takes,
+           total_ms = total_ms + excluded.total_ms,
+           drill_attempts = drill_attempts + excluded.drill_attempts,
+           drill_correct = drill_correct + excluded.drill_correct,
+           drill_ms = drill_ms + excluded.drill_ms`,
+      ).bind(
+        uid,
+        mask,
+        t.opportunities,
+        t.takes,
+        t.totalMs,
+        t.drillAttempts,
+        t.drillCorrect,
+        t.drillMs,
+      ),
+    );
+  }
+  return stmts;
 }

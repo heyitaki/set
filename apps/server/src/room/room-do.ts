@@ -3,10 +3,12 @@ import { type Connection, type ConnectionContext, getServerByName, Server } from
 import { verifyIdToken } from "../auth";
 import { usernameOf } from "../friends";
 import type { Env } from "../index";
+import { recordGame } from "./record";
 import {
   canSeat,
   emptyRoom,
   reduce,
+  type Out,
   type RoomInput,
   type RoomState,
   type ServerMsg,
@@ -100,7 +102,7 @@ export class RoomDO extends Server<Env> {
   }
 
   async onAlarm(): Promise<void> {
-    if (this.room?.game) this.dispatch({ kind: "end_early" });
+    if (this.room?.game) await this.dispatch({ kind: "end_early" });
     else if (emptyKind(this.room) === "lobby") {
       this.room = null;
       await this.ctx.storage.deleteAll();
@@ -129,7 +131,10 @@ export class RoomDO extends Server<Env> {
     });
   }
 
-  onMessage(connection: Connection, raw: string | ArrayBuffer | ArrayBufferView): void {
+  async onMessage(
+    connection: Connection,
+    raw: string | ArrayBuffer | ArrayBufferView,
+  ): Promise<void> {
     const st = stateOf(connection);
     if (!st?.admitted || !this.room || typeof raw !== "string") return;
     let msg: unknown;
@@ -138,7 +143,7 @@ export class RoomDO extends Server<Env> {
     } catch {
       return;
     }
-    this.dispatch({ kind: "message", msg, uid: st.uid, username: st.username });
+    await this.dispatch({ kind: "message", msg, uid: st.uid, username: st.username });
     // The last seat went to someone else between admission and join.
     const joined = this.room?.seats.some((x) => x.uid === st.uid);
     if ((msg as { type?: unknown }).type === "join" && !joined)
@@ -164,12 +169,22 @@ export class RoomDO extends Server<Env> {
       : this.ctx.storage.deleteAlarm());
   }
 
-  private dispatch(input: RoomInput): void {
+  private dispatch(input: RoomInput): Promise<void> | void {
     const prev = this.room!;
-    const { out, state } = reduce(prev, input, { now: Date.now() });
+    const { ended, out, state } = reduce(prev, input, { now: Date.now() });
     // Persisted before any send (spec Data model); the output gate holds sends until it lands.
     if (state !== prev) this.commit(prev, state);
-    for (const { msg, to } of out) this.send(to, msg);
+    if (!ended) return this.sendAll(out);
+    // game_over waits for the ratings, and no other event runs meanwhile, so the order of
+    // broadcasts (and `v`) holds. A failed write still ends the game, just without ratings.
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const ratings = await recordGame(this.name, ended, this.env).catch((e: unknown) => {
+        console.error("game-end write failed", e);
+        return null;
+      });
+      for (const { msg } of out) if (msg.type === "game_over") msg.ratings = ratings;
+      this.sendAll(out);
+    });
   }
 
   /** Room data only ever goes to admitted sockets, never through an unfiltered broadcast. */
@@ -183,5 +198,9 @@ export class RoomDO extends Server<Env> {
         // Socket already closing; its onClose handles the seat.
       }
     }
+  }
+
+  private sendAll(out: Out[]): void {
+    for (const { msg, to } of out) this.send(to, msg);
   }
 }
