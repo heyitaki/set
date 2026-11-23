@@ -17,6 +17,7 @@
     "wrangler": "^4.166.0"
   },
   "dependencies": {
+    "@trios/core": "^0.0.0",
     "jose": "^6.2.18"
   }
 }

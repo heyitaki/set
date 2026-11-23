@@ -67,6 +67,16 @@ describe("full deck", () => {
     expect(out.ok && out.result.misses).toBe(1);
   });
 
+  test("a rejected log keeps the type stats counted before the rejection", () => {
+    const s = seed("full");
+    const { events } = changingLog(s, false);
+    const out = replay("full", s, events.slice(0, 5));
+    expect(reason(out)).toContain("does not reach the end");
+    if (out.ok) return;
+    expect(out.typeStats.reduce((a, x) => a + x.takes, 0)).toBe(5);
+    expect(out.typeStats.reduce((a, x) => a + x.opportunities, 0)).toBeGreaterThan(0);
+  });
+
   test("rejects each rule of req 6", () => {
     const s = seed("full");
     const { events } = changingLog(s, false);

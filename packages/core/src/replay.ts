@@ -34,7 +34,12 @@ export interface ReplayResult {
   typeStats: TypeStats;
 }
 
-export type ReplayOutcome = { ok: false; reason: string } | { ok: true; result: ReplayResult };
+/**
+ * A rejected log still carries the type stats counted up to the rejection,
+ * since req 32 counts weakness over every stored result, validated or not.
+ */
+export type ReplayOutcome =
+  { ok: false; reason: string; typeStats: TypeStats } | { ok: true; result: ReplayResult };
 
 /** Minimum ms between successful claims, and from the start to the first one. */
 export const MIN_TAKE_GAP_MS = 400;
@@ -93,10 +98,14 @@ class ClaimClock {
 }
 
 /** Full deck and timed trials (reqs 4, 7, 8). */
-function replayChanging(mode: Mode, seed: string, raw: Record<string, unknown>[]): ReplayResult {
+function replayChanging(
+  mode: Mode,
+  seed: string,
+  raw: Record<string, unknown>[],
+  stats: TypeStats,
+): ReplayResult {
   const trialMs = TRIAL_MS[mode];
   let { state } = startDeal(seed, trialMs !== undefined);
-  const stats = emptyTypeStats();
   addBoardOpportunities(stats, state.board);
   const clock = new ClaimClock();
   let takes = 0;
@@ -127,9 +136,8 @@ function replayChanging(mode: Mode, seed: string, raw: Record<string, unknown>[]
 }
 
 /** Find-all and daily: a fixed board where found sets stay (reqs 5, 9, 14). */
-function replayFixed(seed: string, raw: Record<string, unknown>[]): ReplayResult {
+function replayFixed(seed: string, raw: Record<string, unknown>[], stats: TypeStats): ReplayResult {
   const { board, k } = findAllBoard(seed);
-  const stats = emptyTypeStats();
   addFixedBoardOpportunities(stats, board);
   const found = new Set<string>();
   const clock = new ClaimClock();
@@ -161,11 +169,15 @@ function replayFixed(seed: string, raw: Record<string, unknown>[]): ReplayResult
 }
 
 /** Is-it-a-set and third-card drills (reqs 10, 11): exactly one answer per round, in order. */
-function replayDrill(mode: Mode, seed: string, raw: Record<string, unknown>[]): ReplayResult {
+function replayDrill(
+  mode: Mode,
+  seed: string,
+  raw: Record<string, unknown>[],
+  stats: TypeStats,
+): ReplayResult {
   if (raw.length !== DRILL_ROUNDS) reject(`expected ${DRILL_ROUNDS} answers, got ${raw.length}`);
   const isset = mode === "isset" ? isSetRounds(seed) : null;
   const third = mode === "third" ? thirdCardRounds(seed) : null;
-  const stats = emptyTypeStats();
   let correct = 0;
   let prevT = 0;
   for (const [i, e] of raw.entries()) {
@@ -205,6 +217,7 @@ function replayDrill(mode: Mode, seed: string, raw: Record<string, unknown>[]): 
  * first rule broken. `events` is untrusted JSON, so its shape is checked too.
  */
 export function replay(mode: string, seed: string, events: unknown): ReplayOutcome {
+  const stats = emptyTypeStats();
   try {
     const parsed = parseSeed(seed);
     if (!parsed || parsed.mode !== mode) reject("seed does not match the mode");
@@ -213,16 +226,16 @@ export function replay(mode: string, seed: string, events: unknown): ReplayOutco
       case "full":
       case "trial60":
       case "trial180":
-        return { ok: true, result: replayChanging(parsed.mode, seed, raw) };
+        return { ok: true, result: replayChanging(parsed.mode, seed, raw, stats) };
       case "findall":
       case "daily":
-        return { ok: true, result: replayFixed(seed, raw) };
+        return { ok: true, result: replayFixed(seed, raw, stats) };
       case "isset":
       case "third":
-        return { ok: true, result: replayDrill(parsed.mode, seed, raw) };
+        return { ok: true, result: replayDrill(parsed.mode, seed, raw, stats) };
     }
   } catch (err) {
-    if (err instanceof Reject) return { ok: false, reason: err.message };
+    if (err instanceof Reject) return { ok: false, reason: err.message, typeStats: stats };
     throw err;
   }
 }

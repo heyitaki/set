@@ -1,0 +1,163 @@
+import { MODES, type Mode, parseSeed, replay } from "@trios/core";
+import type { Env } from "./index";
+
+const MAX_BATCH = 100;
+const MAX_EVENTS = 2000;
+const DAY_MS = 86_400_000;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+interface Submission {
+  challengeId: string | null;
+  events: unknown[];
+  guestUpload: boolean;
+  id: string;
+  localDate: string;
+  mode: Mode;
+  seed: string;
+  startedAt: number;
+}
+
+/** The submission's fields, or null when its shape, mode, or seed is malformed. */
+function parseSubmission(x: unknown): Submission | null {
+  if (typeof x !== "object" || x === null) return null;
+  const { challengeId, events, guestUpload, id, localDate, mode, seed, startedAt } = x as Record<
+    string,
+    unknown
+  >;
+  if (typeof id !== "string" || !ID_RE.test(id)) return null;
+  if (!MODES.includes(mode as Mode)) return null;
+  if (typeof seed !== "string" || parseSeed(seed)?.mode !== mode) return null;
+  if (!Array.isArray(events) || events.length > MAX_EVENTS) return null;
+  if (typeof localDate !== "string" || !DATE_RE.test(localDate)) return null;
+  if (!Number.isSafeInteger(startedAt) || (startedAt as number) < 0) return null;
+  if (challengeId != null && (typeof challengeId !== "string" || challengeId.length !== 8))
+    return null;
+  if (guestUpload !== undefined && typeof guestUpload !== "boolean") return null;
+  return {
+    challengeId: (challengeId as string | undefined) ?? null,
+    events,
+    guestUpload: guestUpload ?? false,
+    id,
+    localDate,
+    mode: mode as Mode,
+    seed,
+    startedAt: startedAt as number,
+  };
+}
+
+/** One D1 batch, a single transaction: the result row plus every derived write (Data model). */
+async function storeResult(uid: string, s: Submission, env: Env): Promise<void> {
+  const now = Date.now();
+  const out = replay(s.mode, s.seed, s.events);
+  const r = out.ok ? out.result : null;
+  // req 16: a rejected log is stored with validated = 0; its summary fields are zero.
+  const stmts = [
+    env.DB.prepare(
+      `INSERT INTO results (id, uid, mode, seed, local_date, started_at, duration_ms, score, misses,
+         mean_ms, events_json, validated, challenge_id, guest_upload, received_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)`,
+    ).bind(
+      s.id,
+      uid,
+      s.mode,
+      s.seed,
+      s.localDate,
+      s.startedAt,
+      r?.durationMs ?? 0,
+      r?.score ?? 0,
+      r?.misses ?? 0,
+      r?.meanMs ?? null,
+      JSON.stringify(s.events),
+      r ? 1 : 0,
+      s.challengeId,
+      s.guestUpload ? 1 : 0,
+      now,
+    ),
+  ];
+  // req 32 counts every stored result, validated or not; guest uploads feed stats too (req 27).
+  const stats = out.ok ? out.result.typeStats : out.typeStats;
+  for (let mask = 1; mask < 16; mask++) {
+    const t = stats[mask];
+    if (!t.opportunities && !t.takes && !t.drillAttempts) continue;
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO type_stats (uid, type_mask, opportunities, takes, total_ms, drill_attempts,
+           drill_correct, drill_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT (uid, type_mask) DO UPDATE SET
+           opportunities = opportunities + excluded.opportunities,
+           takes = takes + excluded.takes,
+           total_ms = total_ms + excluded.total_ms,
+           drill_attempts = drill_attempts + excluded.drill_attempts,
+           drill_correct = drill_correct + excluded.drill_correct,
+           drill_ms = drill_ms + excluded.drill_ms`,
+      ).bind(
+        uid,
+        mask,
+        t.opportunities,
+        t.takes,
+        t.totalMs,
+        t.drillAttempts,
+        t.drillCorrect,
+        t.drillMs,
+      ),
+    );
+  }
+  // Leaderboards take only a validated, signed-in first attempt. "First" counts every earlier
+  // non-guest submission with the same seed or challenge, validated or not (reqs 14, 15, 27).
+  // OR IGNORE: an entry conflict must never fail the batch, or the result could never be stored.
+  if (r && !s.guestUpload) {
+    const date = parseSeed(s.seed)?.date;
+    // req 14: accepted until the end of the UTC day after the seed's date.
+    if (date && now < Date.parse(`${date}T00:00:00Z`) + 2 * DAY_MS) {
+      stmts.push(
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO daily_entries (utc_date, uid, result_id, duration_ms, misses, received_at)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6
+           WHERE NOT EXISTS (SELECT 1 FROM results
+             WHERE uid = ?2 AND seed = ?7 AND guest_upload = 0 AND id != ?3)`,
+        ).bind(date, uid, s.id, r.durationMs, r.misses, now, s.seed),
+      );
+    }
+    if (s.challengeId) {
+      stmts.push(
+        env.DB.prepare(
+          `INSERT OR IGNORE INTO challenge_entries (challenge_id, uid, result_id)
+           SELECT id, ?2, ?3 FROM challenges WHERE id = ?1 AND seed = ?4
+           AND NOT EXISTS (SELECT 1 FROM results
+             WHERE uid = ?2 AND challenge_id = ?1 AND guest_upload = 0 AND id != ?3)`,
+        ).bind(s.challengeId, uid, s.id, s.seed),
+      );
+    }
+  }
+  await env.DB.batch(stmts);
+}
+
+/**
+ * Batch submit for sync (reqs 16, 27). Each result is its own atomic batch and is
+ * acknowledged only once it commits; a primary-key conflict on the insert rolls the
+ * batch back and means it was already stored, so it is acknowledged too.
+ */
+export async function submitResults(uid: string, body: unknown, env: Env): Promise<Response> {
+  const list = (body as { results?: unknown } | null)?.results;
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH) {
+    return Response.json({ error: "results_invalid" }, { status: 400 });
+  }
+  const subs = list.map(parseSubmission);
+  if (subs.some((s) => s === null)) {
+    return Response.json({ error: "results_invalid" }, { status: 400 });
+  }
+  const acked: string[] = [];
+  for (const s of subs as Submission[]) {
+    try {
+      await storeResult(uid, s, env);
+      acked.push(s.id);
+    } catch (e) {
+      if (String(e).includes("UNIQUE constraint failed: results.id")) acked.push(s.id);
+      // Anything else stays unacknowledged, and the client retries it.
+      else console.error("result store failed", s.id, e);
+    }
+  }
+  return Response.json({ acked });
+}
