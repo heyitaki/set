@@ -1,0 +1,6 @@
+.ralphex/
+apps/mobile/ios/
+.wrangler/
+.expo/
+dist/
+package-lock.json

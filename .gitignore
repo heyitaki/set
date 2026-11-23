@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.expo/
+.ralphex/
+apps/mobile/ios/
+*.tsbuildinfo
+.DS_Store
