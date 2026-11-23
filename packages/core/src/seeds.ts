@@ -10,17 +10,17 @@ export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 const SEED_RANDOM_LENGTH = 12;
 
-// Web Crypto (Node, Workers; the app must provide getRandomValues on Hermes). ES2022 lib has no type for it.
-const webCrypto = (
-  globalThis as unknown as { crypto: { getRandomValues(a: Uint8Array): Uint8Array } }
-).crypto;
+// Web Crypto (Node, Workers; the app polyfills getRandomValues on Hermes). ES2022 lib has no type
+// for it. Read at call time so a polyfill installed after this module loads still applies.
+const webCrypto = () =>
+  (globalThis as unknown as { crypto: { getRandomValues(a: Uint8Array): Uint8Array } }).crypto;
 
 /** `length` characters from `CODE_ALPHABET`, unbiased via byte rejection. */
 export function randomCode(length: number): string {
   const limit = 256 - (256 % CODE_ALPHABET.length);
   let out = "";
   while (out.length < length) {
-    for (const b of webCrypto.getRandomValues(new Uint8Array(length * 2))) {
+    for (const b of webCrypto().getRandomValues(new Uint8Array(length * 2))) {
       if (b < limit && out.length < length) out += CODE_ALPHABET[b % CODE_ALPHABET.length];
     }
   }
