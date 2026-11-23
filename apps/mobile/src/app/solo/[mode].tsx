@@ -1,41 +1,74 @@
-import { newSeed } from "@trios/core";
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Board } from "../../components/Board";
-import { saveResult } from "../../db";
+import { Card } from "../../components/Card";
+import { IsSetDrill, ThirdCardDrill } from "../../components/Drill";
+import { type LocalResult, saveResult } from "../../db";
 import { useBoardGame } from "../../game/useBoardGame";
-import { formatMs, isSoloBoardMode, MODE_TITLES, type SoloBoardMode } from "../../modes";
+import { type BoardMode, formatMs, isMode, MODE_TITLES, seedFor } from "../../modes";
 import { useSettings } from "../../settings";
 import { themeById } from "../../themes";
 
+/**
+ * Every solo mode and drill. `seed` fixes the board (dev links, challenges);
+ * `mask` starts a practice variant (req 13); the daily uses today's UTC seed.
+ */
 export default function SoloScreen() {
-  const { mode } = useLocalSearchParams<{ mode: string }>();
-  const [seed] = useState(() => (isSoloBoardMode(mode) ? newSeed(mode) : ""));
-  if (!isSoloBoardMode(mode)) return <Redirect href="/" />;
-  return <SoloGame mode={mode} seed={seed} />;
-}
-
-function SoloGame({ mode, seed }: { mode: SoloBoardMode; seed: string }) {
+  const {
+    mode,
+    seed: given,
+    mask,
+  } = useLocalSearchParams<{
+    mode: string;
+    seed?: string;
+    mask?: string;
+  }>();
+  const [seed] = useState(() => (isMode(mode) ? seedFor(mode, given, mask) : null));
   const theme = themeById(useSettings().theme);
-  const game = useBoardGame(mode, seed, (r) => {
+  if (!isMode(mode) || !seed) return <Redirect href="/" />;
+
+  const onFinish = (r: LocalResult) => {
     saveResult(r);
     router.replace(`/results/${r.id}`);
-  });
+  };
+  return (
+    <View style={[styles.screen, { backgroundColor: theme.page }]}>
+      <Stack.Screen options={{ title: MODE_TITLES[mode] }} />
+      {mode === "isset" ? (
+        <IsSetDrill seed={seed} onFinish={onFinish} />
+      ) : mode === "third" ? (
+        <ThirdCardDrill seed={seed} onFinish={onFinish} />
+      ) : (
+        <BoardGame mode={mode} seed={seed} onFinish={onFinish} />
+      )}
+    </View>
+  );
+}
+
+type GameProps = { mode: BoardMode; seed: string; onFinish: (r: LocalResult) => void };
+
+function BoardGame({ mode, seed, onFinish }: GameProps) {
+  const game = useBoardGame(mode, seed, onFinish);
   const clock =
     game.trialMs === undefined
       ? formatMs(game.elapsed)
       : formatMs(Math.max(0, game.trialMs - game.elapsed));
+  const status =
+    game.k > 0
+      ? `Found ${game.found.length} of ${game.k}`
+      : game.trialMs === undefined
+        ? `Deck ${game.deckLeft}`
+        : `Sets ${game.takes}`;
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.page }]}>
-      <Stack.Screen options={{ title: MODE_TITLES[mode] }} />
+    <>
       <View style={styles.header}>
         <Text testID="game-clock" style={styles.stat}>
           {clock}
         </Text>
         <Text testID="game-status" style={styles.stat}>
-          {game.trialMs === undefined ? `Deck ${game.deckLeft}` : `Sets ${game.takes}`}
+          {status}
         </Text>
       </View>
       <Board
@@ -44,12 +77,45 @@ function SoloGame({ mode, seed }: { mode: SoloBoardMode; seed: string }) {
         lockoutUntil={game.lockoutUntil}
         onPressIn={game.tap}
       />
+      {game.notice && (
+        <Text testID="game-notice" style={styles.notice}>
+          {game.notice}
+        </Text>
+      )}
+      {game.k > 0 && <FoundSets sets={game.found} />}
+    </>
+  );
+}
+
+/** Req 9: the sets found so far, listed under the board. */
+function FoundSets({ sets }: { sets: number[][] }) {
+  const settings = useSettings();
+  const theme = themeById(settings.theme);
+  return (
+    <View testID="found-sets" style={styles.found}>
+      {sets.map((set) => (
+        <View key={set.join()} style={styles.foundSet}>
+          {set.map((id) => (
+            <Card
+              key={id}
+              id={id}
+              testID={`found-card-${id}`}
+              theme={theme}
+              colorblind={settings.colorblind}
+              width={44}
+            />
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  found: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "center" },
+  foundSet: { flexDirection: "row", gap: 2 },
   header: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 8 },
+  notice: { fontSize: 16, fontWeight: "600", textAlign: "center" },
   screen: { flex: 1, padding: 16 },
   stat: { fontSize: 18, fontVariant: ["tabular-nums"], fontWeight: "600" },
 });

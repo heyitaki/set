@@ -1,10 +1,40 @@
-import { compareResults, type Mode, type RankedResult } from "@trios/core";
+import {
+  compareResults,
+  dailySeed,
+  MASKABLE_MODES,
+  type Mode,
+  MODES,
+  newSeed,
+  parseSeed,
+  type RankedResult,
+} from "@trios/core";
 
+/** Home's Solo group (spec UI/UX). */
 export const SOLO_BOARD_MODES = ["full", "trial60", "trial180"] as const;
-export type SoloBoardMode = (typeof SOLO_BOARD_MODES)[number];
+/** Home's Drills group (spec UI/UX). */
+export const DRILL_MODES = ["findall", "isset", "third"] as const;
 
-export const isSoloBoardMode = (m: unknown): m is SoloBoardMode =>
-  SOLO_BOARD_MODES.includes(m as SoloBoardMode);
+export type BoardMode = Exclude<Mode, "isset" | "third">;
+
+export const isMode = (m: unknown): m is Mode => MODES.includes(m as Mode);
+
+/** The play route for `mode`; a practice variant (req 13) carries its mask. */
+export function playHref(mode: Mode, targetMask?: number): string {
+  return targetMask === undefined ? `/solo/${mode}` : `/solo/${mode}?mask=${targetMask}`;
+}
+
+/**
+ * The seed a play route runs: a given `seed` (dev links, challenges) if it is
+ * well formed for `mode`, today's UTC daily, or a fresh random seed with the
+ * practice mask when one is given. Null for a seed that does not fit the mode.
+ */
+export function seedFor(mode: Mode, seed?: string, mask?: string): string | null {
+  if (seed) return parseSeed(seed)?.mode === mode ? seed : null;
+  if (mode === "daily") return dailySeed(new Date());
+  const m = Number(mask);
+  const masked = MASKABLE_MODES.includes(mode) && Number.isInteger(m) && m >= 1 && m <= 15;
+  return newSeed(mode, masked ? m : undefined);
+}
 
 export const MODE_TITLES: Record<Mode, string> = {
   daily: "Daily",

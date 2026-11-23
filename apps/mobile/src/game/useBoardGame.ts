@@ -1,6 +1,7 @@
 import {
   type BoardEvent,
   type DealState,
+  findAllBoard,
   isOver,
   isSet,
   LOCKOUT_MS,
@@ -12,14 +13,20 @@ import {
 import { useEffect, useReducer, useRef, useState } from "react";
 import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";
-import type { SoloBoardMode } from "../modes";
+import type { BoardMode } from "../modes";
 
 interface Game {
   deal: DealState;
   events: BoardEvent[];
+  /** Find-all and daily: the sets found so far, in the order found. */
+  found: number[][];
+  /** Find-all and daily: the number of sets on the fixed board (req 5). */
+  k: number;
   /** Elapsed ms at which the current lockout ends (req 12). */
   lockoutT: number;
   misses: number;
+  /** Set by a re-claim of a found set (req 9), cleared by the next tap. */
+  notice: string | null;
   over: boolean;
   selected: number[];
   startedAt: number;
@@ -28,30 +35,41 @@ interface Game {
   takes: number;
 }
 
-/**
- * Full deck and timed trials (reqs 4, 7, 8) on `@trios/core`. Every claim is
- * logged as `{t, cards}` (req 6) with `t` floored, so the client's lockout and
- * trial-end checks match the server replay's integer comparisons exactly.
- */
-export function useBoardGame(
-  mode: SoloBoardMode,
-  seed: string,
-  onFinish: (r: LocalResult) => void,
-) {
-  const trialMs = TRIAL_MS[mode];
-  const ref = useRef<Game>(null);
-  ref.current ??= {
-    deal: startDeal(seed, trialMs !== undefined).state,
+const sameSet = (a: number[], b: number[]) => a.every((c) => b.includes(c));
+
+function newGame(mode: BoardMode, seed: string, trialMs: number | undefined): Game {
+  const fixed = mode === "findall" || mode === "daily" ? findAllBoard(seed) : null;
+  return {
+    // A fixed board never deals, so its deck stays empty.
+    deal: fixed
+      ? { board: fixed.board, deck: [], endless: false, refills: 0, seed }
+      : startDeal(seed, trialMs !== undefined).state,
     events: [],
+    found: [],
+    k: fixed?.k ?? 0,
     lockoutT: 0,
     misses: 0,
+    notice: null,
     over: false,
     selected: [],
     startedAt: Date.now(),
     t0: performance.now(),
     takes: 0,
   };
+}
+
+/**
+ * Full deck, timed trials (reqs 4, 7, 8), and the fixed find-all and daily
+ * boards (reqs 9, 14), where found sets stay on the board. Every claim is
+ * logged as `{t, cards}` (req 6) with `t` floored, so the client's lockout and
+ * trial-end checks match the server replay's integer comparisons exactly.
+ */
+export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalResult) => void) {
+  const trialMs = TRIAL_MS[mode];
+  const ref = useRef<Game>(null);
+  ref.current ??= newGame(mode, seed, trialMs);
   const g = ref.current;
+  const fixed = g.k > 0;
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   const [elapsed, setElapsed] = useState(0);
   const onFinishRef = useRef(onFinish);
@@ -94,19 +112,28 @@ export function useBoardGame(
     const t = Math.floor(performance.now() - g.t0);
     if (g.over || t < g.lockoutT || (trialMs !== undefined && t > trialMs)) return;
     feedback.tap();
+    g.notice = null;
     const sel = g.selected.includes(id) ? g.selected.filter((x) => x !== id) : [...g.selected, id];
     g.selected = sel.length < 3 ? sel : [];
     if (sel.length === 3) {
       g.events.push({ cards: sel, t });
-      if (isSet(sel[0], sel[1], sel[2])) {
-        g.takes++;
-        g.deal = takeSet(g.deal, sel).state;
-        feedback.set();
-        if (trialMs === undefined && isOver(g.deal)) finish(t);
-      } else {
+      if (!isSet(sel[0], sel[1], sel[2])) {
         g.misses++;
         g.lockoutT = t + LOCKOUT_MS;
         feedback.miss();
+      } else if (fixed && g.found.some((s) => sameSet(s, sel))) {
+        // Legal, no penalty, and nothing changes (reqs 6, 9).
+        g.notice = "Already found";
+      } else {
+        g.takes++;
+        feedback.set();
+        if (fixed) {
+          g.found.push(sel);
+          if (g.found.length === g.k) finish(t);
+        } else {
+          g.deal = takeSet(g.deal, sel).state;
+          if (trialMs === undefined && isOver(g.deal)) finish(t);
+        }
       }
     }
     rerender();
@@ -116,8 +143,11 @@ export function useBoardGame(
     board: g.deal.board,
     deckLeft: g.deal.deck.length,
     elapsed,
+    found: g.found,
+    k: g.k,
     lockoutUntil: g.lockoutT > 0 ? g.t0 + g.lockoutT : undefined,
     misses: g.misses,
+    notice: g.notice,
     selected: g.selected,
     takes: g.takes,
     tap,

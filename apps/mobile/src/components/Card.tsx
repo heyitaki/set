@@ -16,10 +16,12 @@ type Props = {
   width: number;
   selected?: boolean;
   onPressIn?: () => void;
+  /** Defaults to `card-<id>`, which e2e flows tap; set it for display-only copies. */
+  testID?: string;
 };
 
 /** One card drawn from theme data, mirroring card-themes.html's cardSVG(). */
-export function Card({ id, theme, colorblind, width, selected, onPressIn }: Props) {
+export function Card({ id, theme, colorblind, width, selected, onPressIn, testID }: Props) {
   const [n, s, c, f] = attrsOf(id);
   const col = (colorblind ? theme.cb : theme.colors)[c];
   const shape = theme.shapes[s];
@@ -31,7 +33,7 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn }: Prop
 
   return (
     <Pressable
-      testID={`card-${id}`}
+      testID={testID ?? `card-${id}`}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: !!selected }}

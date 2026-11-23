@@ -132,3 +132,8 @@ export function personalBest(mode: Mode, excludeId: string): LocalResult | null 
   for (const r of rows.map(fromRow)) if (!best || compareResults(mode, r, best) < 0) best = r;
   return best;
 }
+
+/** Whether any result with this seed is stored, e.g. today's daily (Home's done or not done). */
+export function hasPlayed(seed: string): boolean {
+  return getDb().getFirstSync("SELECT 1 FROM results WHERE seed = ?", seed) !== null;
+}

@@ -1,8 +1,9 @@
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { parseSeed } from "@trios/core";
 import { getResult, personalBest } from "../../db";
-import { bestDelta, formatScore, MODE_TITLES } from "../../modes";
+import { bestDelta, formatScore, MODE_TITLES, playHref } from "../../modes";
 
 /** Results after every solo mode: score, personal-best delta, Play again (spec UI/UX). */
 export default function ResultsScreen() {
@@ -24,12 +25,14 @@ export default function ResultsScreen() {
         {bestDelta(r.mode, r, best)}
       </Text>
       <Text style={styles.line}>
-        {r.misses} {r.misses === 1 ? "miss" : "misses"}
+        {r.meanMs === null
+          ? `${r.misses} ${r.misses === 1 ? "miss" : "misses"}`
+          : `${Math.round(r.meanMs)} ms per answer`}
       </Text>
       <Pressable
         testID="play-again"
         accessibilityRole="button"
-        onPress={() => router.replace(`/solo/${r.mode}`)}
+        onPress={() => router.replace(playHref(r.mode, parseSeed(r.seed)?.targetMask))}
         style={styles.button}
       >
         <Text style={styles.buttonText}>Play again</Text>

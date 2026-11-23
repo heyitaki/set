@@ -1,0 +1,153 @@
+import {
+  findAllBoard,
+  isSetRounds,
+  replay,
+  setMask,
+  setsOn,
+  thirdCard,
+  thirdCardRounds,
+} from "@trios/core";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { router } from "expo-router";
+import DevGolden from "../app/dev/golden";
+import DevSeed from "../app/dev/seed/[seed]";
+import ResultsScreen from "../app/results/[id]";
+import SoloScreen from "../app/solo/[mode]";
+import { getResult, hasPlayed } from "../db";
+
+let mockParams: Record<string, string> = {};
+const mockRedirect = jest.fn<null, [{ href: string }]>(() => null);
+jest.mock("expo-router", () => ({
+  Redirect: (p: { href: string }) => mockRedirect(p),
+  Stack: { Screen: () => null },
+  router: { replace: jest.fn() },
+  useLocalSearchParams: () => mockParams,
+}));
+
+const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+
+async function claim(cards: number[]) {
+  for (const id of cards) await fireEvent(screen.getByTestId(`card-${id}`), "pressIn");
+}
+
+/** The result the screen stored and opened Results for. */
+function finished() {
+  expect(router.replace).toHaveBeenCalledTimes(1);
+  const id = jest.mocked(router.replace).mock.calls[0][0].toString().replace("/results/", "");
+  return getResult(id)!;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.mocked(router.replace).mockClear();
+  mockRedirect.mockClear();
+});
+afterEach(() => jest.useRealTimers());
+
+test("find-all records the time to find every set; a re-claim is free and shows already found", async () => {
+  const seed = "findall:ABCDEFGHJKMN";
+  mockParams = { mode: "findall", seed };
+  await render(<SoloScreen />);
+  const { k } = findAllBoard(seed);
+  const sets = setsOn(findAllBoard(seed).board);
+  expect(screen.getByTestId("game-status")).toHaveTextContent(`Found 0 of ${k}`);
+
+  await advance(500);
+  await claim(sets[0]);
+  await claim(sets[0]);
+  expect(screen.getByTestId("game-notice")).toHaveTextContent("Already found");
+  expect(screen.queryByTestId("lockout-overlay")).toBeNull();
+  expect(screen.getByTestId("game-status")).toHaveTextContent(`Found 1 of ${k}`);
+  // Found sets stay on the board and are listed under it.
+  expect(screen.getByTestId(`card-${sets[0][0]}`)).toBeTruthy();
+  expect(within(screen.getByTestId("found-sets")).getAllByTestId(/^found-card-/)).toHaveLength(3);
+
+  for (const set of sets.slice(1)) {
+    await advance(500);
+    await claim(set);
+  }
+  const r = finished();
+  const t = 500 * k;
+  expect(r).toMatchObject({ durationMs: t, misses: 0, mode: "findall", score: t, seed });
+  expect(r.events).toHaveLength(k + 1);
+  expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true, result: { durationMs: t } });
+});
+
+test("the daily plays today's UTC board and records it under that seed", async () => {
+  jest.setSystemTime(new Date("2026-11-23T23:59:59Z"));
+  mockParams = { mode: "daily" };
+  await render(<SoloScreen />);
+  const sets = setsOn(findAllBoard("daily:2026-11-23").board);
+  for (const set of sets) {
+    await advance(500);
+    await claim(set);
+  }
+  // Finishing past UTC midnight still counts for the date it started on (req 14).
+  const r = finished();
+  expect(r.seed).toBe("daily:2026-11-23");
+  expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true });
+  expect(hasPlayed("daily:2026-11-23")).toBe(true);
+  expect(hasPlayed("daily:2026-11-24")).toBe(false);
+});
+
+test("is-it-a-set records 20 answers with accuracy and mean ms the replay agrees with", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  const rounds = isSetRounds(seed);
+  for (const [i, round] of rounds.entries()) {
+    expect(screen.getByTestId("drill-round")).toHaveTextContent(`Round ${i + 1} of 20`);
+    await advance(700);
+    // Round 0 answered wrong; drills have no lockout, so the next round follows at once.
+    const yes = i === 0 ? !round.isSet : round.isSet;
+    await fireEvent(screen.getByTestId(yes ? "answer-yes" : "answer-no"), "pressIn");
+  }
+  const r = finished();
+  expect(r).toMatchObject({ durationMs: 14_000, meanMs: 700, misses: 1, mode: "isset", score: 19 });
+  expect(r.events[0]).toEqual({ answer: !rounds[0].isSet, round: 0, t: 700 });
+  expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true, result: { score: 19 } });
+});
+
+test("a third-card practice run keeps its mask in the seed and in Play again", async () => {
+  mockParams = { mode: "third", mask: "8" };
+  await render(<SoloScreen />);
+  for (let i = 0; i < 20; i++) {
+    await advance(1000);
+    const [a, b] = within(screen.getByTestId("drill-shown"))
+      .getAllByTestId(/^card-\d+$/)
+      .map((el) => Number(el.props.testID.slice(5)));
+    await fireEvent(screen.getByTestId(`card-${thirdCard(a, b)}`), "pressIn");
+  }
+  const r = finished();
+  expect(r.seed).toMatch(/^third:[A-Z2-9]{12}:m8$/);
+  expect(r).toMatchObject({ meanMs: 1000, misses: 0, score: 20 });
+  // Every round's completed set has the practiced type (req 13).
+  expect(thirdCardRounds(r.seed).every((x) => setMask(x.shown[0], x.shown[1]) === 8)).toBe(true);
+  expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true, result: { score: 20 } });
+
+  jest.useRealTimers();
+  mockParams = { id: r.id };
+  await render(<ResultsScreen />);
+  expect(screen.getByTestId("result-score")).toHaveTextContent("20 correct");
+  await fireEvent.press(screen.getByTestId("play-again"));
+  expect(router.replace).toHaveBeenLastCalledWith("/solo/third?mask=8");
+});
+
+test("a seed that does not fit the mode goes home", async () => {
+  mockParams = { mode: "isset", seed: "third:ABCDEFGHJKMN" };
+  await render(<SoloScreen />);
+  expect(mockRedirect).toHaveBeenCalledWith({ href: "/" });
+});
+
+test("dev links play a fixed seed and show the golden vector", async () => {
+  mockParams = { seed: "findall:ABCDEFGHJKMN:m3" };
+  await render(<DevSeed />);
+  expect(mockRedirect).toHaveBeenCalledWith({
+    href: "/solo/findall?seed=findall%3AABCDEFGHJKMN%3Am3",
+  });
+
+  await render(<DevGolden />);
+  expect(screen.getByTestId("golden-vector")).toHaveTextContent(
+    "50,69,11,74,7,33,35,23,80,18,26,41",
+  );
+});
