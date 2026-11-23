@@ -1,10 +1,12 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { CODE_ALPHABET, isSet, setsOn } from "@trios/core";
+import { CODE_ALPHABET, emptyTypeStats, isSet, setsOn } from "@trios/core";
+import { rate, rating } from "openskill";
 import { getServerByName } from "partyserver";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
-import type { RoomState, ServerMsg } from "../src/room/reducer";
+import { recordGame } from "../src/room/record";
+import type { GameEnd, RoomState, ServerMsg } from "../src/room/reducer";
 import { EMPTY_GAME_MS, EMPTY_LOBBY_MS, type RoomDO } from "../src/room/room-do";
 import { authHeader, claims, emulatorToken, rsaFixture } from "./tokens";
 
@@ -527,6 +529,96 @@ describe("game end", () => {
     expect(timeline.length).toBeGreaterThan(0);
     expect(timeline.every((t) => t.by === null)).toBe(true);
     clients.forEach((x) => x.close());
+  });
+
+  it("a failed D1 write keeps the game and retries it, even after the room is deleted", async () => {
+    await addUsers("rt-a", "rt-b");
+    const { board, clients, code } = await game("rt-a", "rt-b");
+    await env.DB.exec(
+      `CREATE TRIGGER fail_${code} BEFORE INSERT ON matches WHEN NEW.room_code = '${code}' BEGIN SELECT RAISE(ABORT, 'injected'); END`,
+    );
+    const [over] = await playOut(clients, board);
+    expect(over.ratings).toBeNull();
+    const stub = await stubOf(code);
+    const pending = () =>
+      runInDurableObject(stub, (_o, s) => s.storage.kv.get<unknown[]>("pending"));
+    expect(await pending()).toHaveLength(1);
+
+    // The empty lobby is deleted on schedule; the unwritten game stays and retries.
+    clients.forEach((c) => c.close());
+    await until(code, (s) => s?.seats.every((x) => !x.connected) === true);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await roomOf(code)).toBeNull();
+    expect(await pending()).toHaveLength(1);
+    expect(await runInDurableObject(stub, (_o, s) => s.storage.getAlarm())).not.toBeNull();
+
+    await env.DB.exec(`DROP TRIGGER fail_${code}`);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await rows("SELECT id FROM matches WHERE room_code = ?", code)).toHaveLength(1);
+    expect(await rows("SELECT games FROM ratings WHERE uid IN ('rt-a', 'rt-b')")).toEqual([
+      { games: 1 },
+      { games: 1 },
+    ]);
+    expect(await pending()).toBeUndefined();
+    expect(await runInDurableObject(stub, (_o, s) => s.storage.getAlarm())).toBeNull();
+  });
+
+  it("two rooms rating the same players at once both count", async () => {
+    await addUsers("cr-a", "cr-b");
+    const end: GameEnd = {
+      breakdown: {
+        early: false,
+        players: ["cr-a", "cr-b"].map((uid, i) => ({
+          misses: 0,
+          missedTypes: [],
+          rank: i + 1,
+          sets: 1 - i,
+          team: null,
+          uid,
+          username: uid,
+        })),
+        teams: null,
+        timeline: [],
+      },
+      endedAt: 1,
+      localDates: { "cr-a": "2026-11-23", "cr-b": "2026-11-23" },
+      seed: "s",
+      startedAt: 0,
+      stats: { "cr-a": emptyTypeStats(), "cr-b": emptyTypeStats() },
+    };
+    // Both read the starting ratings before either writes.
+    await Promise.all(["CRAA", "CRBB"].map((c) => recordGame(c, end, crypto.randomUUID(), env)));
+    const [[twice]] = rate(rate([[rating()], [rating()]], { rank: [1, 2] }), { rank: [1, 2] });
+    const [a] = await rows("SELECT mu, games FROM ratings WHERE uid = 'cr-a'");
+    expect(a).toEqual({ games: 2, mu: twice.mu });
+  });
+
+  it("an account deleted while the game-end write is in flight gets none of its rows back", async () => {
+    await addUsers("race-a", "race-b");
+    const { board, clients, code } = await game("race-a", "race-b");
+    // The deletion commits after recordGame read the users table but before its write.
+    await env.DB.exec(
+      `CREATE TRIGGER race_${code} BEFORE INSERT ON matches WHEN NEW.room_code = '${code}' BEGIN DELETE FROM users WHERE uid = 'race-a'; END`,
+    );
+    await playOut(clients, board);
+    await env.DB.exec(`DROP TRIGGER race_${code}`);
+    const [match] = await rows("SELECT * FROM matches WHERE room_code = ?", code);
+    const timeline = JSON.parse(match.events_json as string) as { by: string | null }[];
+    expect(timeline.length).toBeGreaterThan(0);
+    expect(timeline.every((t) => t.by === null)).toBe(true);
+    const players = await rows(
+      "SELECT uid, rating_before, rating_after FROM match_players WHERE match_id = ? ORDER BY rank",
+      match.id,
+    );
+    expect(players).toMatchObject([
+      { rating_after: null, rating_before: null, uid: null },
+      { uid: "race-b" },
+    ]);
+    expect(players[1].rating_after).not.toBeNull();
+    expect(await rows("SELECT * FROM ratings WHERE uid = 'race-a'")).toEqual([]);
+    expect(await rows("SELECT * FROM type_stats WHERE uid = 'race-a'")).toEqual([]);
+    expect(await rows("SELECT * FROM ratings WHERE uid = 'race-b'")).toHaveLength(1);
+    clients.forEach((c) => c.close());
   });
 
   for (const early of [false, true]) {

@@ -3,10 +3,11 @@ import { type Connection, type ConnectionContext, getServerByName, Server } from
 import { verifyIdToken } from "../auth";
 import { usernameOf } from "../friends";
 import type { Env } from "../index";
-import { recordGame } from "./record";
+import { type Ratings, recordGame } from "./record";
 import {
   canSeat,
   emptyRoom,
+  type GameEnd,
   reduce,
   type Out,
   type RoomInput,
@@ -28,7 +29,16 @@ export const EMPTY_GAME_MS = 15_000;
 export const EMPTY_LOBBY_MS = 10 * 60_000;
 
 const STORAGE_KEY = "room";
+/** Finished games not yet written to D1, oldest first, each with its stable match id. */
+const PENDING_KEY = "pending";
+/** How often a deleted room retries the D1 writes it still holds. */
+const RETRY_MS = 10 * 60_000;
 const CREATE_ATTEMPTS = 20;
+
+interface PendingGame {
+  end: GameEnd;
+  id: string;
+}
 
 interface ConnState {
   admitted: true;
@@ -102,13 +112,19 @@ export class RoomDO extends Server<Env> {
   }
 
   async onAlarm(): Promise<void> {
+    // Gated like a game end's write, so two writes never read the same ratings.
+    await this.ctx.blockConcurrencyWhile(() => this.flush());
     if (this.room?.game) await this.dispatch({ kind: "end_early" });
     else if (emptyKind(this.room) === "lobby") {
       this.room = null;
-      await this.ctx.storage.deleteAll();
+      this.ctx.storage.kv.delete(STORAGE_KEY);
       // Sockets admitted but never seated would otherwise outlive the room.
       for (const c of this.getConnections()) c.close(CLOSE_NO_ROOM, "no such room");
     }
+    if (this.room) return;
+    // A deleted room keeps its unwritten games and retries them until they land.
+    if (this.pending().length) await this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
+    else await this.ctx.storage.deleteAll();
   }
 
   onClose(connection: Connection): void {
@@ -155,7 +171,8 @@ export class RoomDO extends Server<Env> {
     return new Response("not found", { status: 404 });
   }
 
-  onStart(): void {
+  /** partyserver runs this under blockConcurrencyWhile, which also gates the retry below. */
+  async onStart(): Promise<void> {
     this.room = this.ctx.storage.kv.get<RoomState>(STORAGE_KEY) ?? null;
     // A restart (deploy, crash) drops every socket without an onClose; a seat still marked
     // connected with no live socket would otherwise block the empty-room alarms forever.
@@ -163,6 +180,7 @@ export class RoomDO extends Server<Env> {
     for (const seat of this.room?.seats ?? [])
       if (seat.connected && !live.has(seat.uid))
         void this.dispatch({ kind: "disconnect", uid: seat.uid });
+    await this.flush();
   }
 
   /** Stores the new state and moves the empty-room alarm when emptiness changed. */
@@ -182,16 +200,43 @@ export class RoomDO extends Server<Env> {
     // Persisted before any send (spec Data model); the output gate holds sends until it lands.
     if (state !== prev) this.commit(prev, state);
     if (!ended) return this.sendAll(out);
+    // Stored with the room state, so a failed D1 write is retried (flush) rather than lost.
+    const id = crypto.randomUUID();
+    this.ctx.storage.kv.put(PENDING_KEY, [...this.pending(), { end: ended, id }]);
     // game_over waits for the ratings, and no other event runs meanwhile, so the order of
-    // broadcasts (and `v`) holds. A failed write still ends the game, just without ratings.
+    // broadcasts (and `v`) holds. A failed write still ends the game, with null ratings.
     return this.ctx.blockConcurrencyWhile(async () => {
-      const ratings = await recordGame(this.name, ended, this.env).catch((e: unknown) => {
-        console.error("game-end write failed", e);
-        return null;
-      });
+      const ratings = (await this.flush()).get(id) ?? null;
       for (const { msg } of out) if (msg.type === "game_over") msg.ratings = ratings;
       this.sendAll(out);
     });
+  }
+
+  /**
+   * Writes pending games to D1, oldest first, stopping at the first failure so a game is never
+   * rated after a later one (OpenSkill depends on order); the rest wait for the next try: the
+   * next game end, restart, or alarm. Returns the ratings of each game written.
+   */
+  private async flush(): Promise<Map<string, Ratings | null>> {
+    const written = new Map<string, Ratings | null>();
+    for (const p of this.pending()) {
+      try {
+        written.set(p.id, await recordGame(this.name, p.end, p.id, this.env));
+      } catch (e) {
+        console.error("game-end write failed", e);
+        break;
+      }
+    }
+    if (written.size)
+      this.ctx.storage.kv.put(
+        PENDING_KEY,
+        this.pending().filter((p) => !written.has(p.id)),
+      );
+    return written;
+  }
+
+  private pending(): PendingGame[] {
+    return this.ctx.storage.kv.get<PendingGame[]>(PENDING_KEY) ?? [];
   }
 
   /** Room data only ever goes to admitted sockets, never through an unfiltered broadcast. */

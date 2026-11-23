@@ -5,27 +5,64 @@ import type { GameEnd } from "./reducer";
 
 export type Ratings = Record<string, { after: number; before: number }>;
 
+const RECORD_ATTEMPTS = 3;
+
 /**
  * The game-end write (reqs 22, 23, 30): `matches`, `match_players`, `ratings`, and
  * `type_stats` in one D1 batch. A uid with no `users` row is a deleted account: its seat is
  * stored with uid NULL, its timeline takes with `by` null, and it gets no user-keyed write,
- * though it still sits in the `rate` call so the others' ranks are unchanged. An early end is stored unrated. Returns the rounded
- * ordinals for `game_over`, or null for an early end.
+ * though it still sits in the `rate` call so the others' ranks are unchanged. An early end is
+ * stored unrated. `matchId` is stable across retries: a match already stored writes nothing.
+ * Returns the rounded ordinals for `game_over`, or null for an early end or an already stored match.
+ *
+ * Another room can rate the same players between this read and write (a retry overlapping a
+ * new game), so each rating write checks that `games` is still what was read; a mismatch
+ * aborts the batch and the whole read-rate-write runs again on the newer ratings.
  */
-export async function recordGame(code: string, end: GameEnd, env: Env): Promise<Ratings | null> {
+export async function recordGame(
+  code: string,
+  end: GameEnd,
+  matchId: string,
+  env: Env,
+): Promise<Ratings | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await recordOnce(code, end, matchId, env);
+    } catch (e) {
+      if (attempt === RECORD_ATTEMPTS) throw e;
+    }
+  }
+}
+
+async function recordOnce(
+  code: string,
+  end: GameEnd,
+  matchId: string,
+  env: Env,
+): Promise<Ratings | null> {
   const { breakdown } = end;
   const players = breakdown.players;
   const uids = players.map((p) => p.uid);
   const marks = uids.map(() => "?").join(",");
-  const [users, stored] = await env.DB.batch<{ mu?: number; sigma?: number; uid: string }>([
+  const [users, stored, done] = await env.DB.batch<{
+    games?: number;
+    mu?: number;
+    sigma?: number;
+    uid: string;
+  }>([
     env.DB.prepare(`SELECT uid FROM users WHERE uid IN (${marks})`).bind(...uids),
-    env.DB.prepare(`SELECT uid, mu, sigma FROM ratings WHERE uid IN (${marks})`).bind(...uids),
+    env.DB.prepare(`SELECT uid, mu, sigma, games FROM ratings WHERE uid IN (${marks})`).bind(
+      ...uids,
+    ),
+    env.DB.prepare("SELECT 1 FROM matches WHERE id = ?").bind(matchId),
   ]);
+  if (done.results.length) return null;
   const live = new Set(users.results.map((r) => r.uid));
   const before = new Map<string, Rating>(
     stored.results.map((r) => [r.uid, { mu: r.mu!, sigma: r.sigma! }]),
   );
   const ratingOf = (uid: string) => before.get(uid) ?? rating();
+  const gamesRead = new Map(stored.results.map((r) => [r.uid, r.games!]));
 
   const after = new Map<string, Rating>();
   if (!breakdown.early) {
@@ -40,7 +77,6 @@ export async function recordGame(code: string, end: GameEnd, env: Env): Promise<
     groups.forEach((g, i) => g.forEach((p, j) => after.set(p.uid, rated[i][j])));
   }
 
-  const matchId = crypto.randomUUID();
   const stmts: D1PreparedStatement[] = [
     env.DB.prepare(
       `INSERT INTO matches (id, room_code, seed, team_mode, started_at, ended_at, ended_early, events_json)
@@ -84,10 +120,34 @@ export async function recordGame(code: string, end: GameEnd, env: Env): Promise<
     if (!next) continue;
     ratings[p.uid] = { after: Math.round(ordAfter!), before: Math.round(ordBefore!) };
     stmts.push(
+      // The version check: a row inserted with NULL mu fails NOT NULL and aborts the batch.
+      env.DB.prepare(
+        "INSERT INTO ratings (uid, mu, sigma) SELECT ?1, NULL, NULL WHERE (SELECT games FROM ratings WHERE uid = ?1) IS NOT ?2",
+      ).bind(p.uid, gamesRead.get(p.uid) ?? null),
       env.DB.prepare(
         `INSERT INTO ratings (uid, mu, sigma, games) VALUES (?1, ?2, ?3, 1)
          ON CONFLICT (uid) DO UPDATE SET mu = excluded.mu, sigma = excluded.sigma, games = games + 1`,
       ).bind(p.uid, next.mu, next.sigma),
+    );
+  }
+  // An account deleted after the read above would get its rows back from this batch, so the
+  // batch ends by re-applying req 30's anonymization to any uid whose users row is now gone.
+  const liveUids = uids.filter((u) => live.has(u));
+  if (liveUids.length) {
+    const gone = `uid IN (${liveUids.map(() => "?").join(",")}) AND uid NOT IN (SELECT uid FROM users)`;
+    stmts.push(
+      env.DB.prepare(
+        `UPDATE match_players SET uid = NULL, rating_before = NULL, rating_after = NULL
+         WHERE ${gone} AND match_id = ?`,
+      ).bind(...liveUids, matchId),
+      env.DB.prepare(`DELETE FROM ratings WHERE ${gone}`).bind(...liveUids),
+      env.DB.prepare(`DELETE FROM type_stats WHERE ${gone}`).bind(...liveUids),
+      ...liveUids.map((u) =>
+        env.DB.prepare(
+          `UPDATE matches SET events_json = replace(events_json, '"by":"' || ?2 || '"', '"by":null')
+           WHERE id = ?1 AND ?2 NOT IN (SELECT uid FROM users)`,
+        ).bind(matchId, u),
+      ),
     );
   }
   await env.DB.batch(stmts);
