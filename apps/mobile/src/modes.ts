@@ -80,3 +80,9 @@ export function bestDelta(mode: Mode, r: RankedResult, best: RankedResult | null
   if (better) return gain > 0 ? `New personal best, ${amount} better` : "New personal best";
   return gain === 0 ? "Tied with your best" : `${amount} behind your best`;
 }
+
+const ATTRIBUTES = ["count", "shape", "color", "fill"];
+
+/** A set type (req 2's mask, count as bit 3) named by its all-different attributes. */
+export const typeName = (mask: number) =>
+  `Different ${ATTRIBUTES.filter((_, i) => mask & (8 >> i)).join(", ")}`;

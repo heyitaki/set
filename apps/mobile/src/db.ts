@@ -1,4 +1,4 @@
-import { compareResults, type Mode, type RankedResult } from "@trios/core";
+import { compareResults, type Mode, randomCode, type RankedResult } from "@trios/core";
 import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 
 /** A finished solo game or drill as stored on the device (spec Data model). */
@@ -41,6 +41,14 @@ CREATE TABLE IF NOT EXISTS sync_queue (
 -- req 27's import record: at most one row per device, ever. Its id list is the
 -- guest_upload rows queued in the same transaction.
 CREATE TABLE IF NOT EXISTS guest_import (uid TEXT NOT NULL, created_at INTEGER NOT NULL);
+-- One row per multiplayer game_over this device saw, for the streak (req 35).
+CREATE TABLE IF NOT EXISTS multiplayer_games (
+  id TEXT PRIMARY KEY,
+  local_date TEXT NOT NULL,
+  ended_at INTEGER NOT NULL,
+  sets INTEGER NOT NULL,
+  rank INTEGER NOT NULL
+);
 `;
 
 let db: SQLiteDatabase | null = null;
@@ -193,4 +201,26 @@ export function personalBest(mode: Mode, excludeId: string): LocalResult | null 
 /** Whether any result with this seed is stored, e.g. today's daily (Home's done or not done). */
 export function hasPlayed(seed: string): boolean {
   return getDb().getFirstSync("SELECT 1 FROM results WHERE seed = ?", seed) !== null;
+}
+
+/** Req 35: a finished multiplayer game, stored locally like every other mode's game. */
+export function saveMultiplayerGame(g: { rank: number; sets: number }): void {
+  const now = new Date();
+  getDb().runSync(
+    "INSERT INTO multiplayer_games (id, local_date, ended_at, sets, rank) VALUES (?, ?, ?, ?, ?)",
+    randomCode(16),
+    localDate(now),
+    now.getTime(),
+    g.sets,
+    g.rank,
+  );
+}
+
+/** Every local date with a finished game of any mode, the streak's input (req 35). */
+export function playedDates(): string[] {
+  return getDb()
+    .getAllSync<{ local_date: string }>(
+      "SELECT local_date FROM results UNION SELECT local_date FROM multiplayer_games",
+    )
+    .map((r) => r.local_date);
 }

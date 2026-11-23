@@ -11,6 +11,8 @@ const SHARED_LINK = new RegExp(
 
 /** The share URL for a challenge (req 15). */
 export const challengeUrl = (id: string) => `https://${DOMAIN}/c/${id}`;
+/** The share URL for a room (req 17). */
+export const roomUrl = (code: string) => `https://${DOMAIN}/r/${code}`;
 
 /**
  * Maps an incoming URL to an app route. The three shared links (reqs 15, 17, 28) resolve

@@ -1,0 +1,212 @@
+import { LOCKOUT_MS } from "@trios/core";
+import PartySocket from "partysocket";
+import { useEffect, useReducer, useRef } from "react";
+// Type-only: the protocol types live with the server's reducer (spec Architecture).
+import type { Breakdown, ServerMsg } from "../../server/src/room/reducer";
+import { idToken } from "./auth";
+import { API_URL } from "./config";
+import { localDate, saveMultiplayerGame } from "./db";
+import { feedback } from "./feedback";
+
+export type { Breakdown };
+type Msg<T extends ServerMsg["type"]> = Extract<ServerMsg, { type: T }>;
+export type PublicSeat = Msg<"room_state">["seats"][number];
+export type GameOver = Pick<Msg<"game_over">, "breakdown" | "ratings">;
+
+/** Close codes that end the attempt instead of reconnecting (spec Architecture, UI/UX). */
+export const CLOSE_MESSAGES: Record<number, string> = {
+  4401: "Sign in again to join this room",
+  4404: "No room with that code",
+  4409: "Room is full",
+};
+
+const TOAST_MS = 1500;
+
+interface RoomView {
+  board: number[];
+  deckLeft: number;
+  /** A terminal close's message; the socket is done. */
+  error: string | null;
+  gameOver: GameOver | null;
+  host: string | null;
+  /** `performance.now()` the player's lockout ends at (req 12). */
+  lockoutUntil?: number;
+  /** Seq of the claim awaiting its `claim_result`, if any. */
+  pending: number | null;
+  /** Null until the first `room_state`. */
+  phase: "game" | "lobby" | null;
+  /** True while the socket is down or waiting for the `room_state` that resyncs it. */
+  reconnecting: boolean;
+  scores: Record<string, number>;
+  seats: PublicSeat[];
+  selected: number[];
+  teams: string[][] | null;
+  toast: string | null;
+}
+
+const initial = (): RoomView => ({
+  board: [],
+  deckLeft: 0,
+  error: null,
+  gameOver: null,
+  host: null,
+  pending: null,
+  phase: null,
+  reconnecting: false,
+  scores: {},
+  seats: [],
+  selected: [],
+  teams: null,
+  toast: null,
+});
+
+/** A server epoch-ms deadline as a local `performance.now()` one, capped at a full lockout. */
+const localDeadline = (until: number) =>
+  performance.now() + Math.min(LOCKOUT_MS, Math.max(0, until - Date.now()));
+
+/**
+ * One room connection (reqs 17-22). The socket's async `query` fetches a fresh ID token
+ * on every reconnect; each open sends `join`, and until the `room_state` that answers it
+ * the board stays frozen and broadcasts are ignored, since that snapshot supersedes them.
+ */
+export function useRoom(code: string, uid: string) {
+  const ref = useRef<RoomView>(null);
+  ref.current ??= initial();
+  const r = ref.current;
+  const [, rerender] = useReducer((x: number) => x + 1, 0);
+  const socket = useRef<PartySocket>(null);
+  const seq = useRef(0);
+  /** Last broadcast `v`; null until a `room_state` syncs this connection. */
+  const lastV = useRef<number | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    const ws = new PartySocket({
+      basePath: `rooms/${code}/ws`,
+      host: API_URL,
+      query: async () => ({ token: await idToken(uid) }),
+      shouldReconnectOnClose: (e) => !(e.code in CLOSE_MESSAGES),
+    });
+    socket.current = ws;
+    const send = (m: object) => ws.send(JSON.stringify(m));
+
+    const showToast = (text: string) => {
+      r.toast = text;
+      clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => {
+        r.toast = null;
+        rerender();
+      }, TOAST_MS);
+    };
+
+    const onMessage = (m: ServerMsg) => {
+      if (m.type === "pong") return;
+      if (m.type === "claim_result") {
+        if (m.seq !== r.pending) return;
+        // Any answer to our claim clears the selection (Behavior notes).
+        r.pending = null;
+        r.selected = [];
+        if (m.result === "ok") feedback.set();
+        else if (m.result === "too_slow") showToast("Too slow");
+        else {
+          if (m.result === "invalid") feedback.miss();
+          r.lockoutUntil =
+            m.result === "invalid"
+              ? performance.now() + LOCKOUT_MS
+              : localDeadline(m.lockout_until!);
+        }
+        return;
+      }
+      if (m.type === "room_state") {
+        lastV.current = m.v;
+        // A pending claim's reply may have been lost with the old connection.
+        r.pending = null;
+        r.selected = r.selected.filter((c) => m.board.includes(c));
+        r.board = m.board;
+        r.deckLeft = m.deck_left;
+        r.host = m.host;
+        r.phase = m.phase;
+        r.reconnecting = false;
+        r.scores = m.scores;
+        r.seats = m.seats;
+        r.teams = m.teams;
+        const until = m.lockouts[uid];
+        r.lockoutUntil = until === undefined ? undefined : localDeadline(until);
+        if (m.phase === "game") r.gameOver = null;
+        return;
+      }
+      if (lastV.current === null) return;
+      if (m.v !== lastV.current + 1) {
+        // A missed broadcast: reconnect for a fresh room_state.
+        lastV.current = null;
+        r.reconnecting = true;
+        ws.reconnect();
+        return;
+      }
+      lastV.current = m.v;
+      switch (m.type) {
+        case "game_over": {
+          r.gameOver = { breakdown: m.breakdown, ratings: m.ratings };
+          r.selected = [];
+          r.pending = null;
+          const me = m.breakdown.players.find((p) => p.uid === uid);
+          if (me) saveMultiplayerGame({ rank: me.rank, sets: me.sets });
+          return;
+        }
+        case "player_update":
+          r.host = m.host;
+          r.seats = m.seats;
+          r.teams = m.teams;
+          return;
+        case "set_taken":
+          // Req 20: a taken card in the selection clears the whole selection.
+          if (r.selected.some((c) => m.cards.includes(c))) r.selected = [];
+          r.board = m.board;
+          r.deckLeft = m.deck_left;
+          r.scores = m.scores;
+          return;
+      }
+    };
+
+    ws.addEventListener("open", () => send({ localDate: localDate(new Date()), type: "join" }));
+    ws.addEventListener("message", (e: MessageEvent) => {
+      onMessage(JSON.parse(e.data) as ServerMsg);
+      rerender();
+    });
+    ws.addEventListener("close", (e: CloseEvent) => {
+      lastV.current = null;
+      if (e.code in CLOSE_MESSAGES) r.error = CLOSE_MESSAGES[e.code];
+      else r.reconnecting = true;
+      rerender();
+    });
+    return () => {
+      clearTimeout(toastTimer.current);
+      ws.close();
+    };
+    // One socket per screen; the code and uid are fixed for its lifetime.
+  }, []);
+
+  const send = (m: object) => {
+    socket.current?.send(JSON.stringify(m));
+  };
+
+  /** Tap 1 and 2 highlight; tap 3 sends the claim and waits on its reply (Behavior notes). */
+  const tap = (id: number) => {
+    if (r.phase !== "game" || r.reconnecting || r.pending !== null) return;
+    if (r.lockoutUntil !== undefined && performance.now() < r.lockoutUntil) return;
+    feedback.tap();
+    r.selected = r.selected.includes(id) ? r.selected.filter((c) => c !== id) : [...r.selected, id];
+    if (r.selected.length === 3) {
+      r.pending = ++seq.current;
+      send({ cards: r.selected, seq: r.pending, type: "claim" });
+    }
+    rerender();
+  };
+
+  const dismissGameOver = () => {
+    r.gameOver = null;
+    rerender();
+  };
+
+  return { ...r, dismissGameOver, send, tap };
+}

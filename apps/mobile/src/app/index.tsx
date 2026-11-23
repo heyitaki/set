@@ -9,6 +9,9 @@ export default function Home() {
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
       <Text>{APP_NAME}</Text>
+      <Link testID="play-friends" href="/play">
+        Play with friends
+      </Link>
       <Link testID="play-daily" href="/daily">
         Daily
       </Link>

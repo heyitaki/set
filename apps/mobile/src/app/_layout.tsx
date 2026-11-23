@@ -1,4 +1,6 @@
 import "../crypto";
+// partysocket extends EventTarget, which Hermes may lack; this only fills it in when missing.
+import "partysocket/event-target-polyfill";
 import { router, Stack, usePathname } from "expo-router";
 import { useEffect } from "react";
 import { startAccount, useAccount } from "../account";
