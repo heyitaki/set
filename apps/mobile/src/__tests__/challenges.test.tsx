@@ -9,8 +9,9 @@ import ChallengeScreen from "../app/c/[id]/index";
 import SoloScreen from "../app/solo/[mode]";
 import StartScreen from "../app/start/[mode]";
 import { Leaderboard } from "../components/Leaderboard";
-import { getResult } from "../db";
+import { getResult, saveResult } from "../db";
 import { linkPath } from "../links";
+import { syncResults } from "../sync";
 
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
@@ -176,6 +177,36 @@ test("daily leaderboard renders entries, the caller's row below the top, and the
   expect(calls.at(-1)).toEqual({ auth: "Bearer token-me", url: `${path}?tab=friends` });
   expect(screen.getByTestId("leaderboard-row-1")).toHaveTextContent("1me2:00.0");
   expect(screen.queryByTestId("leaderboard-row-57")).toBeNull();
+});
+
+test("a mounted leaderboard refetches once an uploaded result is acknowledged", async () => {
+  mockAuthState.setUser("me");
+  const path = "/daily/2026-11-23/leaderboard";
+  let entries = [entry(1, "ana", 41_200)];
+  routes[path] = () => Response.json({ entries, me: null });
+  routes["/results"] = () => Response.json({ acked: ["lb-1"] });
+  await render(<Leaderboard mode="daily" path={path} />);
+  await flush();
+  expect(screen.queryByTestId("leaderboard-row-2")).toBeNull();
+
+  entries = [...entries, entry(2, "me", 50_000)];
+  saveResult({
+    challengeId: null,
+    durationMs: 50_000,
+    events: [],
+    id: "lb-1",
+    localDate: "2026-11-23",
+    meanMs: null,
+    misses: 0,
+    mode: "daily",
+    score: 50_000,
+    seed: "daily:2026-11-23",
+    startedAt: 1,
+    uid: "me",
+  });
+  await act(() => syncResults());
+  await flush();
+  expect(screen.getByTestId("leaderboard-row-2")).toHaveTextContent("2me0:50.0");
 });
 
 test("challenge leaderboards show the mode's metric, and an empty board says so", async () => {

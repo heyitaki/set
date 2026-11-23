@@ -6,6 +6,15 @@ import { markSynced, type QueuedResult, queuedResults, startGuestImport } from "
 const BATCH = 100;
 
 let chain: Promise<void> = Promise.resolve();
+const listeners = new Set<() => void>();
+
+/** Calls `listener` whenever the server acknowledges uploaded results; returns the unsubscribe. */
+export function onSynced(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 const toSubmission = (r: QueuedResult) => ({
   challengeId: r.challengeId,
@@ -53,6 +62,7 @@ async function flush(): Promise<void> {
       return;
     }
     markSynced(uid, acked);
+    if (acked.length) listeners.forEach((l) => l());
   }
 }
 

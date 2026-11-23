@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { useAccount } from "../account";
 import { api } from "../api";
 import { formatScore } from "../modes";
+import { onSynced } from "../sync";
 
 export type Entry = RankedResult & { rank: number; uid: string; username: string | null };
 /** The server's leaderboard reply: top 50, already ordered, plus the caller's own row. */
@@ -21,6 +22,9 @@ export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
   const [tab, setTab] = useState<Tab>("global");
   const [board, setBoard] = useState<Board | "error" | null>(null);
   const uid = account?.uid;
+  // Bumped when an upload lands, so the player's own new entry shows without a remount.
+  const [synced, setSynced] = useState(0);
+  useEffect(() => onSynced(() => setSynced((n) => n + 1)), []);
 
   useEffect(() => {
     if (!uid) return;
@@ -33,7 +37,7 @@ export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
     return () => {
       live = false;
     };
-  }, [path, tab, uid]);
+  }, [path, synced, tab, uid]);
 
   if (!uid) {
     return (
