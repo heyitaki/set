@@ -1,4 +1,3 @@
-import { DurableObject } from "cloudflare:workers";
 import { deleteAccount } from "./account";
 import { authenticate } from "./auth";
 import { createChallenge, getChallenge, sendChallenge } from "./challenges";
@@ -14,7 +13,10 @@ import { challengeLeaderboard, dailyLeaderboard } from "./leaderboard";
 import { checkReceipts, deletePushToken, registerPushToken } from "./push";
 import { submitResults } from "./results";
 import { getStats } from "./stats";
+import { createRoom, joinRoom, type RoomDO } from "./room/room-do";
 import { getMe, setUsername } from "./users";
+
+export { RoomDO } from "./room/room-do";
 
 export interface Env {
   APP_NAME: string;
@@ -30,9 +32,6 @@ export interface Env {
   SENTRY_DSN: string;
 }
 
-// Placeholder until Task 12 rebuilds it on partyserver.
-export class RoomDO extends DurableObject<Env> {}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -40,6 +39,8 @@ export default {
     if (route === "GET /health") return Response.json({ ok: true });
     let m: RegExpExecArray | null;
     if ((m = /^GET \/challenges\/([^/]+)$/.exec(route))) return getChallenge(m[1], env);
+    // The token rides in the query (partysocket cannot set headers); joinRoom verifies it.
+    if ((m = /^GET \/rooms\/([^/]+)\/ws$/.exec(route))) return joinRoom(request, m[1], env);
 
     const uid = await authenticate(request, env);
     if (!uid) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -63,6 +64,8 @@ export default {
         return requestFriend(uid, await readJson(request), env);
       case "POST /results":
         return submitResults(uid, await readJson(request), env);
+      case "POST /rooms":
+        return createRoom(env);
       case "PUT /me/username":
         return setUsername(uid, await readJson(request), env);
       case "PUT /push-tokens":

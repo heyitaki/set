@@ -1,0 +1,382 @@
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { CODE_ALPHABET, isSet, setsOn } from "@trios/core";
+import { getServerByName } from "partyserver";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import worker from "../src/index";
+import type { RoomState, ServerMsg } from "../src/room/reducer";
+import { EMPTY_GAME_MS, EMPTY_LOBBY_MS, type RoomDO } from "../src/room/room-do";
+import { authHeader, claims, emulatorToken, rsaFixture } from "./tokens";
+
+type Msg<T extends ServerMsg["type"]> = Extract<ServerMsg, { type: T }>;
+
+/** A test WebSocket client that records every message and the close code. */
+class Client {
+  closed: Promise<number>;
+  msgs: ServerMsg[] = [];
+  private read = new Set<number>();
+  private wake = () => {};
+
+  constructor(
+    public uid: string,
+    public ws: WebSocket,
+  ) {
+    this.closed = new Promise((resolve) =>
+      ws.addEventListener("close", (e) => {
+        resolve(e.code);
+        this.wake();
+      }),
+    );
+    ws.addEventListener("message", (e) => {
+      this.msgs.push(JSON.parse(e.data as string));
+      this.wake();
+    });
+    ws.accept();
+  }
+
+  get lastV(): number {
+    return Math.max(0, ...this.msgs.map((m) => ("v" in m ? m.v : 0)));
+  }
+
+  claim(cards: number[], seq = 1) {
+    this.send({ cards, seq, type: "claim" });
+    return this.next("claim_result");
+  }
+
+  close() {
+    this.ws.close(1000);
+  }
+
+  async join() {
+    this.send({ localDate: "2026-11-23", type: "join" });
+    return this.next("room_state");
+  }
+
+  /** The oldest unread message of `type`; other types stay unread. */
+  async next<T extends ServerMsg["type"]>(type: T, timeoutMs = 3000): Promise<Msg<T>> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const i = this.msgs.findIndex((m, j) => m.type === type && !this.read.has(j));
+      if (i >= 0) {
+        this.read.add(i);
+        return this.msgs[i] as Msg<T>;
+      }
+      if (Date.now() > deadline) throw new Error(`${this.uid}: no ${type}`);
+      await new Promise<void>((resolve) => {
+        this.wake = resolve;
+        setTimeout(resolve, 50);
+      });
+    }
+  }
+
+  send(msg: object) {
+    this.ws.send(JSON.stringify(msg));
+  }
+}
+
+const wsUrl = (code: string, token: string) =>
+  `http://x/rooms/${code}/ws?token=${encodeURIComponent(token)}`;
+
+async function connect(
+  code: string,
+  uid: string,
+  token = emulatorToken(uid),
+  headers: Record<string, string> = {},
+) {
+  const res = await exports.default.fetch(wsUrl(code, token), {
+    headers: { Upgrade: "websocket", ...headers },
+  });
+  expect(res.status).toBe(101);
+  return new Client(uid, res.webSocket!);
+}
+
+async function createRoom(uid = "host") {
+  const res = await exports.default.fetch("http://x/rooms", {
+    method: "POST",
+    headers: authHeader(uid),
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { code: string }).code;
+}
+
+const stubOf = (code: string) => getServerByName(env.ROOM, code);
+const roomOf = async (code: string) =>
+  runInDurableObject(await stubOf(code), (o: RoomDO) => o.room);
+
+/** Polls the room's stored state until `pred` holds (socket closes arrive asynchronously). */
+async function until(code: string, pred: (s: RoomState | null) => boolean) {
+  for (let i = 0; i < 100; i++) {
+    if (pred(await roomOf(code))) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error("room never reached the expected state");
+}
+
+/** A room with every uid joined, in join order (the first is host). */
+async function lobby(...uids: string[]) {
+  const code = await createRoom(uids[0]);
+  const clients: Client[] = [];
+  for (const uid of uids) {
+    const c = await connect(code, uid);
+    await c.join();
+    clients.push(c);
+  }
+  return { clients, code };
+}
+
+async function game(...uids: string[]) {
+  const r = await lobby(...uids);
+  r.clients[0].send({ type: "start" });
+  const states = await Promise.all(r.clients.map((c) => c.next("room_state")));
+  return { ...r, board: states[0].board };
+}
+
+const firstSet = (board: number[]) => setsOn(board)[0];
+function nonSet(board: number[]): number[] {
+  for (let i = 2; i < board.length; i++)
+    if (!isSet(board[0], board[1], board[i])) return [board[0], board[1], board[i]];
+  throw new Error("no non-set");
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("POST /rooms", () => {
+  it("requires sign-in", async () => {
+    expect((await exports.default.fetch("http://x/rooms", { method: "POST" })).status).toBe(401);
+  });
+
+  it("issues unique codes from the 31-character alphabet", async () => {
+    const codes = new Set<string>();
+    for (let i = 0; i < 20; i++) codes.add(await createRoom());
+    expect(codes.size).toBe(20);
+    for (const code of codes) expect(code).toMatch(new RegExp(`^[${CODE_ALPHABET}]{4}$`));
+    expect(CODE_ALPHABET).toHaveLength(31);
+    expect(CODE_ALPHABET).not.toMatch(/[0O1IL]/);
+  });
+
+  it("retries on collision with an active room", async () => {
+    expect(await (await stubOf("AAAA")).create()).toBe(true);
+    const spy = vi.spyOn(crypto, "getRandomValues");
+    spy.mockImplementationOnce((a) => (a as Uint8Array).fill(0)); // "AAAA", taken
+    spy.mockImplementationOnce((a) => (a as Uint8Array).fill(1)); // "BBBB"
+    expect(await createRoom()).toBe("BBBB");
+    expect(await (await stubOf("AAAA")).create()).toBe(false);
+  });
+
+  it("arms the 10-minute empty-lobby alarm", async () => {
+    const code = await createRoom();
+    const alarm = await runInDurableObject(await stubOf(code), (_o, s) => s.storage.getAlarm());
+    expect(alarm).toBeGreaterThan(Date.now() + EMPTY_LOBBY_MS - 5000);
+  });
+});
+
+describe("admission", () => {
+  it("closes a bad or missing token with 4401", async () => {
+    const code = await createRoom();
+    const bad = await connect(code, "eve", "garbage", { "x-trios-uid": "host" });
+    expect(await bad.closed).toBe(4401);
+    const expired = await connect(code, "eve", emulatorToken("eve", { exp: 1 }));
+    expect(await expired.closed).toBe(4401);
+    expect([...bad.msgs, ...expired.msgs]).toEqual([]);
+  });
+
+  it("closes an unknown or malformed code with 4404", async () => {
+    const never = await connect("ZZZZ", "alice");
+    expect(await never.closed).toBe(4404);
+    const malformed = await connect("abc", "alice");
+    expect(await malformed.closed).toBe(4404);
+  });
+
+  it("closes the 11th player with 4409 but readmits a seated one", async () => {
+    const uids = Array.from({ length: 10 }, (_, i) => `p${i}`);
+    const { clients, code } = await lobby(...uids);
+    const extra = await connect(code, "p10");
+    expect(await extra.closed).toBe(4409);
+    expect(extra.msgs).toEqual([]);
+    const again = await connect(code, "p3");
+    expect((await again.join()).seats).toHaveLength(10);
+    clients.forEach((c) => c.close());
+  });
+
+  it("a socket with slow, failing verification gets no room data and 4401", async () => {
+    const { clients, code, ...r } = await game("alice", "bob");
+    const [alice, bob] = clients;
+    const { sign } = await rsaFixture();
+    const token = await sign(claims("mallory"));
+    const real = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.startsWith("https://www.googleapis.com/")) return real(input, init);
+      await new Promise((r) => setTimeout(r, 300));
+      return new Response("unavailable", { status: 503 });
+    });
+    // Production verification (AUTH_EMULATOR off) against a JWKS endpoint that stalls, then fails.
+    const pending = worker.fetch(
+      new Request(wsUrl(code, token), { headers: { Upgrade: "websocket" } }),
+      { ...env, AUTH_EMULATOR: "false" },
+    );
+    // Room traffic while verification is in flight.
+    let board = r.board;
+    for (let i = 0; i < 3; i++) {
+      expect((await bob.claim(firstSet(board), i)).result).toBe("ok");
+      board = (await alice.next("set_taken")).board;
+    }
+    const res = await pending;
+    const slow = new Client("mallory", res.webSocket!);
+    expect(await slow.closed).toBe(4401);
+    expect(slow.msgs).toEqual([]);
+    clients.forEach((c) => c.close());
+  });
+
+  it("a socket reaching the room without a verified uid is closed before any broadcast", async () => {
+    const { clients, code } = await lobby("alice", "bob");
+    const res = await (
+      await stubOf(code)
+    ).fetch(new Request(`http://x/rooms/${code}/ws`, { headers: { Upgrade: "websocket" } }));
+    const raw = new Client("anon", res.webSocket!);
+    clients[0].send({ on: true, type: "team_mode" });
+    await clients[1].next("player_update");
+    expect(await raw.closed).toBe(4401);
+    expect(raw.msgs).toEqual([]);
+    clients.forEach((c) => c.close());
+  });
+});
+
+describe("game over the socket", () => {
+  it("simultaneous claims produce one winner and the rest too_slow", async () => {
+    const { board, clients } = await game("alice", "bob", "carol");
+    const set = firstSet(board);
+    clients.forEach((c) => c.send({ cards: set, seq: 7, type: "claim" }));
+    const results = await Promise.all(clients.map((c) => c.next("claim_result")));
+    expect(results.map((r) => r.result).sort()).toEqual(["ok", "too_slow", "too_slow"]);
+    const taken = await Promise.all(clients.map((c) => c.next("set_taken")));
+    expect(new Set(taken.map((t) => t.v)).size).toBe(1);
+    clients.forEach((c) => c.close());
+  });
+
+  it("an invalid claim locks out that player and answers locked", async () => {
+    const { board, clients } = await game("alice", "bob");
+    const [alice, bob] = clients;
+    const miss = await alice.claim(nonSet(board), 1);
+    expect(miss.result).toBe("invalid");
+    expect(miss.lockout_until).toBeGreaterThan(Date.now() + 2000);
+    const locked = await alice.claim(firstSet(board), 2);
+    expect(locked).toMatchObject({ lockout_until: miss.lockout_until, result: "locked", seq: 2 });
+    expect((await bob.claim(firstSet(board), 1)).result).toBe("ok");
+    clients.forEach((c) => c.close());
+  });
+
+  it("one player's invalid claim then another's valid claim leaves no v gap for a third", async () => {
+    const { board, clients } = await game("alice", "bob", "carol");
+    const [alice, bob, carol] = clients;
+    const before = carol.lastV;
+    await alice.claim(nonSet(board));
+    await bob.claim(firstSet(board));
+    expect((await carol.next("set_taken")).v).toBe(before + 1);
+    clients.forEach((c) => c.close());
+  });
+
+  it("reconnect resumes the score", async () => {
+    const { board, clients, code } = await game("alice", "bob");
+    const [alice, bob] = clients;
+    expect((await alice.claim(firstSet(board))).result).toBe("ok");
+    alice.close();
+    await until(code, (s) => s?.seats[0].connected === false);
+    const back = await connect(code, "alice");
+    const state = await back.join();
+    expect(state).toMatchObject({ phase: "game", scores: { alice: 1, bob: 0 } });
+    back.close();
+    bob.close();
+  });
+
+  it("state survives hibernation between claims on the same sockets", async () => {
+    const { board, clients, code } = await game("alice", "bob");
+    const [alice, bob] = clients;
+    expect((await alice.claim(firstSet(board), 1)).result).toBe("ok");
+    const taken = await bob.next("set_taken");
+    await evictDurableObject(await stubOf(code));
+    expect((await alice.claim(firstSet(taken.board), 2)).result).toBe("ok");
+    const after = await bob.next("set_taken");
+    expect(after).toMatchObject({ scores: { alice: 2, bob: 0 }, v: taken.v + 1 });
+    clients.forEach((c) => c.close());
+  });
+
+  it("state survives a restart, and players reconnect to their seats", async () => {
+    const { board, clients, code } = await game("alice", "bob");
+    const [alice, bob] = clients;
+    await alice.claim(firstSet(board));
+    const { deck_left } = await bob.next("set_taken");
+    await runInDurableObject(await stubOf(code), (_o, s) => s.abort("restart")).catch(() => {});
+    await Promise.all(clients.map((c) => c.closed));
+    const back = [await connect(code, "alice"), await connect(code, "bob")];
+    const states = await Promise.all(back.map((c) => c.join()));
+    expect(states[1]).toMatchObject({ deck_left, phase: "game", scores: { alice: 1, bob: 0 } });
+    back.forEach((c) => c.close());
+  });
+
+  it("a late joiner gets score 0 and the smallest team", async () => {
+    const { clients, code } = await lobby("alice", "bob", "carol");
+    const [alice, bob, carol] = clients;
+    alice.send({ on: true, type: "team_mode" });
+    alice.send({ team: 0, type: "team_join" });
+    bob.send({ team: 0, type: "team_join" });
+    carol.send({ team: 1, type: "team_join" });
+    await until(code, (s) => s?.teams[1]?.includes("carol") === true);
+    alice.send({ type: "start" });
+    await carol.next("room_state");
+    const dave = await connect(code, "dave");
+    const state = await dave.join();
+    expect(state).toMatchObject({ phase: "game", scores: { dave: 0 } });
+    // Team joins from different sockets may land in either order.
+    expect(state.teams!.map((t) => [...t].sort())).toEqual([
+      ["alice", "bob"],
+      ["carol", "dave"],
+    ]);
+    [...clients, dave].forEach((c) => c.close());
+  });
+
+  it("host passes to the earliest-joined connected player", async () => {
+    const { clients } = await lobby("alice", "bob", "carol");
+    const [alice, bob, carol] = clients;
+    alice.close();
+    let update = await carol.next("player_update");
+    while (update.host !== "bob") update = await carol.next("player_update");
+    expect(update.seats.map((x) => x.uid)).toEqual(["bob", "carol"]);
+    bob.close();
+    carol.close();
+  });
+});
+
+describe("alarms", () => {
+  it("ends a game early 15 s after everyone disconnects, then deletes the empty lobby", async () => {
+    const { clients, code } = await game("alice", "bob");
+    clients.forEach((c) => c.close());
+    await until(code, (s) => s?.seats.every((x) => !x.connected) === true);
+    const stub = await stubOf(code);
+    const alarm = await runInDurableObject(stub, (_o, s) => s.storage.getAlarm());
+    expect(alarm).toBeGreaterThan(Date.now() + EMPTY_GAME_MS - 5000);
+    expect(alarm).toBeLessThanOrEqual(Date.now() + EMPTY_GAME_MS);
+
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    const ended = await roomOf(code);
+    expect(ended).toMatchObject({ game: null, seats: [] });
+    const lobbyAlarm = await runInDurableObject(stub, (_o, s) => s.storage.getAlarm());
+    expect(lobbyAlarm).toBeGreaterThan(Date.now() + EMPTY_LOBBY_MS - 5000);
+
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await roomOf(code)).toBeNull();
+    const gone = await connect(code, "alice");
+    expect(await gone.closed).toBe(4404);
+  });
+
+  it("a reconnect before the alarm cancels the early end", async () => {
+    const { clients, code } = await game("alice", "bob");
+    clients.forEach((c) => c.close());
+    await until(code, (s) => s?.seats.every((x) => !x.connected) === true);
+    const back = await connect(code, "alice");
+    expect((await back.join()).phase).toBe("game");
+    const stub = await stubOf(code);
+    expect(await runInDurableObject(stub, (_o, s) => s.storage.getAlarm())).toBeNull();
+    back.close();
+  });
+});

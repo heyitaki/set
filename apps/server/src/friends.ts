@@ -1,11 +1,10 @@
-import { CODE_ALPHABET } from "@trios/core";
 import type { Env } from "./index";
 import { sendPush, type PushMessage } from "./push";
+import { ROOM_CODE_RE } from "./room/room-do";
 
 const MAX_RECIPIENTS = 50;
 const SEARCH_LIMIT = 20;
 const SEARCH_RE = /^[a-z0-9_]{1,20}$/;
-const ROOM_CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{4}$`);
 
 interface Person {
   uid: string;
