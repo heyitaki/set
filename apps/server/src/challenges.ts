@@ -1,4 +1,4 @@
-import { MASKABLE_MODES, MODES, type Mode, newSeed, randomCode } from "@trios/core";
+import { MASKABLE_MODES, MODES, type Mode, newSeed, parseSeed, randomCode } from "@trios/core";
 import { sendToFriends, usernameOf } from "./friends";
 import type { Env } from "./index";
 
@@ -29,10 +29,12 @@ function freshSeed(mode: unknown, targetMask: unknown): string | null {
 
 /**
  * POST /challenges (req 15): `{mode, targetMask?}` for "Challenge a friend" (fresh seed), or
- * `{resultId}` for "Share as challenge", which reuses the result's seed and enters it.
+ * `{resultId, seed?}` for "Share as challenge", which reuses the result's seed and enters it.
+ * `seed` covers a result that never uploads (a guest game after the import, req 27): the
+ * challenge is created from it, with no entry.
  */
 export async function createChallenge(uid: string, body: unknown, env: Env): Promise<Response> {
-  const { mode, resultId, targetMask } = (body ?? {}) as Record<string, unknown>;
+  const { mode, resultId, seed: localSeed, targetMask } = (body ?? {}) as Record<string, unknown>;
   let seed: string;
   let source: { id: string } | null = null;
   if (typeof resultId === "string") {
@@ -41,17 +43,25 @@ export async function createChallenge(uid: string, body: unknown, env: Env): Pro
     )
       .bind(resultId, uid)
       .first<{ challenge_id: string | null; id: string; mode: Mode; seed: string }>();
-    if (!result) return Response.json({ error: "result_not_found" }, { status: 404 });
-    if (result.mode === "daily") return Response.json({ error: "mode_invalid" }, { status: 400 });
-    // A result already played for a challenge shares that challenge.
-    if (result.challenge_id) {
-      const existing = await env.DB.prepare("SELECT id, mode, seed FROM challenges WHERE id = ?")
-        .bind(result.challenge_id)
-        .first<ChallengeRow>();
-      if (existing) return Response.json(view(existing, env));
+    if (!result) {
+      if (typeof localSeed !== "string" || !parseSeed(localSeed))
+        return Response.json({ error: "result_not_found" }, { status: 404 });
+      if (parseSeed(localSeed)!.mode === "daily")
+        return Response.json({ error: "mode_invalid" }, { status: 400 });
+      seed = localSeed;
+    } else if (result.mode === "daily") {
+      return Response.json({ error: "mode_invalid" }, { status: 400 });
+    } else {
+      // A result already played for a challenge shares that challenge.
+      if (result.challenge_id) {
+        const existing = await env.DB.prepare("SELECT id, mode, seed FROM challenges WHERE id = ?")
+          .bind(result.challenge_id)
+          .first<ChallengeRow>();
+        if (existing) return Response.json(view(existing, env));
+      }
+      seed = result.seed;
+      source = result;
     }
-    seed = result.seed;
-    source = result;
   } else {
     const fresh = freshSeed(mode, targetMask);
     if (!fresh) return Response.json({ error: "mode_invalid" }, { status: 400 });

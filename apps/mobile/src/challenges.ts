@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { getAccount } from "./account";
 import { track } from "./analytics";
 import { api } from "./api";
+import { queuedResultIds } from "./db";
 import { syncResults } from "./sync";
 
 /** POST /challenges reply (req 15). */
@@ -24,12 +25,18 @@ export async function createFreshChallenge(mode: string, targetMask?: number): P
 }
 
 /**
- * "Share as challenge" on a finished result. The server reuses the result's seed, so the
- * result must be uploaded first; a sync that has not landed yet surfaces as an error.
+ * "Share as challenge" on a finished result. The server reuses the uploaded result's seed and
+ * enters it; a sync that has not landed yet surfaces as an error. A result that is off the
+ * queue yet unknown to the server never uploads (a guest game after the import, req 27), so
+ * it also sends its seed and the challenge is created without an entry.
  */
-export async function createChallengeFromResult(resultId: string): Promise<Challenge> {
+export async function createChallengeFromResult(r: {
+  id: string;
+  seed: string;
+}): Promise<Challenge> {
   await syncResults();
-  const c = await api<Challenge>("/challenges", { body: { resultId }, method: "POST" });
+  const seed = queuedResultIds().includes(r.id) ? undefined : r.seed;
+  const c = await api<Challenge>("/challenges", { body: { resultId: r.id, seed }, method: "POST" });
   track("challenge_created", { mode: c.mode });
   return c;
 }

@@ -169,6 +169,16 @@ describe("daily leaderboard", () => {
     expect(await rows("SELECT validated FROM results WHERE uid = 'g1'")).toHaveLength(2);
   });
 
+  it("drops a daily dated more than a day ahead of UTC", async () => {
+    const tomorrow = dailySeed(new Date(Date.now() + DAY_MS));
+    const later = dailySeed(new Date(Date.now() + 2 * DAY_MS));
+    await submit("fu", result(tomorrow, findAllLog(tomorrow)));
+    await submit("fu", result(later, findAllLog(later)));
+    expect(await rows("SELECT utc_date FROM daily_entries WHERE uid = 'fu'")).toEqual([
+      { utc_date: tomorrow.slice(6) },
+    ]);
+  });
+
   it("keeps guest uploads off, and a guest daily is not the first attempt", async () => {
     await submit("gu", result(today, findAllLog(today), { guestUpload: true }));
     expect(await rows("SELECT uid FROM daily_entries WHERE uid = 'gu'")).toEqual([]);
@@ -258,6 +268,30 @@ describe("challenges", () => {
     await submit("q3", play(18, 800));
     const board = await leaderboard("q1", `/challenges/${c.id}/leaderboard`);
     expect(board.entries.map((e) => e.uid)).toEqual(["q2", "q3", "q1"]);
+  });
+
+  it("a result with another seed does not use up the challenge's first attempt", async () => {
+    const { body: c } = await create("ms0", { mode: "trial60" });
+    const other = newSeed("trial60");
+    await submit("ms1", result(other, changingLog(other, 1000, 60_000), { challengeId: c.id }));
+    const r = result(c.seed, changingLog(c.seed, 1000, 60_000), { challengeId: c.id });
+    await submit("ms1", r);
+    expect(await rows("SELECT result_id FROM challenge_entries WHERE uid = 'ms1'")).toEqual([
+      { result_id: r.id },
+    ]);
+  });
+
+  it("Share as challenge falls back to the sent seed for a result the server never got", async () => {
+    const seed = newSeed("full");
+    const { status, body: c } = await create("lo", { resultId: "never-uploaded", seed });
+    expect(status).toBe(201);
+    expect(c.seed).toBe(seed);
+    expect(await rows("SELECT uid FROM challenge_entries WHERE challenge_id = ?", c.id)).toEqual(
+      [],
+    );
+    const daily = dailySeed(new Date());
+    expect((await create("lo", { resultId: "never-uploaded", seed: daily })).status).toBe(400);
+    expect((await create("lo", { resultId: "never-uploaded", seed: "junk" })).status).toBe(404);
   });
 
   it("Share as challenge reuses the result's seed and enters it if it validated", async () => {

@@ -85,8 +85,10 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
   // OR IGNORE: an entry conflict must never fail the batch, or the result could never be stored.
   if (r && !s.guestUpload) {
     const date = parseSeed(s.seed)?.date;
-    // req 14: accepted until the end of the UTC day after the seed's date.
-    if (date && now < Date.parse(`${date}T00:00:00Z`) + 2 * DAY_MS) {
+    // req 14: accepted until the end of the UTC day after the seed's date, and from a day
+    // before it starts in UTC (time zones ahead of UTC), never earlier.
+    const dayStart = date ? Date.parse(`${date}T00:00:00Z`) : 0;
+    if (date && now >= dayStart - DAY_MS && now < dayStart + 2 * DAY_MS) {
       stmts.push(
         env.DB.prepare(
           `INSERT OR IGNORE INTO daily_entries (utc_date, uid, result_id, duration_ms, misses, received_at)
@@ -102,7 +104,7 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
           `INSERT OR IGNORE INTO challenge_entries (challenge_id, uid, result_id)
            SELECT id, ?2, ?3 FROM challenges WHERE id = ?1 AND seed = ?4
            AND NOT EXISTS (SELECT 1 FROM results
-             WHERE uid = ?2 AND challenge_id = ?1 AND guest_upload = 0 AND id != ?3)`,
+             WHERE uid = ?2 AND challenge_id = ?1 AND seed = ?4 AND guest_upload = 0 AND id != ?3)`,
         ).bind(s.challengeId, uid, s.id, s.seed),
       );
     }

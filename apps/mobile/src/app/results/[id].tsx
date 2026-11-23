@@ -25,7 +25,7 @@ export default function ResultsScreen() {
     if (!requireSignIn()) return;
     setError("");
     try {
-      openSend((await createChallengeFromResult(r.id)).id);
+      openSend((await createChallengeFromResult(r)).id);
     } catch {
       setError("Couldn't create the challenge, try again");
     }

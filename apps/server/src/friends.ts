@@ -150,7 +150,6 @@ export async function sendToFriends(
 }
 
 /** POST /rooms/<code>/invite `{uids}`: the lobby's "Invite friends" (reqs 17, 28). */
-// Task 12's room registry should also reject codes for rooms that do not exist.
 export async function inviteToRoom(
   uid: string,
   code: string,
