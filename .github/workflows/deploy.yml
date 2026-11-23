@@ -18,6 +18,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # A direct push to main skips the PR checks; nothing ships unchecked.
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
       - name: D1 migrations
         run: npx wrangler d1 migrations apply DB --remote
         working-directory: apps/server

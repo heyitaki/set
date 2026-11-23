@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --var AUTH_EMULATOR:true",
+    "dev": "wrangler dev --var AUTH_EMULATOR:true --var FIREBASE_PROJECT_ID:demo-trios",
     "typecheck": "tsc -p . && tsc -p test-node",
     "test": "vitest run && vitest run -c vitest.node.config.ts"
   },

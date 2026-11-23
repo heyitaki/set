@@ -153,6 +153,8 @@ async function main(): Promise<number> {
         [
           ...["wrangler", "dev", "--ip", "127.0.0.1", "--port", String(API_PORT)],
           ...["--persist-to", persist, "--var", "AUTH_EMULATOR:true"],
+          // The emulator signs tokens for demo-trios, whatever the real project id is.
+          ...["--var", "FIREBASE_PROJECT_ID:demo-trios"],
           "--show-interactive-dev-session=false",
         ],
         { cwd: server, env },

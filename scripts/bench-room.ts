@@ -172,6 +172,9 @@ async function main(): Promise<number> {
       persist,
       "--var",
       "AUTH_EMULATOR:true",
+      // dev-stack.ts mints tokens for demo-trios, whatever the real project id is.
+      "--var",
+      "FIREBASE_PROJECT_ID:demo-trios",
       "--show-interactive-dev-session=false",
     ],
     { cwd: serverDir },

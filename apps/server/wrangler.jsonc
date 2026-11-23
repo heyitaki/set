@@ -13,7 +13,7 @@
     "APPLE_TEAM_ID": "XXXXXXXXXX",
     "SENTRY_DSN": "",
     "FIREBASE_PROJECT_ID": "demo-trios",
-    // Deploys verify real Firebase tokens. `npm run dev` and the tests override this to "true".
+    // Deploys verify real Firebase tokens. `npm run dev -w @trios/server` and the tests override this to "true".
     "AUTH_EMULATOR": "false",
   },
   "d1_databases": [

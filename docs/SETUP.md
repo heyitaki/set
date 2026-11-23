@@ -4,6 +4,11 @@ Steps the build loop could not do: accounts, real credentials, deploys, and on-d
 
 The identity constants live in two files that must stay in sync: `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts` (Expo's config loader cannot import TS modules). The Worker's copies are the `vars` in `apps/server/wrangler.jsonc`.
 
+Renaming these does not break the server tests, `bench:room`, or local dev: they pin the shipped placeholders (`apps/server/vitest.config.ts`, and `--var FIREBASE_PROJECT_ID:demo-trios` on every `wrangler dev`). Two other places hardcode them and need the same edit:
+
+- The Maestro flows: `appId: com.example.trios` in every file under `apps/mobile/e2e/` (including `subflows/`). Change them with the bundle id, or `npm run e2e:ios` cannot launch the app.
+- The mobile unit tests expect `trios.example` in challenge links (`apps/mobile/src/__tests__/challenges.test.tsx`). Change them with `DOMAIN`.
+
 ## 1. Apple Developer Program
 
 1. Enroll at https://developer.apple.com/programs/enroll/ and wait for approval.
@@ -44,7 +49,7 @@ npx expo whoami
 /usr/libexec/PlistBuddy -c 'Print :REVERSED_CLIENT_ID' apps/mobile/GoogleService-Info.plist
 ```
 
-4. Set `FIREBASE_PROJECT_ID` in `apps/server/wrangler.jsonc` (`demo-trios` today). Leave `AUTH_EMULATOR` at `"false"`; `npm run dev` and the tests override it.
+4. Set `FIREBASE_PROJECT_ID` in `apps/server/wrangler.jsonc` (`demo-trios` today). Leave `AUTH_EMULATOR` at `"false"`; `npm run dev -w @trios/server` and the tests override it.
 5. In Authentication, Sign-in method, enable:
    - Email/Password (the password-reset email template is under Templates).
    - Apple (needs a Services ID and key from step 1's developer account; follow the console's Apple panel).
@@ -81,7 +86,7 @@ npx wrangler whoami
 ```
 
 3. Set `DOMAIN` to your domain in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`trios.example` today).
-4. Set `API_URL` in `apps/mobile/src/config.ts` to `https://<DOMAIN>` (it points at `wrangler dev` today).
+4. Nothing to do for `API_URL` in `apps/mobile/src/config.ts`: release builds use `https://<DOMAIN>`, and Debug and e2e builds keep `wrangler dev` on localhost.
 5. Serve the Worker on the domain by adding this top-level key to `apps/server/wrangler.jsonc`:
 
 ```jsonc
