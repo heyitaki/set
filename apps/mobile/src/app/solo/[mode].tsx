@@ -4,10 +4,12 @@ import { StyleSheet, Text, View } from "react-native";
 import { Board } from "../../components/Board";
 import { Card } from "../../components/Card";
 import { IsSetDrill, ThirdCardDrill } from "../../components/Drill";
+import { currentUid } from "../../auth";
 import { type LocalResult, saveResult } from "../../db";
 import { useBoardGame } from "../../game/useBoardGame";
 import { type BoardMode, formatMs, isMode, MODE_TITLES, seedFor } from "../../modes";
 import { useSettings } from "../../settings";
+import { syncResults } from "../../sync";
 import { themeById } from "../../themes";
 
 /**
@@ -29,7 +31,9 @@ export default function SoloScreen() {
   if (!isMode(mode) || !seed) return <Redirect href="/" />;
 
   const onFinish = (r: LocalResult) => {
-    saveResult(r);
+    // A signed-in result joins the sync queue; a guest result stays local (req 27).
+    saveResult({ ...r, uid: currentUid() });
+    void syncResults();
     router.replace(`/results/${r.id}`);
   };
   return (

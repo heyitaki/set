@@ -1,5 +1,7 @@
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { useAccount } from "../account";
+import { signOut } from "../auth";
 import { Card } from "../components/Card";
 import { type Settings, updateSettings, useSettings } from "../settings";
 import { THEMES } from "../themes";
@@ -16,6 +18,7 @@ const TOGGLES: Toggle[] = [
 
 export default function SettingsScreen() {
   const settings = useSettings();
+  const account = useAccount();
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Settings" }} />
@@ -54,7 +57,39 @@ export default function SettingsScreen() {
           />
         </View>
       ))}
+      <Text style={styles.heading}>Account</Text>
+      {account ? (
+        <>
+          <View style={styles.row}>
+            <Text testID="account-username" style={styles.label}>
+              {account.username ? `@${account.username}` : "No username yet"}
+            </Text>
+            <TextButton
+              testID="change-username"
+              label="Change"
+              onPress={() => router.push("/username")}
+            />
+          </View>
+          <TextButton testID="sign-out" label="Sign out" onPress={() => void signOut()} />
+        </>
+      ) : (
+        <TextButton
+          testID="settings-sign-in"
+          label="Sign in"
+          onPress={() => router.push("/sign-in")}
+        />
+      )}
     </ScrollView>
+  );
+}
+
+type TextButtonProps = { label: string; onPress: () => void; testID: string };
+
+function TextButton({ label, onPress, testID }: TextButtonProps) {
+  return (
+    <Pressable testID={testID} accessibilityRole="button" onPress={onPress}>
+      <Text style={styles.link}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -73,4 +108,5 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   label: { fontSize: 16 },
+  link: { color: "#3a5bd9", fontSize: 16 },
 });

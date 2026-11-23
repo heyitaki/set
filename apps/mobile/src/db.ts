@@ -32,7 +32,15 @@ CREATE TABLE IF NOT EXISTS results (
   challenge_id TEXT
 );
 CREATE INDEX IF NOT EXISTS results_mode ON results (mode);
-CREATE TABLE IF NOT EXISTS sync_queue (result_id TEXT PRIMARY KEY REFERENCES results (id));
+-- Results awaiting the server's acknowledgement; only uid may upload each one (req 27).
+CREATE TABLE IF NOT EXISTS sync_queue (
+  result_id TEXT PRIMARY KEY REFERENCES results (id),
+  uid TEXT NOT NULL,
+  guest_upload INTEGER NOT NULL
+);
+-- req 27's import record: at most one row per device, ever. Its id list is the
+-- guest_upload rows queued in the same transaction.
+CREATE TABLE IF NOT EXISTS guest_import (uid TEXT NOT NULL, created_at INTEGER NOT NULL);
 `;
 
 let db: SQLiteDatabase | null = null;
@@ -105,7 +113,13 @@ export function saveResult(r: LocalResult): void {
       JSON.stringify(r.events),
       r.challengeId,
     );
-    if (r.uid) d.runSync("INSERT INTO sync_queue (result_id) VALUES (?)", r.id);
+    if (r.uid) {
+      d.runSync(
+        "INSERT INTO sync_queue (result_id, uid, guest_upload) VALUES (?, ?, 0)",
+        r.id,
+        r.uid,
+      );
+    }
   });
 }
 
@@ -119,6 +133,49 @@ export function queuedResultIds(): string[] {
   return getDb()
     .getAllSync<{ result_id: string }>("SELECT result_id FROM sync_queue")
     .map((r) => r.result_id);
+}
+
+export type QueuedResult = LocalResult & { guestUpload: boolean };
+
+/** What `uid` may upload: its own results plus its share of the guest import. */
+export function queuedResults(uid: string): QueuedResult[] {
+  return getDb()
+    .getAllSync<Row & { guest_upload: number }>(
+      `SELECT r.*, q.guest_upload FROM sync_queue q JOIN results r ON r.id = q.result_id
+       WHERE q.uid = ? ORDER BY r.started_at`,
+      uid,
+    )
+    .map((r) => ({ ...fromRow(r), guestUpload: r.guest_upload === 1 }));
+}
+
+/** Drops ids the server acknowledged for `uid`. */
+export function markSynced(uid: string, ids: string[]): void {
+  const d = getDb();
+  d.withTransactionSync(() => {
+    for (const id of ids)
+      d.runSync("DELETE FROM sync_queue WHERE result_id = ? AND uid = ?", id, uid);
+  });
+}
+
+/**
+ * req 27: the device's first sign-in writes the import record, queueing every guest
+ * result stored so far for `uid`. Returns false when a record already exists, so later
+ * sign-ins (by any account) import nothing and later guest results stay local.
+ */
+export function startGuestImport(uid: string): boolean {
+  const d = getDb();
+  let started = false;
+  d.withTransactionSync(() => {
+    if (d.getFirstSync("SELECT 1 FROM guest_import")) return;
+    d.runSync("INSERT INTO guest_import (uid, created_at) VALUES (?, ?)", uid, Date.now());
+    d.runSync(
+      `INSERT INTO sync_queue (result_id, uid, guest_upload)
+       SELECT id, ?, 1 FROM results WHERE uid IS NULL`,
+      uid,
+    );
+    started = true;
+  });
+  return started;
 }
 
 /** Best stored result for `mode` other than `excludeId`, by the leaderboard ordering (req 15). */
