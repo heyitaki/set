@@ -1,4 +1,4 @@
-# Trios
+# Set
 
 An iOS set-finding card game for a group of friends, distributed through TestFlight. Solo modes, drills, a daily puzzle, challenges, and live multiplayer rooms.
 
@@ -29,9 +29,9 @@ Run from the repo root.
 Debug builds use the Firebase Auth emulator and the Worker on `http://localhost:8787`. In three terminals:
 
 ```sh
-npx firebase emulators:start --only auth --project demo-trios
-npm run dev -w @trios/server
-npm run ios -w @trios/mobile
+npx firebase emulators:start --only auth --project demo-set
+npm run dev -w @set/server
+npm run ios -w @set/mobile
 ```
 
 The first run needs a local database: `cd apps/server && npx wrangler d1 migrations apply DB --local`.

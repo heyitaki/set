@@ -1,12 +1,12 @@
 import type { ExpoConfig } from "expo/config";
 
 // Expo's config loader cannot import TS modules, so these mirror src/config.ts; keep them in sync.
-const APP_NAME = "Trios";
-const BUNDLE_ID = "com.example.trios";
-const DOMAIN = "trios.example";
+const APP_NAME = "Set";
+const BUNDLE_ID = "me.akshath.set";
+const DOMAIN = "akshath.me/set";
 const FACEBOOK_APP_ID = "000000000000000";
 const FACEBOOK_CLIENT_TOKEN = "00000000000000000000000000000000";
-const SCHEME = "trios";
+const SCHEME = "set";
 
 // Must match REVERSED_CLIENT_ID in GoogleService-Info.plist.
 const GOOGLE_IOS_URL_SCHEME =
@@ -14,7 +14,7 @@ const GOOGLE_IOS_URL_SCHEME =
 
 const config: ExpoConfig = {
   name: APP_NAME,
-  slug: "trios",
+  slug: "set",
   scheme: SCHEME,
   version: "1.0.0",
   orientation: "portrait",
@@ -24,7 +24,8 @@ const config: ExpoConfig = {
     supportsTablet: true,
     googleServicesFile: "./GoogleService-Info.plist",
     usesAppleSignIn: true,
-    associatedDomains: [`applinks:${DOMAIN}`],
+    // Universal links are claimed per host; the paths they cover come from the AASA file.
+    associatedDomains: [`applinks:${DOMAIN.split("/")[0]}`],
     infoPlist: {
       NSCameraUsageDescription: "Scan a friend's QR code to add them.",
       // iPad would otherwise require every orientation for multitasking.

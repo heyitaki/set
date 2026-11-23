@@ -12,6 +12,8 @@ export default tseslint.config(
       "**/.expo/",
       "apps/mobile/ios/",
       ".ralphex/",
+      // Local agent run records (git-excluded).
+      ".claude/",
     ],
   },
   js.configs.recommended,

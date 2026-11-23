@@ -1,4 +1,4 @@
-import { dailySeed } from "@trios/core";
+import { dailySeed } from "@set/core";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, ScrollView, StyleSheet, Text } from "react-native";

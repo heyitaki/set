@@ -1,4 +1,4 @@
-import { DRILL_ROUNDS, type WeaknessRow } from "@trios/core";
+import { DRILL_ROUNDS, type WeaknessRow } from "@set/core";
 import { Link, Stack } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";

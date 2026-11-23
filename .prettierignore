@@ -4,3 +4,4 @@ apps/mobile/ios/
 .expo/
 dist/
 package-lock.json
+.claude/

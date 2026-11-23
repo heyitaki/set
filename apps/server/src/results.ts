@@ -1,4 +1,4 @@
-import { compareResults, MODES, type Mode, parseSeed, replay, type TypeStats } from "@trios/core";
+import { compareResults, MODES, type Mode, parseSeed, replay, type TypeStats } from "@set/core";
 import { usernameOf } from "./friends";
 import type { Env } from "./index";
 import { sendPush } from "./push";

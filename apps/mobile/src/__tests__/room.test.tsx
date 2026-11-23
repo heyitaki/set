@@ -1,5 +1,5 @@
 import * as fb from "@react-native-firebase/auth";
-import { setsOn, startDeal, thirdCard } from "@trios/core";
+import { setsOn, startDeal, thirdCard } from "@set/core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { startAccount } from "../account";

@@ -1,5 +1,5 @@
 import * as fb from "@react-native-firebase/auth";
-import { emptyTypeStats, weaknessProfile } from "@trios/core";
+import { emptyTypeStats, weaknessProfile } from "@set/core";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Text as MockText } from "react-native";
 import { startAccount } from "../account";

@@ -1,4 +1,4 @@
-import { dailySeed, streak } from "@trios/core";
+import { dailySeed, streak } from "@set/core";
 import { type Href, Link } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useAccount } from "../account";

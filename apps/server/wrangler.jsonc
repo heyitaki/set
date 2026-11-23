@@ -1,29 +1,34 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "trios-server",
+  "name": "set-server",
   "main": "src/index.ts",
   // Pinned: the workerd bundled with @cloudflare/vitest-pool-workers@0.23.0 rejects later dates.
   "compatibility_date": "2026-08-15",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "APP_NAME": "Trios",
-    "DOMAIN": "trios.example",
+    "APP_NAME": "Set",
+    "DOMAIN": "akshath.me/set",
     "EXPO_PUSH_URL": "https://exp.host/--/api/v2/push",
-    "BUNDLE_ID": "com.example.trios",
-    "APPLE_TEAM_ID": "XXXXXXXXXX",
+    "BUNDLE_ID": "me.akshath.set",
+    "APPLE_TEAM_ID": "7Q3YBVM9K4",
     "SENTRY_DSN": "",
-    "FIREBASE_PROJECT_ID": "demo-trios",
-    // Deploys verify real Firebase tokens. `npm run dev -w @trios/server` and the tests override this to "true".
+    "FIREBASE_PROJECT_ID": "demo-set",
+    // Deploys verify real Firebase tokens. `npm run dev -w @set/server` and the tests override this to "true".
     "AUTH_EMULATOR": "false",
   },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "trios",
+      "database_name": "set",
       // Placeholder; the owner replaces it with the real D1 id (docs/SETUP.md).
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations",
     },
+  ],
+  // The akshath.me zone is proxied by Cloudflare; everything else on it stays on GitHub Pages.
+  "routes": [
+    { "pattern": "akshath.me/set/*", "zone_name": "akshath.me" },
+    { "pattern": "akshath.me/.well-known/apple-app-site-association", "zone_name": "akshath.me" },
   ],
   "triggers": { "crons": ["*/30 * * * *"] },
   "durable_objects": {

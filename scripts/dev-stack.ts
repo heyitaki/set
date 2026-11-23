@@ -8,10 +8,10 @@ const b64url = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url
 export function emulatorToken(uid: string): string {
   const now = Math.floor(Date.now() / 1000);
   const claims = {
-    aud: "demo-trios",
+    aud: "demo-set",
     exp: now + 3600,
     iat: now - 1,
-    iss: "https://securetoken.google.com/demo-trios",
+    iss: "https://securetoken.google.com/demo-set",
     sub: uid,
   };
   return `${b64url({ alg: "none", typ: "JWT" })}.${b64url(claims)}.`;

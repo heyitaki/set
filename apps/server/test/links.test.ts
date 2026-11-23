@@ -1,5 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { basePath } from "../src/links";
 
 describe("universal links (req 43)", () => {
   it("serves the AASA JSON without auth", async () => {
@@ -10,7 +11,7 @@ describe("universal links (req 43)", () => {
       applinks: {
         details: [
           {
-            appIDs: ["XXXXXXXXXX.com.example.trios"],
+            appIDs: ["XXXXXXXXXX.me.akshath.set"],
             components: [{ "/": "/c/*" }, { "/": "/r/*" }, { "/": "/u/*" }],
           },
         ],
@@ -19,15 +20,15 @@ describe("universal links (req 43)", () => {
   });
 
   it.each([
-    ["/r/ABCD", "trios://r/ABCD"],
-    ["/c/ch_123", "trios://c/ch_123"],
-    ["/u/alice", "trios://u/alice"],
+    ["/r/ABCD", "set://r/ABCD"],
+    ["/c/ch_123", "set://c/ch_123"],
+    ["/u/alice", "set://u/alice"],
   ])("renders the fallback page for %s", async (path, appUrl) => {
     const res = await exports.default.fetch(`http://x${path}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     const html = await res.text();
-    expect(html).toContain("<h1>Trios</h1>");
+    expect(html).toContain("<h1>Set</h1>");
     expect(html).toContain(`<a href="${appUrl}">Open in app</a>`);
     expect(html).toContain("https://testflight.apple.com/join/");
   });
@@ -35,6 +36,12 @@ describe("universal links (req 43)", () => {
   it("escapes the path in the fallback page", async () => {
     const html = await (await exports.default.fetch(`http://x/u/a"onmouseover="x`)).text();
     expect(html).not.toContain(`"onmouseover="`);
+  });
+
+  it("reads the hosting path from DOMAIN", () => {
+    expect(basePath({ DOMAIN: "akshath.me/set" })).toBe("/set");
+    expect(basePath({ DOMAIN: "akshath.me/set/" })).toBe("/set");
+    expect(basePath({ DOMAIN: "set.example" })).toBe("");
   });
 
   it("leaves deeper and unknown paths to the API", async () => {

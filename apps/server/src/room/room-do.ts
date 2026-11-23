@@ -1,4 +1,4 @@
-import { CODE_ALPHABET, randomCode } from "@trios/core";
+import { CODE_ALPHABET, randomCode } from "@set/core";
 import { type Connection, type ConnectionContext, getServerByName, Server } from "partyserver";
 import { verifyIdToken } from "../auth";
 import { usernameOf } from "../friends";
@@ -17,8 +17,8 @@ import {
 
 export const ROOM_CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{4}$`);
 /** Set by the Worker after it verifies the token; any incoming copy is stripped. */
-export const UID_HEADER = "x-trios-uid";
-export const USERNAME_HEADER = "x-trios-username";
+export const UID_HEADER = "x-set-uid";
+export const USERNAME_HEADER = "x-set-username";
 
 export const CLOSE_BAD_TOKEN = 4401;
 export const CLOSE_NO_ROOM = 4404;

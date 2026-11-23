@@ -1,4 +1,4 @@
-import { emptyTypeStats, weaknessProfile } from "@trios/core";
+import { emptyTypeStats, weaknessProfile } from "@set/core";
 import type { Env } from "./index";
 
 const DAY_MS = 86_400_000;

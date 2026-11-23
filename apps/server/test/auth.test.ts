@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { verifyIdToken } from "../src/auth";
 import { claims, emulatorToken, rsaFixture } from "./tokens";
 
-const prod = { AUTH_EMULATOR: "false", FIREBASE_PROJECT_ID: "demo-trios" };
-const emu = { AUTH_EMULATOR: "true", FIREBASE_PROJECT_ID: "demo-trios" };
+const prod = { AUTH_EMULATOR: "false", FIREBASE_PROJECT_ID: "demo-set" };
+const emu = { AUTH_EMULATOR: "true", FIREBASE_PROJECT_ID: "demo-set" };
 const now = () => Math.floor(Date.now() / 1000);
 
 const badClaims: [string, JWTPayload][] = [

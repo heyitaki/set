@@ -20,7 +20,7 @@ import {
   type User,
 } from "@react-native-firebase/auth";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
-import { randomCode } from "@trios/core";
+import { randomCode } from "@set/core";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { sha256 } from "js-sha256";
 import {

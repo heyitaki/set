@@ -1,5 +1,5 @@
-# iOS asks "Open in “Trios”?" for a custom-scheme link opened from outside the app.
-appId: com.example.trios
+# iOS asks "Open in “Set”?" for a custom-scheme link opened from outside the app.
+appId: me.akshath.set
 ---
 - openLink: ${LINK}
 - tapOn:

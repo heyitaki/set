@@ -24,7 +24,7 @@ function freePort(): Promise<number> {
 describe("OTA Worker", () => {
   let dev: ChildProcess;
   let base: string;
-  const persist = mkdtempSync(join(tmpdir(), "trios-ota-"));
+  const persist = mkdtempSync(join(tmpdir(), "set-ota-"));
 
   beforeAll(async () => {
     const wranglerEnv = { ...process.env, CI: "true" };

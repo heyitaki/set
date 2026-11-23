@@ -1,4 +1,4 @@
-import { compareResults, type Mode, randomCode, type RankedResult } from "@trios/core";
+import { compareResults, type Mode, randomCode, type RankedResult } from "@set/core";
 import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 import { useSyncExternalStore } from "react";
 
@@ -76,7 +76,7 @@ export function useGamesVersion(): number {
 
 function getDb(): SQLiteDatabase {
   if (!db) {
-    db = openDatabaseSync("trios.db");
+    db = openDatabaseSync("set.db");
     db.execSync(SCHEMA);
   }
   return db;

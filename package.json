@@ -1,5 +1,5 @@
 {
-  "name": "trios",
+  "name": "set",
   "private": true,
   "workspaces": [
     "packages/*",
@@ -9,7 +9,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "npm test -w @trios/core && npm test -w @trios/server && npm test -w @trios/mobile",
+    "test": "npm test -w @set/core && npm test -w @set/server && npm test -w @set/mobile",
     "bench:room": "tsx scripts/bench-room.ts",
     "e2e:ios": "tsx scripts/e2e-ios.ts",
     "deploy:ota": "wrangler d1 migrations apply DB --remote -c apps/ota/wrangler.jsonc && wrangler deploy -c apps/ota/wrangler.jsonc"

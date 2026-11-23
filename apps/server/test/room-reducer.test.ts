@@ -1,4 +1,4 @@
-import { isSet, LOCKOUT_MS, setsOn } from "@trios/core";
+import { isSet, LOCKOUT_MS, setsOn } from "@set/core";
 import { describe, expect, it } from "vitest";
 import {
   canSeat,

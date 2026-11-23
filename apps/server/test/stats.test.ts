@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { newSeed } from "@trios/core";
+import { newSeed } from "@set/core";
 import { expect, it } from "vitest";
 import { api, drillLog, findAllLog, result, submit } from "./play";
 

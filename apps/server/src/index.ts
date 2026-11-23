@@ -11,7 +11,7 @@ import {
   searchUsers,
 } from "./friends";
 import { challengeLeaderboard, dailyLeaderboard } from "./leaderboard";
-import { appleAppSiteAssociation, linkFallbackPage } from "./links";
+import { appleAppSiteAssociation, basePath, linkFallbackPage } from "./links";
 import { checkReceipts, deletePushToken, registerPushToken } from "./push";
 import { submitResults } from "./results";
 import { getStats } from "./stats";
@@ -37,11 +37,15 @@ export interface Env {
 const handler = {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const route = `${request.method} ${url.pathname}`;
-    if (route === "GET /health") return Response.json({ ok: true });
-    if (route === "GET /.well-known/apple-app-site-association")
+    if (request.method === "GET" && url.pathname === "/.well-known/apple-app-site-association")
       return appleAppSiteAssociation(env);
-    const page = request.method === "GET" ? linkFallbackPage(url.pathname, env) : null;
+    // Hosted under DOMAIN's path (akshath.me/set) in production; local dev and tests call bare paths.
+    const base = basePath(env);
+    const pathname =
+      base && url.pathname.startsWith(`${base}/`) ? url.pathname.slice(base.length) : url.pathname;
+    const route = `${request.method} ${pathname}`;
+    if (route === "GET /health") return Response.json({ ok: true });
+    const page = request.method === "GET" ? linkFallbackPage(pathname, env) : null;
     if (page) return page;
     let m: RegExpExecArray | null;
     if ((m = /^GET \/challenges\/([^/]+)$/.exec(route))) return getChallenge(m[1], env);

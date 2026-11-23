@@ -5,6 +5,11 @@ const TESTFLIGHT_URL = "https://testflight.apple.com/join/XXXXXXXX";
 
 const LINK_KINDS = { c: "challenge", r: "room", u: "profile" } as const;
 
+/** DOMAIN's path part without a trailing slash: "/set" for "akshath.me/set", "" for a bare host. */
+export function basePath(env: Pick<Env, "DOMAIN">): string {
+  return new URL(`https://${env.DOMAIN}`).pathname.replace(/\/$/, "");
+}
+
 /** Universal links for the three shareable paths (req 43). */
 export function appleAppSiteAssociation(env: Env): Response {
   return Response.json({
@@ -12,7 +17,7 @@ export function appleAppSiteAssociation(env: Env): Response {
       details: [
         {
           appIDs: [`${env.APPLE_TEAM_ID}.${env.BUNDLE_ID}`],
-          components: Object.keys(LINK_KINDS).map((k) => ({ "/": `/${k}/*` })),
+          components: Object.keys(LINK_KINDS).map((k) => ({ "/": `${basePath(env)}/${k}/*` })),
         },
       ],
     },

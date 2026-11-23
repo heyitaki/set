@@ -1,5 +1,5 @@
 # Email sign-up, then the username pick, ending signed in on Home.
-appId: com.example.trios
+appId: me.akshath.set
 ---
 - runFlow: subflows/fresh-launch.yaml
 - runFlow:

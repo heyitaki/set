@@ -1,8 +1,8 @@
-import { shuffledDeck } from "@trios/core";
+import { shuffledDeck } from "@set/core";
 import { Redirect } from "expo-router";
 import { Text, View } from "react-native";
 
-/** Dev-only `trios://dev/golden`: req 3's golden vector as computed on this JS engine (Hermes). */
+/** Dev-only `set://dev/golden`: req 3's golden vector as computed on this JS engine (Hermes). */
 export default function DevGolden() {
   if (!__DEV__) return <Redirect href="/" />;
   return (

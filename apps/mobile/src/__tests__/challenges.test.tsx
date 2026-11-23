@@ -1,5 +1,5 @@
 import * as fb from "@react-native-firebase/auth";
-import { findAllBoard, setsOn } from "@trios/core";
+import { findAllBoard, setsOn } from "@set/core";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { Text as MockText } from "react-native";
@@ -66,24 +66,24 @@ afterEach(() => stopAccount());
 
 test("shared links resolve from both URL forms; other URLs pass through", () => {
   for (const url of [
-    "https://trios.example/c/ABCDEFGH",
-    "trios://c/ABCDEFGH",
-    "https://trios.example/c/ABCDEFGH/?utm_source=share",
+    "https://akshath.me/set/c/ABCDEFGH",
+    "set://c/ABCDEFGH",
+    "https://akshath.me/set/c/ABCDEFGH/?utm_source=share",
     "/c/ABCDEFGH",
   ]) {
     expect(linkPath(url)).toBe("/c/ABCDEFGH");
   }
-  expect(linkPath("https://trios.example/r/QX7K")).toBe("/r/QX7K");
-  expect(linkPath("trios://r/QX7K")).toBe("/r/QX7K");
-  expect(linkPath("https://trios.example/u/sam_1")).toBe("/u/sam_1");
-  expect(linkPath("trios://u/sam_1")).toBe("/u/sam_1");
-  expect(redirectSystemPath({ initial: true, path: "trios://c/ABCDEFGH" })).toBe("/c/ABCDEFGH");
-  expect(linkPath("trios://dev/seed/findall:ABCDEFGHJKMN")).toBe(
-    "trios://dev/seed/findall:ABCDEFGHJKMN",
+  expect(linkPath("https://akshath.me/set/r/QX7K")).toBe("/r/QX7K");
+  expect(linkPath("set://r/QX7K")).toBe("/r/QX7K");
+  expect(linkPath("https://akshath.me/set/u/sam_1")).toBe("/u/sam_1");
+  expect(linkPath("set://u/sam_1")).toBe("/u/sam_1");
+  expect(redirectSystemPath({ initial: true, path: "set://c/ABCDEFGH" })).toBe("/c/ABCDEFGH");
+  expect(linkPath("set://dev/seed/findall:ABCDEFGHJKMN")).toBe(
+    "set://dev/seed/findall:ABCDEFGHJKMN",
   );
   expect(linkPath("https://other.example/c/ABCDEFGH")).toBe("https://other.example/c/ABCDEFGH");
-  expect(linkPath("https://trios.example/c/ABCDEFGH/extra")).toBe(
-    "https://trios.example/c/ABCDEFGH/extra",
+  expect(linkPath("https://akshath.me/set/c/ABCDEFGH/extra")).toBe(
+    "https://akshath.me/set/c/ABCDEFGH/extra",
   );
 });
 

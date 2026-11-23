@@ -6,7 +6,7 @@ import {
   setsOn,
   thirdCard,
   thirdCardRounds,
-} from "@trios/core";
+} from "@set/core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import DevGolden from "../app/dev/golden";

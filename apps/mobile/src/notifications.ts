@@ -1,4 +1,4 @@
-import { dailySeed } from "@trios/core";
+import { dailySeed } from "@set/core";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import Storage from "expo-sqlite/kv-store";

@@ -1,7 +1,7 @@
-import { parseSeed } from "@trios/core";
+import { parseSeed } from "@set/core";
 import { Redirect, useLocalSearchParams } from "expo-router";
 
-/** Dev-only `trios://dev/seed/<seed>`: plays a fixed seed so e2e flows tap known sets. */
+/** Dev-only `set://dev/seed/<seed>`: plays a fixed seed so e2e flows tap known sets. */
 export default function DevSeed() {
   const { seed } = useLocalSearchParams<{ seed: string }>();
   const mode = __DEV__ ? parseSeed(seed)?.mode : undefined;

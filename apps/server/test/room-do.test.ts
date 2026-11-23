@@ -1,6 +1,6 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { CODE_ALPHABET, emptyTypeStats, isSet, setsOn } from "@trios/core";
+import { CODE_ALPHABET, emptyTypeStats, isSet, setsOn } from "@set/core";
 import { rate, rating } from "openskill";
 import { getServerByName } from "partyserver";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -175,7 +175,7 @@ describe("POST /rooms", () => {
 describe("admission", () => {
   it("closes a bad or missing token with 4401", async () => {
     const code = await createRoom();
-    const bad = await connect(code, "eve", "garbage", { "x-trios-uid": "host" });
+    const bad = await connect(code, "eve", "garbage", { "x-set-uid": "host" });
     expect(await bad.closed).toBe(4401);
     const expired = await connect(code, "eve", emulatorToken("eve", { exp: 1 }));
     expect(await expired.closed).toBe(4401);

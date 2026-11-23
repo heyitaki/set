@@ -1,4 +1,4 @@
-import type { Mode } from "@trios/core";
+import type { Mode } from "@set/core";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text } from "react-native";

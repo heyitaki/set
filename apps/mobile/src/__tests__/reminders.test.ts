@@ -1,4 +1,4 @@
-import { dailySeed } from "@trios/core";
+import { dailySeed } from "@set/core";
 import * as Notifications from "expo-notifications";
 import { localDate, saveResult } from "../db";
 import { reminderTimes, scheduleReminders, setReminderEnabled } from "../notifications";

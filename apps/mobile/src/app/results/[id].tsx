@@ -1,7 +1,7 @@
 import { Link, Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { parseSeed } from "@trios/core";
+import { parseSeed } from "@set/core";
 import { createChallengeFromResult, openSend, requireSignIn } from "../../challenges";
 import { getResult, personalBest } from "../../db";
 import { bestDelta, formatScore, MODE_TITLES, playHref } from "../../modes";

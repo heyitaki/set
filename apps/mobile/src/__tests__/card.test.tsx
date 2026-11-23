@@ -1,4 +1,4 @@
-import { attrsOf } from "@trios/core";
+import { attrsOf } from "@set/core";
 import { render, screen } from "@testing-library/react-native";
 import { processColor } from "react-native";
 import { boardCardWidth } from "../components/Board";

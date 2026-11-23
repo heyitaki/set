@@ -3,5 +3,5 @@ import Home from "../app/index";
 
 test("home renders the app name", async () => {
   await render(<Home />);
-  expect(screen.getByText("Trios")).toBeTruthy();
+  expect(screen.getByText("Set")).toBeTruthy();
 });

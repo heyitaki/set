@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { dailySeed, findAllBoard, isSet, newSeed } from "@trios/core";
+import { dailySeed, findAllBoard, isSet, newSeed } from "@set/core";
 import { describe, expect, it } from "vitest";
 import { api, changingLog, drillLog, findAllLog, result, submit } from "./play";
 
@@ -218,7 +218,7 @@ describe("challenges", () => {
     expect(status).toBe(201);
     expect(body.id).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/);
     expect(body.seed).toMatch(/^findall:[A-Z2-9]{12}:m3$/);
-    expect(body.url).toBe(`https://trios.example/c/${body.id}`);
+    expect(body.url).toBe(`https://set.example/c/${body.id}`);
 
     const res = await api(null, `/challenges/${body.id}`);
     expect(res.status).toBe(200);

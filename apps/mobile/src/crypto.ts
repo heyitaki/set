@@ -1,7 +1,7 @@
 import { uuid } from "expo-modules-core";
 
 /**
- * Hermes has no Web Crypto, and `@trios/core` draws seeds from
+ * Hermes has no Web Crypto, and `@set/core` draws seeds from
  * `crypto.getRandomValues` (req 6). expo-modules-core's native UUID v4 is
  * backed by the OS CSPRNG, so its bytes serve without another native module.
  * Bytes 6 and 8 carry the version and variant bits; the other 14 are random.

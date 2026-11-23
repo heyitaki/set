@@ -1,4 +1,4 @@
-import { LOCKOUT_MS } from "@trios/core";
+import { LOCKOUT_MS } from "@set/core";
 import PartySocket from "partysocket";
 import { useEffect, useReducer, useRef } from "react";
 // Type-only: the protocol types live with the server's reducer (spec Architecture).

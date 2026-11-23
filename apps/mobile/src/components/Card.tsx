@@ -1,4 +1,4 @@
-import { attrsOf } from "@trios/core";
+import { attrsOf } from "@set/core";
 import { useId } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import Svg, { Defs, Path, Pattern } from "react-native-svg";

@@ -1,10 +1,10 @@
 // Single app config module (spec Architecture). Empty keys turn their feature into a no-op.
 // app.config.ts mirrors the identity and Facebook constants; edit both on a rename.
 
-export const APP_NAME = "Trios";
-export const DOMAIN = "trios.example";
-export const SCHEME = "trios";
-export const BUNDLE_ID = "com.example.trios";
+export const APP_NAME = "Set";
+export const DOMAIN = "akshath.me/set";
+export const SCHEME = "set";
+export const BUNDLE_ID = "me.akshath.set";
 
 // Dev and e2e builds use wrangler dev on the host, reachable from the iOS simulator at localhost.
 export const API_URL =

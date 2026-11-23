@@ -4,18 +4,18 @@ Steps the build loop could not do: accounts, real credentials, deploys, and on-d
 
 The identity constants live in two files that must stay in sync: `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts` (Expo's config loader cannot import TS modules). The Worker's copies are the `vars` in `apps/server/wrangler.jsonc`.
 
-Renaming these does not break the server tests, `bench:room`, or local dev: they pin the shipped placeholders (`apps/server/vitest.config.ts`, and `--var FIREBASE_PROJECT_ID:demo-trios` on every `wrangler dev`). Two other places hardcode them and need the same edit:
+Renaming these does not break the server tests, `bench:room`, or local dev: they pin the shipped placeholders (`apps/server/vitest.config.ts`, and `--var FIREBASE_PROJECT_ID:demo-set` on every `wrangler dev`). Two other places hardcode them and need the same edit:
 
-- The Maestro flows: `appId: com.example.trios` in every file under `apps/mobile/e2e/` (including `subflows/`). Change them with the bundle id, or `npm run e2e:ios` cannot launch the app.
-- The mobile unit tests expect `trios.example` in challenge links (`apps/mobile/src/__tests__/challenges.test.tsx`). Change them with `DOMAIN`.
+- The Maestro flows: `appId: me.akshath.set` in every file under `apps/mobile/e2e/` (including `subflows/`). Change them with the bundle id, or `npm run e2e:ios` cannot launch the app.
+- The mobile unit tests expect `set.example` in challenge links (`apps/mobile/src/__tests__/challenges.test.tsx`). Change them with `DOMAIN`.
 
 ## 1. Apple Developer Program
 
 1. Enroll at https://developer.apple.com/programs/enroll/ and wait for approval.
-2. In Certificates, Identifiers & Profiles, create an App ID with your bundle id (for example `com.<you>.trios`) and enable the Sign in with Apple and Associated Domains capabilities.
+2. In Certificates, Identifiers & Profiles, create an App ID with your bundle id (for example `com.<you>.set`) and enable the Sign in with Apple and Associated Domains capabilities.
 3. Copy the 10-character team id from Membership details.
 4. Replace the placeholders:
-   - `BUNDLE_ID` in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`com.example.trios` today).
+   - `BUNDLE_ID` in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`me.akshath.set` today).
    - `APPLE_TEAM_ID` in `apps/server/wrangler.jsonc` (`XXXXXXXXXX` today). The Worker uses it in `/.well-known/apple-app-site-association`.
 5. Regenerate the native project so the new bundle id lands in Xcode:
 
@@ -34,7 +34,7 @@ npx expo login
 npx expo whoami
 ```
 
-1. Create a project at https://expo.dev (slug `trios`, matching `slug` in `app.config.ts`) and copy its project id (a UUID).
+1. Create a project at https://expo.dev (slug `set`, matching `slug` in `app.config.ts`) and copy its project id (a UUID).
 2. Set `EXPO_PROJECT_ID` in `apps/mobile/src/config.ts`. Push registration is skipped while it is empty.
 3. In the Apple developer console, create an APNs key (Keys, then the plus button, then Apple Push Notifications service). Download the `.p8` file once and note its key id.
 4. On the Expo project page, open Credentials, iOS, your bundle id, and upload the `.p8` key with its key id and your team id.
@@ -49,7 +49,7 @@ npx expo whoami
 /usr/libexec/PlistBuddy -c 'Print :REVERSED_CLIENT_ID' apps/mobile/GoogleService-Info.plist
 ```
 
-4. Set `FIREBASE_PROJECT_ID` in `apps/server/wrangler.jsonc` (`demo-trios` today). Leave `AUTH_EMULATOR` at `"false"`; `npm run dev -w @trios/server` and the tests override it.
+4. Set `FIREBASE_PROJECT_ID` in `apps/server/wrangler.jsonc` (`demo-set` today). Leave `AUTH_EMULATOR` at `"false"`; `npm run dev -w @set/server` and the tests override it.
 5. In Authentication, Sign-in method, enable:
    - Email/Password (the password-reset email template is under Templates).
    - Apple (needs a Services ID and key from step 1's developer account; follow the console's Apple panel).
@@ -85,7 +85,7 @@ npx wrangler login
 npx wrangler whoami
 ```
 
-3. Set `DOMAIN` to your domain in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`trios.example` today).
+3. Set `DOMAIN` to your domain in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`set.example` today).
 4. Nothing to do for `API_URL` in `apps/mobile/src/config.ts`: release builds use `https://<DOMAIN>`, and Debug and e2e builds keep `wrangler dev` on localhost.
 5. Serve the Worker on the domain by adding this top-level key to `apps/server/wrangler.jsonc`:
 
@@ -96,7 +96,7 @@ npx wrangler whoami
 6. Create the API database and paste the printed `database_id` into the `DB` entry of `apps/server/wrangler.jsonc`:
 
 ```sh
-npx wrangler d1 create trios
+npx wrangler d1 create set
 ```
 
 7. Apply migrations and deploy once by hand (CI deploys after that, see section 7):
@@ -118,8 +118,8 @@ The hot-updater CLI declares Node `^24.22.1`. Check with `node --version` and up
 1. Create the OTA database and bucket:
 
 ```sh
-npx wrangler d1 create trios-ota
-npx wrangler r2 bucket create trios-ota
+npx wrangler d1 create set-ota
+npx wrangler r2 bucket create set-ota
 ```
 
 2. In `apps/ota/wrangler.jsonc`, paste the printed `database_id` into the `DB` entry and set `ACCOUNT_ID` to your account id.
@@ -129,18 +129,18 @@ npx wrangler r2 bucket create trios-ota
 npm run deploy:ota
 ```
 
-4. Note the deployed URL (`https://trios-ota.<subdomain>.workers.dev`, or add a custom domain the same way as the API Worker). Check it: `curl -s <OTA_URL>/version` returns JSON with a `version` field.
+4. Note the deployed URL (`https://set-ota.<subdomain>.workers.dev`, or add a custom domain the same way as the API Worker). Check it: `curl -s <OTA_URL>/version` returns JSON with a `version` field.
 5. Create credentials for the CLI:
-   - An R2 API token with Object Read & Write on `trios-ota` (R2, Manage API tokens). Note its access key id and secret access key.
+   - An R2 API token with Object Read & Write on `set-ota` (R2, Manage API tokens). Note its access key id and secret access key.
    - A Cloudflare API token with D1 Edit permission (My Profile, API Tokens).
 6. Write `apps/mobile/.env.hotupdater` (gitignored; `apps/mobile/hot-updater.config.ts` reads it):
 
 ```sh
 HOT_UPDATER_CLOUDFLARE_ACCOUNT_ID=<account id>
-HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME=trios-ota
+HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME=set-ota
 HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID=<R2 access key id>
 HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY=<R2 secret access key>
-HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID=<trios-ota database_id>
+HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID=<set-ota database_id>
 HOT_UPDATER_CLOUDFLARE_API_TOKEN=<D1 API token>
 ```
 
@@ -173,7 +173,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'x-api-key: <key>' <OTA_URL>/release
 1. Create a private repo and push:
 
 ```sh
-gh repo create trios --private --source . --push
+gh repo create set --private --source . --push
 ```
 
 2. Create a Cloudflare API token from the "Edit Cloudflare Workers" template, plus D1 Edit permission, and store it:
@@ -198,10 +198,10 @@ gh run watch
 cd apps/mobile
 npx expo prebuild --platform ios --clean
 cd ios && pod install && cd ..
-open ios/Trios.xcworkspace
+open ios/Set.xcworkspace
 ```
 
-2. In Xcode, select the Trios target, Signing & Capabilities, choose your team, and keep automatic signing.
+2. In Xcode, select the Set target, Signing & Capabilities, choose your team, and keep automatic signing.
 3. Select "Any iOS Device (arm64)", then Product, Archive. In the Organizer, Distribute App, App Store Connect, Upload.
 4. In App Store Connect, create the app record if prompted, wait for the build to finish processing, then under TestFlight create an external group, add the build, and submit it for beta review.
 5. Enable the group's public link and copy it. Set `TESTFLIGHT_URL` in `apps/server/src/links.ts` (`https://testflight.apple.com/join/XXXXXXXX` today) and push so the link fallback pages use it.

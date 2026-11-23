@@ -1,10 +1,10 @@
 {
-  "name": "@trios/server",
+  "name": "@set/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --var AUTH_EMULATOR:true --var FIREBASE_PROJECT_ID:demo-trios",
+    "dev": "wrangler dev --var AUTH_EMULATOR:true --var FIREBASE_PROJECT_ID:demo-set",
     "typecheck": "tsc -p . && tsc -p test-node",
     "test": "vitest run && vitest run -c vitest.node.config.ts"
   },
@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@sentry/cloudflare": "^11.16.0",
-    "@trios/core": "^0.0.0",
+    "@set/core": "^0.0.0",
     "jose": "^6.2.18",
     "openskill": "^5.0.1",
     "partyserver": "^0.5.10"

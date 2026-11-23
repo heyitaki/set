@@ -11,7 +11,7 @@ import {
   startDeal,
   takeSet,
   type TypeStats,
-} from "@trios/core";
+} from "@set/core";
 
 /**
  * Pure room logic (spec Behavior notes): state and one input in, new state and

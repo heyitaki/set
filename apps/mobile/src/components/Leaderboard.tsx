@@ -1,4 +1,4 @@
-import type { Mode, RankedResult } from "@trios/core";
+import type { Mode, RankedResult } from "@set/core";
 import { Link } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";

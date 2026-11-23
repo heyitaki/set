@@ -14,9 +14,9 @@ export default defineConfig(async () => {
           bindings: {
             APPLE_TEAM_ID: "XXXXXXXXXX",
             AUTH_EMULATOR: "true",
-            BUNDLE_ID: "com.example.trios",
-            DOMAIN: "trios.example",
-            FIREBASE_PROJECT_ID: "demo-trios",
+            BUNDLE_ID: "me.akshath.set",
+            DOMAIN: "set.example",
+            FIREBASE_PROJECT_ID: "demo-set",
             EXPO_PUSH_URL: "https://expo.test/push",
             TEST_MIGRATIONS: migrations,
           },

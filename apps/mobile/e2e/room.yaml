@@ -1,6 +1,6 @@
 # A room created on the simulator; scripts/e2e-bot.ts joins over WS and takes a set,
 # and the host's scoreboard shows it. BOT_URL comes from scripts/e2e-ios.ts.
-appId: com.example.trios
+appId: me.akshath.set
 ---
 - runFlow: subflows/fresh-launch.yaml
 - runFlow:

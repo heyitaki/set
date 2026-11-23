@@ -5,7 +5,7 @@ import {
   randomCode,
   replay,
   thirdCardRounds,
-} from "@trios/core";
+} from "@set/core";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { type LocalResult, localDate } from "../db";

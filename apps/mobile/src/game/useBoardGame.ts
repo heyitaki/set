@@ -10,7 +10,7 @@ import {
   startDeal,
   takeSet,
   TRIAL_MS,
-} from "@trios/core";
+} from "@set/core";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";

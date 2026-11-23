@@ -1,4 +1,4 @@
-import { MASKABLE_MODES, MODES, type Mode, newSeed, parseSeed, randomCode } from "@trios/core";
+import { MASKABLE_MODES, MODES, type Mode, newSeed, parseSeed, randomCode } from "@set/core";
 import { sendToFriends, usernameOf } from "./friends";
 import type { Env } from "./index";
 

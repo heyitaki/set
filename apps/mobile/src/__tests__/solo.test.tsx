@@ -1,4 +1,4 @@
-import { replay, setsOn, thirdCard } from "@trios/core";
+import { replay, setsOn, thirdCard } from "@set/core";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import ResultsScreen from "../app/results/[id]";

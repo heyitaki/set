@@ -1,4 +1,4 @@
-import { compareResults, type Mode } from "@trios/core";
+import { compareResults, type Mode } from "@set/core";
 import type { Env } from "./index";
 
 const TOP = 50;

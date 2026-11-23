@@ -7,7 +7,7 @@ import {
   newSeed,
   parseSeed,
   type RankedResult,
-} from "@trios/core";
+} from "@set/core";
 import type { Href } from "expo-router";
 
 /** Home's Solo group (spec UI/UX). */

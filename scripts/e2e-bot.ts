@@ -5,7 +5,7 @@
  * set on the board once the host starts the game.
  */
 import { createServer, type Server } from "node:http";
-import { setsOn } from "@trios/core";
+import { setsOn } from "@set/core";
 import { emulatorToken } from "./dev-stack";
 
 export const BOT_UID = "e2e-bot";

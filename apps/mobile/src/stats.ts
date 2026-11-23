@@ -1,4 +1,4 @@
-import type { WeaknessProfile } from "@trios/core";
+import type { WeaknessProfile } from "@set/core";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useGamesVersion } from "./db";

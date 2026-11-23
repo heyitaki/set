@@ -1,12 +1,12 @@
 # Solo find-all to completion on a fixed seed. Its board holds exactly these 5 sets
 # (findAllBoard("findall:E2EAAAAAAAAA") in packages/core).
-appId: com.example.trios
+appId: me.akshath.set
 ---
 - runFlow: subflows/fresh-launch.yaml
 - runFlow:
     file: subflows/open-link.yaml
     env:
-      LINK: trios://dev/seed/findall:E2EAAAAAAAAA
+      LINK: set://dev/seed/findall:E2EAAAAAAAAA
 - extendedWaitUntil:
     visible:
       text: Found 0 of 5

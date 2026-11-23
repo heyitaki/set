@@ -24,7 +24,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const mobile = join(root, "apps/mobile");
 const ios = join(mobile, "ios");
 const server = join(root, "apps/server");
-const app = join(ios, "build/Build/Products/Debug-iphonesimulator/Trios.app");
+const app = join(ios, "build/Build/Products/Debug-iphonesimulator/Set.app");
 const maestro = join(homedir(), ".maestro/bin/maestro");
 
 function run(cmd: string, args: string[], opts: SpawnSyncOptions = {}): void {
@@ -98,7 +98,7 @@ async function build(): Promise<void> {
   await runLogged(
     "xcodebuild",
     [
-      ...["-workspace", "Trios.xcworkspace", "-scheme", "Trios", "-configuration", "Debug"],
+      ...["-workspace", "Set.xcworkspace", "-scheme", "Set", "-configuration", "Debug"],
       ...["-sdk", "iphonesimulator", "-destination", `platform=iOS Simulator,name=${SIMULATOR}`],
       ...["-derivedDataPath", "build", "build"],
     ],
@@ -117,7 +117,7 @@ async function main(): Promise<number> {
   run("xcrun", ["simctl", "bootstatus", sim.udid, "-b"]);
   run("xcrun", ["simctl", "install", sim.udid, app]);
 
-  const persist = mkdtempSync(join(tmpdir(), "trios-e2e-"));
+  const persist = mkdtempSync(join(tmpdir(), "set-e2e-"));
   const children: ChildProcess[] = [];
   let bot: { close(): void } | undefined;
   const stop = () => {
@@ -135,7 +135,7 @@ async function main(): Promise<number> {
     children.push(
       spawnGroup(
         "npx",
-        ["firebase", "emulators:start", "--only", "auth", "--project", "demo-trios"],
+        ["firebase", "emulators:start", "--only", "auth", "--project", "demo-set"],
         { cwd: root, env },
       ),
     );
@@ -153,8 +153,8 @@ async function main(): Promise<number> {
         [
           ...["wrangler", "dev", "--ip", "127.0.0.1", "--port", String(API_PORT)],
           ...["--persist-to", persist, "--var", "AUTH_EMULATOR:true"],
-          // The emulator signs tokens for demo-trios, whatever the real project id is.
-          ...["--var", "FIREBASE_PROJECT_ID:demo-trios"],
+          // The emulator signs tokens for demo-set, whatever the real project id is.
+          ...["--var", "FIREBASE_PROJECT_ID:demo-set"],
           "--show-interactive-dev-session=false",
         ],
         { cwd: server, env },

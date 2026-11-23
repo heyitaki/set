@@ -7,7 +7,7 @@ import {
   startDeal,
   takeSet,
   thirdCardRounds,
-} from "@trios/core";
+} from "@set/core";
 import { authHeader } from "./tokens";
 
 /** Find-all or daily: every set found, one every `gap` ms. */

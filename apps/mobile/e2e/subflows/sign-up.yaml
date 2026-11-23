@@ -1,5 +1,5 @@
 # Email sign-up against the Auth emulator, then the required username pick (reqs 25, 26).
-appId: com.example.trios
+appId: me.akshath.set
 ---
 - tapOn:
     id: sign-in

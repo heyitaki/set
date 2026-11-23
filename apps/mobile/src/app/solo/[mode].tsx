@@ -1,4 +1,4 @@
-import { CODE_ALPHABET } from "@trios/core";
+import { CODE_ALPHABET } from "@set/core";
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";

@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { setsOn } from "@trios/core";
+import { setsOn } from "@set/core";
 import { emulatorToken, freePort, spawnGroup, stopGroup, waitFor } from "./dev-stack";
 import { emptyRoom, reduce, type RoomState, type ServerMsg } from "../apps/server/src/room/reducer";
 
@@ -147,7 +147,7 @@ function timeReducer(claims: number): number[] {
 }
 
 async function main(): Promise<number> {
-  const persist = mkdtempSync(join(tmpdir(), "trios-bench-"));
+  const persist = mkdtempSync(join(tmpdir(), "set-bench-"));
   const port = await freePort();
   const inspector = await freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -172,9 +172,9 @@ async function main(): Promise<number> {
       persist,
       "--var",
       "AUTH_EMULATOR:true",
-      // dev-stack.ts mints tokens for demo-trios, whatever the real project id is.
+      // dev-stack.ts mints tokens for demo-set, whatever the real project id is.
       "--var",
-      "FIREBASE_PROJECT_ID:demo-trios",
+      "FIREBASE_PROJECT_ID:demo-set",
       "--show-interactive-dev-session=false",
     ],
     { cwd: serverDir },
