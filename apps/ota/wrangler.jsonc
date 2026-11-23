@@ -1,0 +1,24 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // The single OTA config: `npm run deploy:ota` and the local server test both use it.
+  "name": "trios-ota",
+  "main": "src/index.js",
+  "compatibility_date": "2026-08-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "trios-ota",
+      // Placeholder; the owner replaces it with the real D1 id (docs/SETUP.md).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Copy of @hot-updater/cloudflare's worker/migrations/*.sql.
+      "migrations_dir": "migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "trios-ota" }],
+  "vars": {
+    // Placeholder; the owner sets the real Cloudflare account id (docs/SETUP.md).
+    "ACCOUNT_ID": "00000000000000000000000000000000",
+    "BUCKET_NAME": "trios-ota",
+  },
+}

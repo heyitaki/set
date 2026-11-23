@@ -1,3 +1,4 @@
+import { withSentry } from "@sentry/cloudflare";
 import { deleteAccount } from "./account";
 import { authenticate } from "./auth";
 import { createChallenge, getChallenge, sendChallenge } from "./challenges";
@@ -10,6 +11,7 @@ import {
   searchUsers,
 } from "./friends";
 import { challengeLeaderboard, dailyLeaderboard } from "./leaderboard";
+import { appleAppSiteAssociation, linkFallbackPage } from "./links";
 import { checkReceipts, deletePushToken, registerPushToken } from "./push";
 import { submitResults } from "./results";
 import { getStats } from "./stats";
@@ -32,11 +34,15 @@ export interface Env {
   SENTRY_DSN: string;
 }
 
-export default {
+const handler = {
   async fetch(request, env) {
     const url = new URL(request.url);
     const route = `${request.method} ${url.pathname}`;
     if (route === "GET /health") return Response.json({ ok: true });
+    if (route === "GET /.well-known/apple-app-site-association")
+      return appleAppSiteAssociation(env);
+    const page = request.method === "GET" ? linkFallbackPage(url.pathname, env) : null;
+    if (page) return page;
     let m: RegExpExecArray | null;
     if ((m = /^GET \/challenges\/([^/]+)$/.exec(route))) return getChallenge(m[1], env);
     // The token rides in the query (partysocket cannot set headers); joinRoom verifies it.
@@ -85,10 +91,16 @@ export default {
   },
 
   // Cron Trigger every 30 minutes: push receipt cleanup.
-  async scheduled(_controller, env) {
-    await checkReceipts(env);
+  scheduled(_controller, env, ctx) {
+    ctx.waitUntil(checkReceipts(env));
   },
 } satisfies ExportedHandler<Env>;
+
+// Reports nothing while SENTRY_DSN is empty (req 40).
+export default withSentry(
+  (env) => ({ dsn: env.SENTRY_DSN, enabled: env.SENTRY_DSN !== "" }),
+  handler,
+);
 
 /** The parsed JSON body, or null when it is missing or malformed. */
 async function readJson(request: Request): Promise<unknown> {

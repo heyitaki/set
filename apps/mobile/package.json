@@ -45,6 +45,7 @@
     "typescript": "~6.0.3"
   },
   "devDependencies": {
+    "@hot-updater/cloudflare": "^1.1.18",
     "@testing-library/react-native": "^14.1.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.6",

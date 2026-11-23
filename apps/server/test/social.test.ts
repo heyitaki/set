@@ -1,4 +1,8 @@
-import { createScheduledController } from "cloudflare:test";
+import {
+  createExecutionContext,
+  createScheduledController,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { newSeed } from "@trios/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -231,7 +235,9 @@ describe("push", () => {
       t_gone: { status: "error", details: { error: "DeviceNotRegistered" } },
       t_fine: { status: "ok" },
     };
-    await worker.scheduled(createScheduledController({ cron: "*/30 * * * *" }), env);
+    const ctx = createExecutionContext();
+    await worker.scheduled(createScheduledController({ cron: "*/30 * * * *" }), env, ctx);
+    await waitOnExecutionContext(ctx);
 
     expect(receiptRequests.flat().sort()).toEqual(["t_expired", "t_fine", "t_gone", "t_pending"]);
     expect(

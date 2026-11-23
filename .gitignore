@@ -6,3 +6,4 @@ dist/
 apps/mobile/ios/
 *.tsbuildinfo
 .DS_Store
+.env.hotupdater
