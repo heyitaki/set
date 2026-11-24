@@ -17,7 +17,6 @@ export const EXPO_PROJECT_ID = "f91c03bb-7407-4cb4-8e89-fd57a5ec7203";
 export const HOT_UPDATER_URL = "";
 export const HOT_UPDATER_API_KEY = "";
 
-// Placeholders until the owner creates the Meta app (Post-Completion item 4).
 export const FACEBOOK_APP_ID = "1716197673285259";
 export const FACEBOOK_CLIENT_TOKEN = "9587a72acf11bf45a6a278fca00b9538";
 

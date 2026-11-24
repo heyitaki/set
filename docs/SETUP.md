@@ -1,6 +1,6 @@
 # Owner setup
 
-Steps the build loop could not do: accounts, real credentials, deploys, and on-device checks. Each section replaces placeholders that the repo ships with. Run commands from the repo root unless a step says otherwise. Placeholders in angle brackets (`<DOMAIN>`, `<TEAM_ID>`) are values you choose or copy from a console.
+Steps the build loop could not do: accounts, real credentials, deploys, and on-device checks. The repo now carries the real ids for every step marked "done": repeat those only when moving to a new account. Run commands from the repo root unless a step says otherwise. Placeholders in angle brackets (`<DOMAIN>`, `<TEAM_ID>`) are values you choose or copy from a console.
 
 The identity constants live in two files that must stay in sync: `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts` (Expo's config loader cannot import TS modules). The Worker's copies are the `vars` in `apps/server/wrangler.jsonc`.
 
@@ -35,21 +35,21 @@ npx expo whoami
 ```
 
 1. Create a project at https://expo.dev (slug `set`, matching `slug` in `app.config.ts`) and copy its project id (a UUID).
-2. Set `EXPO_PROJECT_ID` in `apps/mobile/src/config.ts`. Push registration is skipped while it is empty.
+2. Set `EXPO_PROJECT_ID` in `apps/mobile/src/config.ts` (done). Push registration is skipped while it is empty.
 3. In the Apple developer console, create an APNs key (Keys, then the plus button, then Apple Push Notifications service). Download the `.p8` file once and note its key id.
 4. On the Expo project page, open Credentials, iOS, your bundle id, and upload the `.p8` key with its key id and your team id.
 
 ## 3. Firebase project
 
 1. Create a project at https://console.firebase.google.com and note its project id.
-2. Add an iOS app with your bundle id and download `GoogleService-Info.plist`. Replace the placeholder at `apps/mobile/GoogleService-Info.plist`.
-3. In `apps/mobile/app.config.ts`, set `GOOGLE_IOS_URL_SCHEME` to the plist's `REVERSED_CLIENT_ID` value:
+2. Add an iOS app with your bundle id and download `GoogleService-Info.plist`. Replace `apps/mobile/GoogleService-Info.plist` with it (done).
+3. In `apps/mobile/app.config.ts`, set `GOOGLE_IOS_URL_SCHEME` to the plist's `REVERSED_CLIENT_ID` value (done):
 
 ```sh
 /usr/libexec/PlistBuddy -c 'Print :REVERSED_CLIENT_ID' apps/mobile/GoogleService-Info.plist
 ```
 
-4. Set `FIREBASE_PROJECT_ID` in `apps/server/wrangler.jsonc` (`demo-set` today). Leave `AUTH_EMULATOR` at `"false"`; `npm run dev -w @set/server` and the tests override it.
+4. Set `FIREBASE_PROJECT_ID` in `apps/server/wrangler.jsonc` (`set-game-bba26` today). Leave `AUTH_EMULATOR` at `"false"`; `npm run dev -w @set/server` and the tests override it.
 5. In Authentication, Sign-in method, enable:
    - Email/Password (the password-reset email template is under Templates).
    - Apple (needs a Services ID and key from step 1's developer account; follow the console's Apple panel).
@@ -68,7 +68,7 @@ Facebook:
 1. Create an app at https://developers.facebook.com/apps with the "Authenticate and request data from users with Facebook Login" use case.
 2. Add the iOS platform with your bundle id.
 3. Copy the app id and the client token (App settings, Advanced).
-4. Set `FACEBOOK_APP_ID` and `FACEBOOK_CLIENT_TOKEN` in both `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts`.
+4. Set `FACEBOOK_APP_ID` and `FACEBOOK_CLIENT_TOKEN` in both `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts` (done). Set the app's Privacy Policy URL to `https://<DOMAIN>/privacy`, which the API Worker serves.
 5. Paste the app id and app secret into Firebase's Facebook provider, and copy Firebase's OAuth redirect URI into Facebook Login's Valid OAuth Redirect URIs.
 6. Switch the Meta app to Live mode.
 7. Rebuild native config: `cd apps/mobile && npx expo prebuild --platform ios --clean`.
@@ -89,7 +89,7 @@ npx wrangler whoami
 4. Nothing to do for `API_URL` in `apps/mobile/src/config.ts`: release builds use `https://<DOMAIN>`, and Debug and e2e builds keep `wrangler dev` on localhost.
 5. The `routes` in `apps/server/wrangler.jsonc` send `akshath.me/set/*` and the host-root `/.well-known/apple-app-site-association` to the Worker. Zone routes only run on proxied DNS records, so keep the `akshath.me` records proxied in Cloudflare. For another domain, change both patterns and `zone_name`.
 
-6. Create the API database and paste the printed `database_id` into the `DB` entry of `apps/server/wrangler.jsonc`:
+6. Create the API database and paste the printed `database_id` into the `DB` entry of `apps/server/wrangler.jsonc` (done):
 
 ```sh
 npx wrangler d1 create set
@@ -118,7 +118,7 @@ npx wrangler d1 create set-ota
 npx wrangler r2 bucket create set-ota
 ```
 
-2. In `apps/ota/wrangler.jsonc`, paste the printed `database_id` into the `DB` entry and set `ACCOUNT_ID` to your account id.
+2. In `apps/ota/wrangler.jsonc`, paste the printed `database_id` into the `DB` entry and set `ACCOUNT_ID` to your account id (done).
 3. Deploy (applies `apps/ota/migrations/` remotely, then deploys the Worker):
 
 ```sh
@@ -199,7 +199,7 @@ open ios/Set.xcworkspace
 
 2. In Xcode, select the Set target, Signing & Capabilities, choose your team, and keep automatic signing.
 3. Select "Any iOS Device (arm64)", then Product, Archive. In the Organizer, Distribute App, App Store Connect, Upload.
-4. In App Store Connect, create the app record if prompted, wait for the build to finish processing, then under TestFlight create an external group, add the build, and submit it for beta review.
+4. In App Store Connect, create the app record if prompted (privacy policy URL `https://<DOMAIN>/privacy`), wait for the build to finish processing, then under TestFlight create an external group, add the build, and submit it for beta review.
 5. Enable the group's public link and copy it. Set `TESTFLIGHT_URL` in `apps/server/src/links.ts` (`https://testflight.apple.com/join/XXXXXXXX` today) and push so the link fallback pages use it.
 
 ## 9. Checks on real phones
