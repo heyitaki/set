@@ -38,6 +38,12 @@ describe("universal links (req 43)", () => {
     expect(html).not.toContain(`"onmouseover="`);
   });
 
+  it("serves the privacy policy without auth", async () => {
+    const res = await exports.default.fetch("http://x/privacy");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("<h1>Set privacy policy</h1>");
+  });
+
   it("reads the hosting path from DOMAIN", () => {
     expect(basePath({ DOMAIN: "akshath.me/set" })).toBe("/set");
     expect(basePath({ DOMAIN: "akshath.me/set/" })).toBe("/set");

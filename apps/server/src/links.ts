@@ -50,6 +50,28 @@ export function linkFallbackPage(pathname: string, env: Env): Response | null {
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
+/** The privacy policy that the Meta app and TestFlight listing link to. */
+export function privacyPage(env: Env): Response {
+  const name = escapeHtml(env.APP_NAME);
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${name} privacy policy</title>
+</head>
+<body style="font-family: -apple-system, system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; line-height: 1.5">
+<h1>${name} privacy policy</h1>
+<p>${name} is a card game shared with a small group of friends through TestFlight.</p>
+<p>When you sign in (Apple, Google, Facebook, or email), the app stores your account id, the username you choose, your game results, your friends list, and a push notification token. Sign-in itself is handled by Firebase Authentication. Crash reports go to Sentry, and gameplay events tied to your account id go to PostHog for product analytics. Nothing is sold or shared with anyone else.</p>
+<p>From Facebook Login the app reads only your public profile and email address, and uses them only to sign you in.</p>
+<p>To delete your data, use Delete account in the app's Settings. That removes your account, results, friends, and ratings. You can also email the developer at the address on the app's TestFlight page.</p>
+</body>
+</html>
+`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
 function escapeHtml(s: string): string {
   return s.replace(
     /[&<>"']/g,

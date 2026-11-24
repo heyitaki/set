@@ -9,16 +9,14 @@
     {
       "binding": "DB",
       "database_name": "set-ota",
-      // Placeholder; the owner replaces it with the real D1 id (docs/SETUP.md).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "64a53770-e6e8-4d6d-9ef7-78d92ef599a8",
       // Copy of @hot-updater/cloudflare's worker/migrations/*.sql.
       "migrations_dir": "migrations",
     },
   ],
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "set-ota" }],
   "vars": {
-    // Placeholder; the owner sets the real Cloudflare account id (docs/SETUP.md).
-    "ACCOUNT_ID": "00000000000000000000000000000000",
+    "ACCOUNT_ID": "9bdc7b059bbd6f7e6204d2d23e03e025",
     "BUCKET_NAME": "set-ota",
   },
 }

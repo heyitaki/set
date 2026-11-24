@@ -4,13 +4,13 @@ import type { ExpoConfig } from "expo/config";
 const APP_NAME = "Set";
 const BUNDLE_ID = "me.akshath.set";
 const DOMAIN = "akshath.me/set";
-const FACEBOOK_APP_ID = "000000000000000";
-const FACEBOOK_CLIENT_TOKEN = "00000000000000000000000000000000";
+const FACEBOOK_APP_ID = "1716197673285259";
+const FACEBOOK_CLIENT_TOKEN = "9587a72acf11bf45a6a278fca00b9538";
 const SCHEME = "set";
 
 // Must match REVERSED_CLIENT_ID in GoogleService-Info.plist.
 const GOOGLE_IOS_URL_SCHEME =
-  "com.googleusercontent.apps.123456789012-abcdefghijklmnopqrstuvwxyz012345";
+  "com.googleusercontent.apps.890373457414-l4unas9jo7cqe6el9r4nbtdo1j7hrdu6";
 
 const config: ExpoConfig = {
   name: APP_NAME,

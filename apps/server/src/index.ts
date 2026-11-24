@@ -11,7 +11,7 @@ import {
   searchUsers,
 } from "./friends";
 import { challengeLeaderboard, dailyLeaderboard } from "./leaderboard";
-import { appleAppSiteAssociation, basePath, linkFallbackPage } from "./links";
+import { appleAppSiteAssociation, basePath, linkFallbackPage, privacyPage } from "./links";
 import { checkReceipts, deletePushToken, registerPushToken } from "./push";
 import { submitResults } from "./results";
 import { getStats } from "./stats";
@@ -45,6 +45,7 @@ const handler = {
       base && url.pathname.startsWith(`${base}/`) ? url.pathname.slice(base.length) : url.pathname;
     const route = `${request.method} ${pathname}`;
     if (route === "GET /health") return Response.json({ ok: true });
+    if (route === "GET /privacy") return privacyPage(env);
     const page = request.method === "GET" ? linkFallbackPage(pathname, env) : null;
     if (page) return page;
     let m: RegExpExecArray | null;

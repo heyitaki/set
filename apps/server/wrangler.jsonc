@@ -12,7 +12,7 @@
     "BUNDLE_ID": "me.akshath.set",
     "APPLE_TEAM_ID": "7Q3YBVM9K4",
     "SENTRY_DSN": "",
-    "FIREBASE_PROJECT_ID": "demo-set",
+    "FIREBASE_PROJECT_ID": "set-game-bba26",
     // Deploys verify real Firebase tokens. `npm run dev -w @set/server` and the tests override this to "true".
     "AUTH_EMULATOR": "false",
   },
@@ -20,8 +20,7 @@
     {
       "binding": "DB",
       "database_name": "set",
-      // Placeholder; the owner replaces it with the real D1 id (docs/SETUP.md).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "83be28b9-61c5-49eb-9dfc-91fcaac26f5d",
       "migrations_dir": "migrations",
     },
   ],
