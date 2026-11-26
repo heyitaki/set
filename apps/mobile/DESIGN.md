@@ -1,0 +1,398 @@
+---
+name: Set
+description: A monochrome native iOS shell where the cards are the only color on screen.
+colors:
+  label-ink: "#000000"
+  on-ink: "#FFFFFF"
+  background: "#FFFFFF"
+  grouped-background: "#F2F2F7"
+  grouped-cell: "#FFFFFF"
+  secondary-label: "rgba(60, 60, 67, 0.6)"
+  tertiary-label: "rgba(60, 60, 67, 0.3)"
+  separator: "#C6C6C8"
+  fill: "rgba(120, 120, 128, 0.16)"
+  tertiary-fill: "rgba(118, 118, 128, 0.12)"
+  destructive: "#FF383C"
+  label-ink-dark: "#FFFFFF"
+  on-ink-dark: "#000000"
+  background-dark: "#000000"
+  grouped-background-dark: "#000000"
+  grouped-cell-dark: "#1C1C1E"
+  secondary-label-dark: "rgba(235, 235, 245, 0.6)"
+  tertiary-label-dark: "rgba(235, 235, 245, 0.3)"
+  separator-dark: "#38383A"
+  fill-dark: "rgba(120, 120, 128, 0.32)"
+  tertiary-fill-dark: "rgba(118, 118, 128, 0.24)"
+  destructive-dark: "#FF4245"
+typography:
+  large-title:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "34px"
+    fontWeight: 700
+    lineHeight: "41px"
+  title1:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "28px"
+    fontWeight: 700
+    lineHeight: "34px"
+  title2:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "22px"
+    fontWeight: 700
+    lineHeight: "28px"
+  title3:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "20px"
+    fontWeight: 600
+    lineHeight: "25px"
+  headline:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "17px"
+    fontWeight: 600
+    lineHeight: "22px"
+  body:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "17px"
+    fontWeight: 400
+    lineHeight: "22px"
+  callout:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "16px"
+    fontWeight: 400
+    lineHeight: "21px"
+  subheadline:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "15px"
+    fontWeight: 400
+    lineHeight: "20px"
+  footnote:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: "18px"
+  caption1:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: "16px"
+  caption2:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontSize: "11px"
+    fontWeight: 400
+    lineHeight: "13px"
+  numeric:
+    fontFamily: "SF Pro, -apple-system, system-ui"
+    fontFeature: "tnum"
+rounded:
+  card: "14px"
+  cell: "26px"
+  control: "9999px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "20px"
+  xxl: "32px"
+  min-target: "44px"
+  hit-slop: "8px"
+components:
+  button-primary:
+    backgroundColor: "{colors.label-ink}"
+    textColor: "{colors.on-ink}"
+    typography: "{typography.headline}"
+    rounded: "{rounded.control}"
+    padding: "12px 20px"
+    height: "52px"
+  button-primary-dark:
+    backgroundColor: "{colors.label-ink-dark}"
+    textColor: "{colors.on-ink-dark}"
+  button-secondary:
+    backgroundColor: "{colors.fill}"
+    textColor: "{colors.label-ink}"
+    typography: "{typography.headline}"
+    rounded: "{rounded.control}"
+    padding: "12px 20px"
+    height: "52px"
+  button-plain:
+    textColor: "{colors.label-ink}"
+    typography: "{typography.headline}"
+    padding: "12px 20px"
+  button-destructive:
+    textColor: "{colors.destructive}"
+    typography: "{typography.headline}"
+    padding: "12px 20px"
+  button-small:
+    rounded: "{rounded.control}"
+    padding: "4px 14px"
+    height: "32px"
+  list-section:
+    backgroundColor: "{colors.grouped-cell}"
+    rounded: "{rounded.cell}"
+  list-row:
+    textColor: "{colors.label-ink}"
+    typography: "{typography.body}"
+    padding: "12px 16px"
+    height: "52px"
+  list-row-pressed:
+    backgroundColor: "{colors.tertiary-fill}"
+  input:
+    backgroundColor: "{colors.grouped-cell}"
+    textColor: "{colors.label-ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.cell}"
+    padding: "12px 16px"
+    height: "52px"
+  input-search:
+    backgroundColor: "{colors.fill}"
+  hud-close:
+    backgroundColor: "{colors.fill}"
+    rounded: "{rounded.control}"
+    size: "36px"
+  score-capsule:
+    backgroundColor: "{colors.fill}"
+    textColor: "{colors.label-ink}"
+    typography: "{typography.footnote}"
+    rounded: "{rounded.control}"
+    padding: "4px 12px"
+  score-capsule-flash:
+    backgroundColor: "{colors.label-ink}"
+    textColor: "{colors.grouped-background}"
+  game-toast:
+    backgroundColor: "{colors.fill}"
+    textColor: "{colors.label-ink}"
+    typography: "{typography.footnote}"
+    rounded: "{rounded.control}"
+    padding: "4px 12px"
+  lockout-ring:
+    textColor: "{colors.label-ink}"
+    typography: "{typography.title2}"
+    size: "72px"
+---
+
+# Design System: Set
+
+## Overview
+
+**Creative North Star: "The Quiet Table"**
+
+The app is a plain iOS table and the cards are the only thing on it with color. Every piece of chrome uses the iOS system neutrals, SF Pro at the system text styles, SF Symbols, and grouped inset lists, so the app reads as part of the phone rather than as a game shell. The colorful, gamified category default (badges, gradients, decorated frames around the board) is the explicit rejection.
+
+Density is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.
+
+Light and dark mode are both first class; every chrome color has a light and a dark value, and the filled primary button inverts with the label color.
+
+**Key Characteristics:**
+
+- Monochrome chrome built from iOS semantic colors; the card art carries all hue.
+- The primary action is a filled capsule in the label color (black in light, white in dark).
+- SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.
+- Grouped inset lists for anything settings shaped, with 26pt continuous corners.
+- A full-bleed game surface with the HUD tucked into the Dynamic Island ears.
+- Snappy motion on the UI thread that never delays game state.
+
+## Colors
+
+A system-neutral palette in two schemes, with the label color doubling as the only accent.
+
+### Primary
+
+- **Label Ink** (`label-ink` light, `label-ink-dark` dark): primary text, icons, the filled primary button, the lockout progress arc, the score capsule flash, and the selected theme frame in Settings. The code exposes it twice (`label` and `primary`) with the same value; they never diverge.
+- **On Ink** (`on-ink`, `on-ink-dark`): text and icon color on a filled primary button.
+
+### Neutral
+
+- **Background** (`background`, `background-dark`): plain screens (`Screen plain`).
+- **Grouped Background** (`grouped-background`, `grouped-background-dark`): the default screen color, the navigation header, and the game surface behind the board.
+- **Grouped Cell** (`grouped-cell`, `grouped-cell-dark`): list sections and text inputs sitting on the grouped background.
+- **Secondary Label** (`secondary-label`, `secondary-label-dark`): subtitles, row values, section headers and footers, list row icons, placeholders, the HUD status text.
+- **Tertiary Label** (`tertiary-label`, `tertiary-label-dark`): row chevrons only.
+- **Separator** (`separator`, `separator-dark`): hairline row dividers, the lockout ring track, found-set slot outlines.
+- **Fill** (`fill`, `fill-dark`): secondary buttons, round icon buttons (home header, HUD close), search fields, score capsules, toasts, the player-name label on another player's take.
+- **Tertiary Fill** (`tertiary-fill`, `tertiary-fill-dark`): the pressed state of a tappable list row.
+
+### Semantic
+
+- **Destructive** (`destructive`, `destructive-dark`): destructive buttons and destructive list rows. It is the only hue the chrome owns.
+
+### Card art (content, not system)
+
+The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, the colorblind palette and corner letters, stripes, the card shadow, and the selection ring color (`selRing`). They are copied from the card-theme source and never edited by hand. Chrome never borrows a theme color; the only places theme values appear outside a card are the own-take glow and the theme preview tiles in Settings, which show the theme's `page` color behind three sample cards.
+
+### Named Rules
+
+**The Cards Are The Color Rule.** No chrome element uses a hue. Color on screen comes from card art, from `destructive` on destructive actions, or from untinted native controls (the iOS Switch keeps its system on state).
+
+**The Ink Accent Rule.** Emphasis is the label color at full strength: a filled ink button, an ink flash, an ink ring. Never introduce a brand tint to mark importance.
+
+## Typography
+
+**Display Font:** SF Pro (the iOS system font; no `fontFamily` is set anywhere)
+**Body Font:** SF Pro
+**Label/Mono Font:** none; numbers use SF Pro with tabular figures (`numeric`, `fontVariant: tabular-nums`)
+
+**Character:** The iOS text style ramp as shipped, weight doing the hierarchy work. Nothing is uppercase, tracked, or decorative.
+
+### Hierarchy
+
+- **Large Title** (700, 34/41): the "Set" title on home, sign-in, results and the room screen; Settings, Stats and Friends get the same size from the native `headerLargeTitle`.
+- **Title 1** (700, 28/34): headings on the flow screens (play, start, daily, challenge, room).
+- **Title 2** (700, 22/28): profile headings and the lockout countdown digit.
+- **Headline** (600, 17/22): regular button labels and the game clock.
+- **Body** (400, 17/22): list row titles and values, input text.
+- **Subheadline** (400, 15/20): row subtitles, the HUD status, the streak line, theme names; small button labels use it at weight 600.
+- **Footnote** (400, 13/18): section headers and footers, toasts, score capsules (at 600), the take player-name label (at 600).
+- **Caption 1** (400, 12/16): stats chart labels.
+- Title 3, Callout and Caption 2 exist in the scale but no screen uses them yet.
+
+### Named Rules
+
+**The System Style Rule.** Text uses a `typography` entry from `src/ui/type.ts`, optionally with a heavier weight; never a free font size. Dynamic Type scales these; HUD text caps at `maxFontSizeMultiplier` 1.3 and shrinks to fit.
+
+**The Steady Digits Rule.** Any number that changes while visible (clock, deck count, scores, countdown) spreads `numeric` so it does not jitter.
+
+## Layout
+
+All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16, `xl` 20, `xxl` 32.
+
+- **Screens.** `Screen` scrolls on the grouped background with a 16pt gap between blocks; home and settings widen the gap to 20 and add 16 on top. Sections and standalone buttons sit 16pt in from the screen edges. A sticky footer (`Screen footer`) pads 16 and respects the bottom safe area.
+- **iPad.** Content is capped at a readable width of 640pt and centered; the game board is not capped.
+- **Touch targets.** Minimum 44pt (`min-target`), with an 8pt `hitSlop` on buttons. Buttons and list rows are at least 52pt tall.
+- **Home.** Large title row with round 36pt icon buttons (Stats, Settings, Profile) in 44pt targets, an optional streak line, the single filled "Play with friends" button, then Daily, Solo and Drills as grouped list sections.
+- **Board.** 12pt side margins, 10pt gap between cards, cards are portrait at 1:1.55 (width to height). The layout tries 3 to 7 columns, reserves at least four rows, and picks the column count that gives the largest card; a phone with 12 cards lands on 3 by 4. The board centers in the space left by the HUD and any strip below it.
+
+### Game HUD and Dynamic Island
+
+- Game screens set `statusBarHidden` and hide the navigation header; the HUD replaces both.
+- **Ears mode** applies when the top safe inset is at least 59pt (a Dynamic Island device). The HUD row is exactly the top inset tall. Each ear is `(screen width - 126) / 2 - 12` wide, 126pt being the island's width, so ear content keeps a 12pt margin from the island; the status text shrinks to fit on one line inside it. Off Dynamic Island devices the HUD is a 44pt row aligned to the board's width.
+- **Left ear:** the 36pt round close button (fill background, `xmark` at 15pt semibold, 4pt hit slop) then the status text (Subheadline, secondary label, tabular, one line, shrinks to 75%), with 12pt inset from the edge and 4pt between them.
+- **Right ear:** the clock (Headline, label, tabular, one line), right aligned with a 12pt inset. Solo modes pass their clock and drills count from mount; room games show no clock, since a rejoin would restart a local one.
+- **No island:** the same row becomes a 44pt bar placed 8pt below the top inset with 16pt side padding.
+- **Below the HUD:** a room puts the Scoreboard capsule row next, then a centered toast slot, then the board. A solo `notice` toast floats 8pt under the HUD with 12pt side insets and passes touches through. Find-all adds the FoundSets strip under the board.
+
+### Named Rules
+
+**The Ears Rule.** In a game nothing sits between the Dynamic Island ears and the board. Add a HUD element only to an ear or to the strip under the HUD, never as a new bar.
+
+## Elevation & Depth
+
+The chrome is flat. Depth comes from tonal layering (grouped cells on the grouped background, fill capsules on either) and the native opaque navigation header, which explicitly keeps shadows and Liquid Glass transparency off so content stays below it.
+
+### Shadow Vocabulary
+
+- **Card shadow** (from the theme's `cardShadow`): content, drawn on every card.
+- **Selection ring** (`0 0 0 3px` in the theme's `selRing`, layered over the card shadow): a selected card.
+- **Own-take glow** (`0 0 18px 2px` in the theme's `selRing`): only on the ghost copies of a set you just took.
+
+### Named Rules
+
+**The Flat Chrome Rule.** Chrome never casts a shadow. Glow belongs to the set take and nowhere else.
+
+## Shapes
+
+- **Capsule** (`control`, 9999): every button, round icon button, score capsule, toast, and the take name label.
+- **Continuous large corner** (`cell`, 26): grouped list sections and text inputs; sections clip their rows.
+- **Theme preview frame** (`card`, 14): the theme picker tiles in Settings, with a 2pt border in label ink when chosen.
+- **Playing cards:** corner radius is 7.2% of the card's height, set in `Card.tsx`, so it scales with the board.
+- **Found-set slots:** 6pt corners with a hairline separator outline.
+- **Separators** are hairlines, inset to the row text (16pt, plus 32pt when the row has an icon).
+
+## Components
+
+### Buttons
+
+Quiet and native, with one ink capsule as the voice of the screen.
+
+- **Shape:** capsule (9999), minimum height 52, padding 12 by 20, 8pt gap between icon and label.
+- **Primary:** label-ink fill, on-ink text, Headline label, optional leading SF Symbol in the text color.
+- **Secondary:** fill background, label text. **Plain:** no background, label text (used for "Sign in" on home). **Destructive:** no background, destructive text.
+- **Small:** minimum height 32, padding 4 by 14, Subheadline at weight 600.
+- **States:** pressed drops opacity to 0.6; disabled to 0.35. Buttons stretch to the container width unless `inline`.
+
+### Lists
+
+- **ListSection:** optional Footnote header and footer in secondary label, inset 16 from the section edge; rows on a grouped cell with 26pt corners and hairline separators between rows.
+- **ListRow:** 52pt minimum, padding 12 by 16, 12pt gaps. Optional 20pt SF Symbol in secondary label, Body title (destructive rows use the destructive color), Subheadline subtitle, right-aligned Body value in secondary label, an accessory slot (native Switch), and a 14pt chevron in tertiary label. Pressed rows fill with tertiary fill.
+- Use a list for anything settings shaped or for choosing a mode; use a Button only for the screen's main action.
+
+### Inputs / Fields
+
+- **Style:** grouped cell background, 26pt corners, 16pt horizontal padding, Body text at 52pt minimum height, secondary label placeholder, label-colored caret.
+- **Search:** fill background with a leading `magnifyingglass` symbol. An optional secondary-label prefix (such as `@`) sits before the text.
+
+### Icons
+
+SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted label unless the caller passes a color. Icons are decorative to accessibility; the control carries the label.
+
+### Navigation
+
+Native stack. Opaque header on the grouped background, no shadow, minimal back button (chevron only), label tint. Home draws its own header row; Settings, Stats and Friends use large titles.
+
+### Game HUD
+
+See Layout. The close button returns to the previous screen, or to home when there is none.
+
+### Scoreboard
+
+A centered, horizontally scrolling row of fill capsules (Footnote 600, tabular, "Name score"), sorted by score. When a score rises, that capsule flashes to label ink with inverted text and fades back over 700ms; reordering animates.
+
+### Game Toast
+
+A centered fill capsule with Footnote text and an optional small spinner ("Reconnecting…"). Fades in and out over 120ms and passes touches through. Messages: "Too slow" (1.5s), "Already found" (1.2s).
+
+### Lockout Overlay
+
+After a miss, the board dims to 35% and a 72pt ring sits over its center: a 3pt separator track and a 3pt label-ink arc that drains linearly to the deadline, around a Title 2 countdown digit. The lockout lasts 3s. The overlay blocks taps until the deadline even while it fades out.
+
+### Found Sets
+
+Find-all only: one hairline slot per set to find, sized from the screen width with cards at most 32pt wide; a found set's three mini cards scale in.
+
+### Cards (content)
+
+`Card` draws a theme's shapes, counts, fills and stripes; registers on touch-down (`onPressIn`); shows the colorblind corner letter when that setting is on. Its look belongs to the theme files.
+
+### Motion
+
+Motion runs on the UI thread through Reanimated; all values below are in the code.
+
+- **Select:** spring to 0.95 scale (damping 18, stiffness 420) plus the instant selection ring.
+- **Deal in:** opacity 0 to 1 over 160ms, scale 0.88 to 1 and rise 6pt on a spring (damping 18, stiffness 300). First deal staggers 18ms per card; replacements wait 80ms plus 35ms per taken slot.
+- **Reflow:** board, cards and score capsules use a 200ms linear layout transition.
+- **Set take (yours):** ghost copies of the three cards sit over the board, staggered 25ms; each starts at the selected scale 0.95 and springs to 1.08 (perceptual 60ms, settling in about 90ms, damping ratio 0.7) with the own-take glow, then shrinks to 0.6 over 160ms (ease-in quad) while fading out from 90ms over 160ms. Ghosts are removed after 300ms.
+- **Set take (another player's):** ghosts swell to 1.03 without glow and fade; the player's name rises 12pt in a fill capsule and fades over 600ms.
+- **Miss:** the three cards shake horizontally (7, 7, 5, 5, 2pt, about 260ms), then the board dims to 35% over 120ms and returns at the lockout deadline.
+- **Reduce Motion:** every movement (scale, shake, slide, layout transitions) is removed; each event is still shown as a 120ms opacity change. Selection dims the card to 85%, a miss flashes the cards to 35%, takes and toasts fade, the name label fades in 120ms. These opacity fallbacks opt out of Reanimated's own reduce-motion handling so they always run.
+
+**The Fairness Rule.** Game state never waits on animation. Taps register on touch-down; the interactive board already holds the replacement cards when the take plays, because the taken cards are drawn as non-interactive ghost copies above it (hidden from VoiceOver); the lockout ends at a fixed `performance.now()` deadline whatever the overlay's fade is doing.
+
+### Feedback
+
+`src/feedback.ts`; sounds and haptics each sit behind their own setting, both on by default. Sounds preload when a game HUD mounts and restart from zero on each play.
+
+- **Tap:** light impact on a selection tap (solo: the first two taps; rooms: every accepted tap), and for an already-found set in find-all.
+- **Set:** `set.wav` at once, then a rising three-tap: light impact, medium at 45ms, heavy at 90ms. Also a correct drill answer.
+- **Miss:** error notification haptic plus `miss.wav`. Also a wrong drill answer.
+- **Too slow:** a toast only; never the miss feedback.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** take every chrome color from `useColors()` so both schemes work; pair each new color role with a light and a dark value in `src/ui/colors.ts`.
+- **Do** use one filled ink Button for a screen's main action and grouped list rows for the choices around it, as home does.
+- **Do** use a `typography` style for every text and spread `numeric` on any number that changes in place.
+- **Do** keep controls capsule shaped (`radius.control`) and grouped surfaces at `radius.cell` (26).
+- **Do** keep 44pt minimum targets and 52pt rows and buttons.
+- **Do** give every new animation a Reduce Motion path that keeps the information as a 120ms opacity change.
+- **Do** pair a game event with its feedback call (`feedback.tap`, `set`, `miss`) at the moment state changes, not when an animation ends.
+
+### Don't:
+
+- **Don't** add hue to chrome: no brand tint, gradients, colored badges, or theme colors outside the cards.
+- **Don't** put shadows on chrome; the only glow is the own-take glow.
+- **Don't** add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears or the strip under the HUD.
+- **Don't** add hints, an on-board set count, or a "no set" button.
+- **Don't** gate game state, input, or the lockout deadline on an animation callback.
+- **Don't** edit values in `src/themes/*`; card art changes only by copying from the card-theme source.
+- **Don't** tint native controls to fake an accent; leave the Switch in its system state colors.

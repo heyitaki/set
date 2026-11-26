@@ -43,7 +43,7 @@ export default function RoomScreen() {
   if (!account)
     return (
       <Screen contentContainerStyle={styles.center}>
-        <Stack.Screen options={{ title: "Room" }} />
+        <Stack.Screen options={{ title: "Room", statusBarHidden: false }} />
         <Text style={[typography.body, styles.centerText, { color: colors.secondaryLabel }]}>
           Sign in to join this room
         </Text>
@@ -87,7 +87,7 @@ function Room({ code, uid }: { code: string; uid: string }) {
         options={{
           title: playing ? `Room ${code}` : "Room",
           headerShown: !playing,
-          statusBarHidden: playing,
+          statusBarHidden: playing && !room.gameOver,
           gestureEnabled: !playing,
         }}
       />
@@ -275,7 +275,7 @@ function Game({ room, uid }: { room: RoomApi; uid: string }) {
       }));
   return (
     <GameSurface>
-      <GameHud status={`Deck ${room.deckLeft}`} />
+      <GameHud status={`Deck ${room.deckLeft}`} clock={null} />
       <Scoreboard rows={scoreRows} />
       <View pointerEvents="box-none" style={styles.gameMessages}>
         {room.reconnecting && <GameToast text="Reconnecting…" testID="reconnecting" busy />}

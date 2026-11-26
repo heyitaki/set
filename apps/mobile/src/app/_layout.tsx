@@ -2,13 +2,12 @@ import "../crypto";
 import "../websocket-events";
 import { HotUpdater } from "@hot-updater/react-native";
 import { router, Stack, usePathname } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { startAccount, useAccount } from "../account";
 import { track } from "../analytics";
 import { APP_NAME, HOT_UPDATER_API_KEY, HOT_UPDATER_URL } from "../config";
 import { startNotifications } from "../notifications";
-import { useColors } from "../ui";
+import { DARK, useColors } from "../ui";
 
 function RootLayout() {
   const colors = useColors();
@@ -22,26 +21,27 @@ function RootLayout() {
     if (account?.username === null && pathname !== "/username") router.push("/username");
   }, [account?.username, pathname]);
 
-  // Keep iOS 26 Liquid Glass headers opaque so screen content stays below the navigation bar.
   return (
-    <>
-      <StatusBar style="auto" />
-      <Stack
-        screenOptions={{
-          headerTransparent: false,
-          headerShadowVisible: false,
-          headerLargeTitleShadowVisible: false,
-          headerBackButtonDisplayMode: "minimal",
-          headerStyle: { backgroundColor: colors.groupedBackground },
-          headerTintColor: colors.label,
-          headerTitleStyle: { color: colors.label },
-          contentStyle: { backgroundColor: colors.groupedBackground },
-        }}
-      >
-        {/* Home draws its own header row; the title names it in other screens' back buttons. */}
-        <Stack.Screen name="index" options={{ headerShown: false, title: APP_NAME }} />
-      </Stack>
-    </>
+    <Stack
+      screenOptions={{
+        // View-controller status bars belong to the native stack, including restoration after games.
+        statusBarHidden: false,
+        statusBarStyle: colors === DARK ? "light" : "dark",
+
+        // Keep iOS 26 Liquid Glass headers opaque so content stays below the navigation bar.
+        headerTransparent: false,
+        headerShadowVisible: false,
+        headerLargeTitleShadowVisible: false,
+        headerBackButtonDisplayMode: "minimal",
+        headerStyle: { backgroundColor: colors.groupedBackground },
+        headerTintColor: colors.label,
+        headerTitleStyle: { color: colors.label },
+        contentStyle: { backgroundColor: colors.groupedBackground },
+      }}
+    >
+      {/* Home draws its own header row; the title names it in other screens' back buttons. */}
+      <Stack.Screen name="index" options={{ headerShown: false, title: APP_NAME }} />
+    </Stack>
   );
 }
 

@@ -102,7 +102,11 @@ export default function SettingsScreen() {
                 <View
                   style={[
                     styles.preview,
-                    { backgroundColor: t.page, borderColor: chosen ? colors.label : t.page },
+                    {
+                      backgroundColor: t.page,
+                      borderColor: t.page,
+                      outlineColor: chosen ? colors.label : "transparent",
+                    },
                   ]}
                 >
                   {PREVIEW.map((id) => (
@@ -240,6 +244,8 @@ const styles = StyleSheet.create({
     padding: space.sm,
     borderRadius: radius.card,
     borderWidth: 2,
+    outlineWidth: 2,
+    outlineOffset: 3,
   },
   screen: { paddingTop: space.lg, gap: space.xl },
   theme: { flex: 1, gap: space.sm },

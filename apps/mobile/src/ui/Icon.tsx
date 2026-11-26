@@ -1,4 +1,5 @@
 import { SymbolView, type SFSymbol, type SymbolWeight } from "expo-symbols";
+import { useWindowDimensions } from "react-native";
 import { useColors } from "./colors";
 
 export type IconProps = {
@@ -6,14 +7,22 @@ export type IconProps = {
   size?: number;
   color?: string;
   weight?: SymbolWeight;
+  maxFontSizeMultiplier?: number;
 };
 
-export function Icon({ name, size = 20, color, weight = "medium" }: IconProps) {
+export function Icon({
+  name,
+  size = 20,
+  color,
+  weight = "medium",
+  maxFontSizeMultiplier = 1.6,
+}: IconProps) {
   const colors = useColors();
+  const { fontScale } = useWindowDimensions();
   return (
     <SymbolView
       name={name}
-      size={size}
+      size={size * Math.min(fontScale, maxFontSizeMultiplier)}
       tintColor={color ?? colors.label}
       weight={weight}
       type="monochrome"

@@ -6,7 +6,7 @@ import {
   replay,
   thirdCardRounds,
 } from "@set/core";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   ReduceMotion,
@@ -22,7 +22,7 @@ import { hitSlop, radius, space, typography, useColors } from "../ui";
 import { CARD_RATIO, Card } from "./Card";
 import { CardMotion } from "./CardMotion";
 import { GameHud } from "./GameHud";
-import { GameSurface } from "./GameSurface";
+import { BoardWidthContext, GameSurface } from "./GameSurface";
 
 type DrillMode = "isset" | "third";
 type Answer = boolean | number;
@@ -105,6 +105,7 @@ function DrillBoard({
   });
   const [ghost, setGhost] = useState<typeof missed>(null);
   const missedN = missed?.n;
+  const setBoardWidth = useContext(BoardWidthContext)?.setWidth;
 
   // A round number identifies the snapshot even when its parent rerenders.
   useEffect(() => {
@@ -129,6 +130,11 @@ function DrillBoard({
       width = size;
     }
   }
+  const boardWidth = cols * width + (cols - 1) * 10;
+  useLayoutEffect(() => {
+    setBoardWidth?.(boardWidth);
+  }, [boardWidth, setBoardWidth]);
+
   const renderCards = (cards: Cards, displayOnly = false) => {
     const rows = cards.options
       ? [cards.shown]

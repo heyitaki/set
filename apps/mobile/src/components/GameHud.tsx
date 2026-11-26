@@ -1,15 +1,17 @@
 import { router } from "expo-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { preloadFeedback } from "../feedback";
 import { formatMs } from "../modes";
 import { Icon, numeric, space, typography, useColors } from "../ui";
+import { BoardWidthContext } from "./GameSurface";
 
 type Props = {
   status: string;
   statusTestID?: string;
-  clock?: string;
+  /** Omitted: a local clock from mount (drills). Null: no clock (a rejoined room game would restart it). */
+  clock?: string | null;
   notice?: ReactNode;
 };
 
@@ -39,9 +41,12 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const boardWidth = useContext(BoardWidthContext)?.width;
+  const hudInset = boardWidth === undefined ? space.md : (width - boardWidth) / 2;
   const ears = insets.top >= 59;
+
   // The Dynamic Island is about 126 pt wide on every iPhone that has one; each ear gets the rest.
-  const earWidth = (width - 126) / 2 - space.xs;
+  const earWidth = (width - 126) / 2 - space.md;
   const height = ears ? insets.top : insets.top + space.sm + 44;
   useEffect(preloadFeedback, []);
 
@@ -52,7 +57,12 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
           styles.row,
           ears
             ? { height: insets.top }
-            : { top: insets.top + space.sm, height: 44, paddingHorizontal: space.lg },
+            : {
+                top: insets.top + space.sm,
+                height: 44,
+                left: hudInset,
+                right: hudInset,
+              },
         ]}
       >
         <View style={[styles.left, ears && [styles.leftEar, { width: earWidth }]]}>
@@ -66,7 +76,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
               { backgroundColor: colors.fill, opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Icon name="xmark" size={15} weight="semibold" />
+            <Icon name="xmark" size={15} weight="semibold" maxFontSizeMultiplier={1.3} />
           </Pressable>
           <Text
             testID={statusTestID}
@@ -85,7 +95,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
           </Text>
         </View>
         <View style={ears ? [styles.rightEar, { width: earWidth }] : undefined}>
-          <Clock value={clock} />
+          {clock !== null && <Clock value={clock} />}
         </View>
       </View>
       {notice && (

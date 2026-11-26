@@ -29,8 +29,8 @@ Fast, fair multiplayer with friends is the core; when design ideas conflict, the
 
 - iPhone and iPad, portrait only. Expo / React Native; Android may come later, so avoid iOS-only design dependencies where an equivalent exists.
 - Card art is data: theme files in `src/themes/` (Classic default, Bold contrast) hold shape paths, colors, a colorblind palette with a corner letter per color, stripes, card background and shadow. Their values never change by hand; they are copied from the card-theme source and are the swap point for owner-supplied art.
-- Cards are 1.55:1 landscape with symbols side by side; the board is 3 columns of 4-7 rows.
-- Taps register on touch-down. Selection, set-taken, and deal animations are 150 ms on the UI thread. Haptics: light on tap, success on a set, error on a miss. Short sounds on set and miss. Sounds and haptics are separate toggles, both on by default.
+- Cards are portrait at 1.55:1 with symbols stacked; the board picks 3 to 7 columns for the largest cards, at least 4 rows.
+- Taps register on touch-down. Animations run on the UI thread and never hold game state: a set take pops and fades in about 250 ms while replacements deal in. Haptics: light on tap, a rising light-medium-heavy triple on a set, error on a miss. Short sounds on set and miss. Sounds and haptics are separate toggles, both on by default.
 - A wrong claim locks the player out for 3 s (board dims with a countdown).
 - No hints, no on-board set counter, and no "no set" button anywhere; find-all's "found n of k" is the one exception.
 - Terminology: "set", "miss" (a wrong claim), "too slow" (a card was already taken), "room", "lobby", "daily", "challenge", "drill", "set type" (which attributes differ), "weakness profile".

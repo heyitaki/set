@@ -37,7 +37,7 @@ function Ghost({
   colorblind: boolean;
 }) {
   const reduce = useReducedMotion();
-  const scale = useSharedValue(1);
+  const scale = useSharedValue(reduce ? 1 : 0.95);
   const opacity = useSharedValue(1);
   useEffect(() => {
     if (reduce) {
@@ -45,18 +45,21 @@ function Ghost({
       return;
     }
     const delay = index * 25;
+
+    // Reanimated's perceptual spring duration is two thirds of its settling time.
+    const popDuration = 90;
     scale.value = withDelay(
       delay,
       withSequence(
-        withSpring(own ? 1.08 : 1.03, { duration: 60, dampingRatio: 0.7 }),
-        withTiming(own ? 0.6 : 1.03, { duration: 160, easing: Easing.in(Easing.quad) }),
+        withSpring(1.08, { duration: popDuration / 1.5, dampingRatio: 0.7 }),
+        withTiming(0.6, { duration: 160, easing: Easing.in(Easing.quad) }),
       ),
     );
     opacity.value = withDelay(
-      delay + 90,
+      delay + popDuration,
       withTiming(0, { duration: 160, easing: Easing.in(Easing.quad) }),
     );
-  }, [index, opacity, own, reduce, scale]);
+  }, [index, opacity, reduce, scale]);
   const style = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [{ scale: scale.value }],

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import {
   SafeAreaProvider,
@@ -6,6 +6,11 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { useColors } from "../ui";
+
+export const BoardWidthContext = createContext<{
+  width: number | undefined;
+  setWidth: (width: number) => void;
+} | null>(null);
 
 function Content({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -21,6 +26,7 @@ function Content({ children }: { children: ReactNode }) {
 
 export function GameSurface({ children }: { children: ReactNode }) {
   const window = useWindowDimensions();
+  const [width, setWidth] = useState<number>();
   return (
     <SafeAreaProvider
       initialMetrics={
@@ -30,7 +36,9 @@ export function GameSurface({ children }: { children: ReactNode }) {
         }
       }
     >
-      <Content>{children}</Content>
+      <BoardWidthContext.Provider value={{ width, setWidth }}>
+        <Content>{children}</Content>
+      </BoardWidthContext.Provider>
     </SafeAreaProvider>
   );
 }

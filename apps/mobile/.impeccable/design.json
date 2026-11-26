@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T00:00:00Z",
+  "title": "Design System: Set",
+  "extensions": {
+    "colorMeta": {
+      "label-ink": { "role": "primary", "displayName": "Label Ink", "canonical": "#000000", "scheme": "light", "darkPair": "label-ink-dark", "sourceKeys": ["label", "primary"], "tonalRamp": ["#000000", "#1C1C1E", "#2C2C2E", "#3A3A3C", "#636366", "#8E8E93", "#C7C7CC", "#F2F2F7"] },
+      "on-ink": { "role": "primary", "displayName": "On Ink", "canonical": "#FFFFFF", "scheme": "light", "darkPair": "on-ink-dark", "sourceKeys": ["onPrimary"], "tonalRamp": ["#1C1C1E", "#3A3A3C", "#636366", "#8E8E93", "#AEAEB2", "#C7C7CC", "#E5E5EA", "#FFFFFF"] },
+      "background": { "role": "neutral", "displayName": "Background", "canonical": "#FFFFFF", "scheme": "light", "darkPair": "background-dark", "sourceKeys": ["background"], "tonalRamp": ["#1C1C1E", "#3A3A3C", "#636366", "#8E8E93", "#AEAEB2", "#C7C7CC", "#E5E5EA", "#FFFFFF"] },
+      "grouped-background": { "role": "neutral", "displayName": "Grouped Background", "canonical": "#F2F2F7", "scheme": "light", "darkPair": "grouped-background-dark", "sourceKeys": ["groupedBackground"], "tonalRamp": ["#1C1C1E", "#3A3A3C", "#636366", "#8E8E93", "#AEAEB2", "#C7C7CC", "#E5E5EA", "#F2F2F7"] },
+      "grouped-cell": { "role": "neutral", "displayName": "Grouped Cell", "canonical": "#FFFFFF", "scheme": "light", "darkPair": "grouped-cell-dark", "sourceKeys": ["groupedCell"], "tonalRamp": ["#1C1C1E", "#3A3A3C", "#636366", "#8E8E93", "#AEAEB2", "#C7C7CC", "#E5E5EA", "#FFFFFF"] },
+      "secondary-label": { "role": "neutral", "displayName": "Secondary Label", "canonical": "rgba(60, 60, 67, 0.6)", "scheme": "light", "darkPair": "secondary-label-dark", "sourceKeys": ["secondaryLabel"] },
+      "tertiary-label": { "role": "neutral", "displayName": "Tertiary Label", "canonical": "rgba(60, 60, 67, 0.3)", "scheme": "light", "darkPair": "tertiary-label-dark", "sourceKeys": ["tertiaryLabel"] },
+      "separator": { "role": "neutral", "displayName": "Separator", "canonical": "#C6C6C8", "scheme": "light", "darkPair": "separator-dark", "sourceKeys": ["separator"] },
+      "fill": { "role": "neutral", "displayName": "Fill", "canonical": "rgba(120, 120, 128, 0.16)", "scheme": "light", "darkPair": "fill-dark", "sourceKeys": ["fill"] },
+      "tertiary-fill": { "role": "neutral", "displayName": "Tertiary Fill", "canonical": "rgba(118, 118, 128, 0.12)", "scheme": "light", "darkPair": "tertiary-fill-dark", "sourceKeys": ["tertiaryFill"] },
+      "destructive": { "role": "semantic", "displayName": "Destructive", "canonical": "#FF383C", "scheme": "light", "darkPair": "destructive-dark", "sourceKeys": ["destructive"], "tonalRamp": ["#5C0A0C", "#8A1013", "#B8171B", "#E62226", "#FF383C", "#FF6B6E", "#FF9FA1", "#FFD3D4"] },
+      "label-ink-dark": { "role": "primary", "displayName": "Label Ink (dark)", "canonical": "#FFFFFF", "scheme": "dark", "sourceKeys": ["label", "primary"] },
+      "on-ink-dark": { "role": "primary", "displayName": "On Ink (dark)", "canonical": "#000000", "scheme": "dark", "sourceKeys": ["onPrimary"] },
+      "background-dark": { "role": "neutral", "displayName": "Background (dark)", "canonical": "#000000", "scheme": "dark", "sourceKeys": ["background"] },
+      "grouped-background-dark": { "role": "neutral", "displayName": "Grouped Background (dark)", "canonical": "#000000", "scheme": "dark", "sourceKeys": ["groupedBackground"] },
+      "grouped-cell-dark": { "role": "neutral", "displayName": "Grouped Cell (dark)", "canonical": "#1C1C1E", "scheme": "dark", "sourceKeys": ["groupedCell"] },
+      "secondary-label-dark": { "role": "neutral", "displayName": "Secondary Label (dark)", "canonical": "rgba(235, 235, 245, 0.6)", "scheme": "dark", "sourceKeys": ["secondaryLabel"] },
+      "tertiary-label-dark": { "role": "neutral", "displayName": "Tertiary Label (dark)", "canonical": "rgba(235, 235, 245, 0.3)", "scheme": "dark", "sourceKeys": ["tertiaryLabel"] },
+      "separator-dark": { "role": "neutral", "displayName": "Separator (dark)", "canonical": "#38383A", "scheme": "dark", "sourceKeys": ["separator"] },
+      "fill-dark": { "role": "neutral", "displayName": "Fill (dark)", "canonical": "rgba(120, 120, 128, 0.32)", "scheme": "dark", "sourceKeys": ["fill"] },
+      "tertiary-fill-dark": { "role": "neutral", "displayName": "Tertiary Fill (dark)", "canonical": "rgba(118, 118, 128, 0.24)", "scheme": "dark", "sourceKeys": ["tertiaryFill"] },
+      "destructive-dark": { "role": "semantic", "displayName": "Destructive (dark)", "canonical": "#FF4245", "scheme": "dark", "sourceKeys": ["destructive"] }
+    },
+    "typographyMeta": {
+      "large-title": { "displayName": "Large Title", "purpose": "Home title, sign-in, results, room; large navigation titles match it natively." },
+      "title1": { "displayName": "Title 1", "purpose": "Headings on play, start, daily, challenge and room screens." },
+      "title2": { "displayName": "Title 2", "purpose": "Profile headings and the lockout countdown digit." },
+      "title3": { "displayName": "Title 3", "purpose": "In the scale, unused so far." },
+      "headline": { "displayName": "Headline", "purpose": "Button labels and the game clock." },
+      "body": { "displayName": "Body", "purpose": "List row titles and values, input text." },
+      "callout": { "displayName": "Callout", "purpose": "In the scale, unused so far." },
+      "subheadline": { "displayName": "Subheadline", "purpose": "Row subtitles, HUD status, streak line, theme names; small buttons at 600." },
+      "footnote": { "displayName": "Footnote", "purpose": "Section headers and footers, toasts, score capsules and the take name label at 600." },
+      "caption1": { "displayName": "Caption 1", "purpose": "Stats chart labels." },
+      "caption2": { "displayName": "Caption 2", "purpose": "In the scale, unused so far." },
+      "numeric": { "displayName": "Tabular numerals", "purpose": "Spread onto any style whose number changes in place." }
+    },
+    "shadows": [
+      { "name": "card-shadow", "value": "theme.cardShadow (Classic: 0 1px 2px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.08); Bold: inset 0 0 0 2px #161a22)", "purpose": "Card art content on every card; not a chrome shadow." },
+      { "name": "selection-ring", "value": "0 0 0 3px theme.selRing", "purpose": "A selected card, layered over the card shadow." },
+      { "name": "own-take-glow", "value": "0 0 18px 2px theme.selRing", "purpose": "Ghost copies of a set the player just took. The only glow in the app." }
+    ],
+    "motion": [
+      { "name": "select-spring", "value": "withSpring(0.95, { damping: 18, stiffness: 420 })", "purpose": "Card press-in on selection." },
+      { "name": "deal-in", "value": "opacity 0 to 1 over 160ms; scale 0.88 to 1 and translateY 6 to 0 with withSpring({ damping: 18, stiffness: 300 })", "purpose": "Cards entering the board." },
+      { "name": "deal-stagger", "value": "initial 18ms per index; replacements 80ms + 35ms per taken slot", "purpose": "Order of cards dealing in." },
+      { "name": "layout-reflow", "value": "LinearTransition.duration(200)", "purpose": "Board, card and score capsule reflow." },
+      { "name": "take-pop", "value": "from 0.95, withSpring(1.08, { duration: 60, dampingRatio: 0.7 }) then withTiming(0.6, 160ms, Easing.in(Easing.quad)); opacity to 0 from +90ms over 160ms; stagger 25ms; removed at 300ms", "purpose": "Your own set take." },
+      { "name": "take-other", "value": "scale to 1.03, fade from +90ms over 160ms; name label rises 12pt and fades over 600ms; removed at 600ms", "purpose": "Another player's take in a room." },
+      { "name": "miss-shake", "value": "translateX -7, 7, -5, 5, -2, 0 at 40/45/45/45/45/40ms", "purpose": "Wrong claim on the three cards." },
+      { "name": "lockout-dim", "value": "board opacity to 0.35 over 120ms after a 260ms delay (0 under Reduce Motion), back to 1 at the deadline", "purpose": "3000ms lockout after a miss." },
+      { "name": "lockout-arc", "value": "linear drain over the remaining lockout time", "purpose": "Countdown ring progress." },
+      { "name": "score-flash", "value": "label ink to fill over 700ms, Easing.out(Easing.quad); 120ms under Reduce Motion", "purpose": "A score capsule whose score rose." },
+      { "name": "found-set-in", "value": "scale 0.85 to 1 with withSpring({ damping: 18, stiffness: 420 })", "purpose": "A set landing in a find-all slot." },
+      { "name": "fade-quick", "value": "FadeIn / FadeOut 120ms", "purpose": "Toasts, lockout overlay, and every Reduce Motion fallback." },
+      { "name": "reduce-motion", "value": "movement removed; 120ms opacity changes with ReduceMotion.Never (selection 0.85, miss flash 0.35, takes fade)", "purpose": "iOS Reduce Motion keeps every event visible without movement." },
+      { "name": "haptic-set", "value": "set.wav, then impact Light, Medium at 45ms, Heavy at 90ms", "purpose": "A set taken or a correct drill answer." },
+      { "name": "haptic-miss", "value": "notification Error plus miss.wav", "purpose": "A wrong claim or a wrong drill answer; never too slow." },
+      { "name": "haptic-tap", "value": "impact Light", "purpose": "A selection tap." }
+    ],
+    "breakpoints": [
+      { "name": "readable-width", "value": "640px", "purpose": "Screen content max width on iPad; the board is not capped." },
+      { "name": "dynamic-island-ears", "value": "top safe inset >= 59px", "purpose": "Switches the game HUD into the island ears." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled ink capsule for a screen's main action; inverts in dark mode.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"8\" r=\"3.5\"/><circle cx=\"16.5\" cy=\"9\" r=\"2.8\"/><path d=\"M2.5 19c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z\"/><path d=\"M15.5 13.2c3.3-.4 6 1.7 6 5.8h-4.5c0-2.3-.6-4.2-1.5-5.8z\"/></svg>Play with friends</button>",
+      "css": ".ds-btn-primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 12px 20px; border: none; border-radius: 9999px; background: #000000; color: #FFFFFF; font: 600 17px/22px -apple-system, system-ui, sans-serif; cursor: pointer; } .ds-btn-primary:active { opacity: 0.6; } .ds-btn-primary:focus-visible { outline: 2px solid #000000; outline-offset: 3px; } .ds-btn-primary:disabled { opacity: 0.35; } @media (prefers-color-scheme: dark) { .ds-btn-primary { background: #FFFFFF; color: #000000; } .ds-btn-primary:focus-visible { outline-color: #FFFFFF; } }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A fill capsule for a secondary action next to a primary one.",
+      "html": "<button class=\"ds-btn-secondary\">Invite friends</button>",
+      "css": ".ds-btn-secondary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; padding: 12px 20px; border: none; border-radius: 9999px; background: rgba(120, 120, 128, 0.16); color: #000000; font: 600 17px/22px -apple-system, system-ui, sans-serif; cursor: pointer; } .ds-btn-secondary:active { opacity: 0.6; } .ds-btn-secondary:focus-visible { outline: 2px solid #000000; outline-offset: 3px; } @media (prefers-color-scheme: dark) { .ds-btn-secondary { background: rgba(120, 120, 128, 0.32); color: #FFFFFF; } }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Text-only button in the destructive color, the only chrome hue.",
+      "html": "<button class=\"ds-btn-destructive\">Delete account</button>",
+      "css": ".ds-btn-destructive { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; padding: 12px 20px; border: none; border-radius: 9999px; background: transparent; color: #FF383C; font: 600 17px/22px -apple-system, system-ui, sans-serif; cursor: pointer; } .ds-btn-destructive:active { opacity: 0.6; } .ds-btn-destructive:focus-visible { outline: 2px solid #FF383C; outline-offset: 3px; } @media (prefers-color-scheme: dark) { .ds-btn-destructive { color: #FF4245; } }"
+    },
+    {
+      "name": "Grouped List",
+      "kind": "card",
+      "refersTo": "list-section",
+      "description": "Inset grouped section with a footnote header, icon rows, subtitles, values and chevrons.",
+      "html": "<div class=\"ds-list\"><div class=\"ds-list-header\">Solo</div><div class=\"ds-list-cells\"><button class=\"ds-list-row\"><svg class=\"ds-list-icon\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><rect x=\"4\" y=\"8\" width=\"16\" height=\"12\" rx=\"2\"/><path d=\"M6 5h12M8 2.5h8\"/></svg><span class=\"ds-list-text\"><span class=\"ds-list-title\">Full deck</span><span class=\"ds-list-sub\">Clear the whole deck</span></span><svg class=\"ds-list-chevron\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" aria-hidden=\"true\"><path d=\"M9 4l8 8-8 8\"/></svg></button><div class=\"ds-list-sep\"></div><button class=\"ds-list-row\"><svg class=\"ds-list-icon\" width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" aria-hidden=\"true\"><rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M8 3v4M16 3v4\"/></svg><span class=\"ds-list-text\"><span class=\"ds-list-title\">Daily puzzle</span></span><span class=\"ds-list-value\">New</span><svg class=\"ds-list-chevron\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" aria-hidden=\"true\"><path d=\"M9 4l8 8-8 8\"/></svg></button></div></div>",
+      "css": ".ds-list { display: flex; flex-direction: column; gap: 8px; font-family: -apple-system, system-ui, sans-serif; } .ds-list-header { margin: 0 16px; font: 400 13px/18px -apple-system, system-ui, sans-serif; color: rgba(60, 60, 67, 0.6); } .ds-list-cells { background: #FFFFFF; border-radius: 26px; overflow: hidden; } .ds-list-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 12px 16px; border: none; background: transparent; text-align: left; cursor: pointer; } .ds-list-row:active { background: rgba(118, 118, 128, 0.12); } .ds-list-row:focus-visible { outline: 2px solid #000000; outline-offset: -2px; } .ds-list-icon { color: rgba(60, 60, 67, 0.6); flex: none; } .ds-list-text { flex: 1; display: flex; flex-direction: column; } .ds-list-title { font: 400 17px/22px -apple-system, system-ui, sans-serif; color: #000000; } .ds-list-sub { font: 400 15px/20px -apple-system, system-ui, sans-serif; color: rgba(60, 60, 67, 0.6); } .ds-list-value { font: 400 17px/22px -apple-system, system-ui, sans-serif; color: rgba(60, 60, 67, 0.6); } .ds-list-chevron { color: rgba(60, 60, 67, 0.3); flex: none; } .ds-list-sep { height: 0.5px; margin-left: 48px; background: #C6C6C8; } @media (prefers-color-scheme: dark) { .ds-list-cells { background: #1C1C1E; } .ds-list-title { color: #FFFFFF; } .ds-list-header, .ds-list-sub, .ds-list-value, .ds-list-icon { color: rgba(235, 235, 245, 0.6); } .ds-list-chevron { color: rgba(235, 235, 245, 0.3); } .ds-list-sep { background: #38383A; } .ds-list-row:active { background: rgba(118, 118, 128, 0.24); } }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "Fill field with 26pt corners and a leading magnifying glass; plain inputs use the grouped cell color.",
+      "html": "<label class=\"ds-input\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"M15.5 15.5L21 21\"/></svg><input placeholder=\"Search usernames\"></label>",
+      "css": ".ds-input { display: flex; align-items: center; gap: 8px; padding: 0 16px; border-radius: 26px; background: rgba(120, 120, 128, 0.16); color: rgba(60, 60, 67, 0.6); } .ds-input input { flex: 1; min-width: 0; min-height: 52px; padding: 12px 0; border: none; background: transparent; font: 400 17px/22px -apple-system, system-ui, sans-serif; color: #000000; caret-color: #000000; outline: none; } .ds-input input::placeholder { color: rgba(60, 60, 67, 0.6); } .ds-input:focus-within { box-shadow: inset 0 0 0 1px #C6C6C8; } @media (prefers-color-scheme: dark) { .ds-input { background: rgba(120, 120, 128, 0.32); color: rgba(235, 235, 245, 0.6); } .ds-input input { color: #FFFFFF; caret-color: #FFFFFF; } .ds-input input::placeholder { color: rgba(235, 235, 245, 0.6); } }"
+    },
+    {
+      "name": "Game HUD",
+      "kind": "nav",
+      "refersTo": "hud-close",
+      "description": "Close button and status in the left Dynamic Island ear, clock in the right; nothing between the ears and the board.",
+      "html": "<div class=\"ds-hud\"><div class=\"ds-hud-ear\"><button class=\"ds-hud-close\" aria-label=\"Close\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M5 5l14 14M19 5L5 19\"/></svg></button><span class=\"ds-hud-status\">Deck 69</span></div><div class=\"ds-hud-island\"></div><div class=\"ds-hud-ear ds-hud-right\"><span class=\"ds-hud-clock\">0:17.6</span></div></div>",
+      "css": ".ds-hud { display: flex; align-items: center; height: 59px; background: #F2F2F7; font-family: -apple-system, system-ui, sans-serif; } .ds-hud-ear { flex: 1; display: flex; align-items: center; gap: 4px; padding-left: 12px; min-width: 0; } .ds-hud-right { justify-content: flex-end; padding: 0 12px 0 0; } .ds-hud-island { width: 126px; height: 37px; border-radius: 9999px; background: #000000; flex: none; } .ds-hud-close { width: 36px; height: 36px; border: none; border-radius: 9999px; background: rgba(120, 120, 128, 0.16); color: #000000; display: flex; align-items: center; justify-content: center; cursor: pointer; } .ds-hud-close:active { opacity: 0.6; } .ds-hud-close:focus-visible { outline: 2px solid #000000; outline-offset: 2px; } .ds-hud-status { font: 400 15px/20px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: rgba(60, 60, 67, 0.6); white-space: nowrap; } .ds-hud-clock { font: 600 17px/22px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #000000; } @media (prefers-color-scheme: dark) { .ds-hud { background: #000000; } .ds-hud-island { background: #1C1C1E; } .ds-hud-close { background: rgba(120, 120, 128, 0.32); color: #FFFFFF; } .ds-hud-status { color: rgba(235, 235, 245, 0.6); } .ds-hud-clock { color: #FFFFFF; } }"
+    },
+    {
+      "name": "Scoreboard",
+      "kind": "chip",
+      "refersTo": "score-capsule",
+      "description": "Room scores as fill capsules sorted by score; a rising score flashes to label ink and fades back over 700ms.",
+      "html": "<div class=\"ds-scores\"><span class=\"ds-score ds-score-flash\">You 4</span><span class=\"ds-score\">maya 3</span><span class=\"ds-score\">theo 1</span></div>",
+      "css": ".ds-scores { display: flex; justify-content: center; gap: 8px; padding: 4px 12px; } .ds-score { padding: 4px 12px; border-radius: 9999px; background: rgba(120, 120, 128, 0.16); color: #000000; font: 600 13px/18px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; transition: background 700ms cubic-bezier(0.5, 1, 0.89, 1), color 700ms cubic-bezier(0.5, 1, 0.89, 1); } .ds-score-flash { background: #000000; color: #F2F2F7; } .ds-score:hover { background: #000000; color: #F2F2F7; transition-duration: 0ms; } @media (prefers-color-scheme: dark) { .ds-score { background: rgba(120, 120, 128, 0.32); color: #FFFFFF; } .ds-score-flash, .ds-score:hover { background: #FFFFFF; color: #000000; } }"
+    },
+    {
+      "name": "Game Toast",
+      "kind": "chip",
+      "refersTo": "game-toast",
+      "description": "Centered fill capsule for transient game messages such as Too slow or Reconnecting; fades 120ms.",
+      "html": "<div class=\"ds-toast\" role=\"status\">Too slow</div>",
+      "css": ".ds-toast { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 9999px; background: rgba(120, 120, 128, 0.16); color: #000000; font: 400 13px/18px -apple-system, system-ui, sans-serif; animation: ds-toast-in 120ms ease-out; } @keyframes ds-toast-in { from { opacity: 0; } to { opacity: 1; } } @media (prefers-color-scheme: dark) { .ds-toast { background: rgba(120, 120, 128, 0.32); color: #FFFFFF; } }"
+    },
+    {
+      "name": "Lockout Ring",
+      "kind": "custom",
+      "refersTo": "lockout-ring",
+      "description": "72pt countdown ring over the dimmed board after a miss: separator track, label ink arc draining linearly over 3s.",
+      "html": "<div class=\"ds-lockout\" aria-live=\"polite\"><svg width=\"72\" height=\"72\" viewBox=\"0 0 72 72\" aria-hidden=\"true\"><circle class=\"ds-lockout-track\" cx=\"36\" cy=\"36\" r=\"33\" fill=\"none\" stroke-width=\"3\"/><circle class=\"ds-lockout-arc\" cx=\"36\" cy=\"36\" r=\"33\" fill=\"none\" stroke-width=\"3\" stroke-linecap=\"round\" transform=\"rotate(-90 36 36)\"/></svg><span class=\"ds-lockout-digit\">2</span></div>",
+      "css": ".ds-lockout { position: relative; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; } .ds-lockout svg { position: absolute; inset: 0; } .ds-lockout-track { stroke: #C6C6C8; } .ds-lockout-arc { stroke: #000000; stroke-dasharray: 207.35 207.35; stroke-dashoffset: 69.1; animation: ds-lockout-drain 3s linear infinite; } @keyframes ds-lockout-drain { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 207.35; } } .ds-lockout-digit { font: 700 22px/28px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #000000; } @media (prefers-color-scheme: dark) { .ds-lockout-track { stroke: #38383A; } .ds-lockout-arc { stroke: #FFFFFF; } .ds-lockout-digit { color: #FFFFFF; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Table",
+    "overview": "The app is a plain iOS table and the cards are the only thing on it with color. Every piece of chrome uses the iOS system neutrals, SF Pro at the system text styles, SF Symbols, and grouped inset lists, so the app reads as part of the phone rather than as a game shell. The colorful, gamified category default (badges, gradients, decorated frames around the board) is the explicit rejection.\n\nDensity is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.\n\nLight and dark mode are both first class; every chrome color has a light and a dark value, and the filled primary button inverts with the label color.",
+    "keyCharacteristics": [
+      "Monochrome chrome built from iOS semantic colors; the card art carries all hue.",
+      "The primary action is a filled capsule in the label color (black in light, white in dark).",
+      "SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.",
+      "Grouped inset lists for anything settings shaped, with 26pt continuous corners.",
+      "A full-bleed game surface with the HUD tucked into the Dynamic Island ears.",
+      "Snappy motion on the UI thread that never delays game state."
+    ],
+    "rules": [
+      { "name": "The Cards Are The Color Rule", "body": "No chrome element uses a hue. Color on screen comes from card art, from `destructive` on destructive actions, or from untinted native controls (the iOS Switch keeps its system on state).", "section": "colors" },
+      { "name": "The Ink Accent Rule", "body": "Emphasis is the label color at full strength: a filled ink button, an ink flash, an ink ring. Never introduce a brand tint to mark importance.", "section": "colors" },
+      { "name": "The System Style Rule", "body": "Text uses a `typography` entry from `src/ui/type.ts`, optionally with a heavier weight; never a free font size. Dynamic Type scales these; HUD text caps at `maxFontSizeMultiplier` 1.3 and shrinks to fit.", "section": "typography" },
+      { "name": "The Steady Digits Rule", "body": "Any number that changes while visible (clock, deck count, scores, countdown) spreads `numeric` so it does not jitter.", "section": "typography" },
+      { "name": "The Ears Rule", "body": "In a game nothing sits between the Dynamic Island ears and the board. Add a HUD element only to an ear or to the strip under the HUD, never as a new bar.", "section": "layout" },
+      { "name": "The Flat Chrome Rule", "body": "Chrome never casts a shadow. Glow belongs to the set take and nowhere else.", "section": "elevation" },
+      { "name": "The Fairness Rule", "body": "Game state never waits on animation. Taps register on touch-down; the interactive board already holds the replacement cards when the take plays, because the taken cards are drawn as non-interactive ghost copies above it (hidden from VoiceOver); the lockout ends at a fixed `performance.now()` deadline whatever the overlay's fade is doing.", "section": "components" }
+    ],
+    "dos": [
+      "**Do** take every chrome color from `useColors()` so both schemes work; pair each new color role with a light and a dark value in `src/ui/colors.ts`.",
+      "**Do** use one filled ink Button for a screen's main action and grouped list rows for the choices around it, as home does.",
+      "**Do** use a `typography` style for every text and spread `numeric` on any number that changes in place.",
+      "**Do** keep controls capsule shaped (`radius.control`) and grouped surfaces at `radius.cell` (26).",
+      "**Do** keep 44pt minimum targets and 52pt rows and buttons.",
+      "**Do** give every new animation a Reduce Motion path that keeps the information as a 120ms opacity change.",
+      "**Do** pair a game event with its feedback call (`feedback.tap`, `set`, `miss`) at the moment state changes, not when an animation ends."
+    ],
+    "donts": [
+      "**Don't** add hue to chrome: no brand tint, gradients, colored badges, or theme colors outside the cards.",
+      "**Don't** put shadows on chrome; the only glow is the own-take glow.",
+      "**Don't** add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears or the strip under the HUD.",
+      "**Don't** add hints, an on-board set count, or a \"no set\" button.",
+      "**Don't** gate game state, input, or the lockout deadline on an animation callback.",
+      "**Don't** edit values in `src/themes/*`; card art changes only by copying from the card-theme source.",
+      "**Don't** tint native controls to fake an accent; leave the Switch in its system state colors."
+    ]
+  }
+}

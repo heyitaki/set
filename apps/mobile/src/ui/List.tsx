@@ -3,6 +3,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type PressableProps,
   type StyleProp,
@@ -34,6 +35,7 @@ export type ListRowProps = Omit<PressableProps, "children" | "style"> & {
 
 export function ListSection({ header, footer, children }: ListSectionProps) {
   const colors = useColors();
+  const { fontScale } = useWindowDimensions();
   const rows = Children.toArray(children);
   const captionStyle = [typography.footnote, styles.caption, { color: colors.secondaryLabel }];
 
@@ -53,7 +55,7 @@ export function ListSection({ header, footer, children }: ListSectionProps) {
                     marginStart:
                       space.lg +
                       (isValidElement<ListRowProps>(row) && row.props.icon
-                        ? iconSize + space.md
+                        ? iconSize * Math.min(fontScale, 1.6) + space.md
                         : 0),
                   },
                 ]}
@@ -80,16 +82,29 @@ export function ListRow({
   ...props
 }: ListRowProps) {
   const colors = useColors();
+  const { fontScale } = useWindowDimensions();
   const content = (
     <>
-      {icon && <Icon name={icon} size={iconSize} color={colors.secondaryLabel} />}
-      <View style={styles.text}>
-        <Text style={[typography.body, { color: destructive ? colors.destructive : colors.label }]}>
-          {title}
-        </Text>
-        {subtitle && (
-          <Text style={[typography.subheadline, { color: colors.secondaryLabel }]}>{subtitle}</Text>
+      <View style={styles.leading}>
+        {icon && (
+          <View
+            style={{ height: typography.body.lineHeight * fontScale, justifyContent: "center" }}
+          >
+            <Icon name={icon} size={iconSize} color={colors.secondaryLabel} />
+          </View>
         )}
+        <View style={styles.text}>
+          <Text
+            style={[typography.body, { color: destructive ? colors.destructive : colors.label }]}
+          >
+            {title}
+          </Text>
+          {subtitle && (
+            <Text style={[typography.subheadline, { color: colors.secondaryLabel }]}>
+              {subtitle}
+            </Text>
+          )}
+        </View>
       </View>
       {value && (
         <Text style={[typography.body, styles.value, { color: colors.secondaryLabel }]}>
@@ -128,6 +143,7 @@ export function ListRow({
 const styles = StyleSheet.create({
   caption: { marginHorizontal: space.lg },
   cells: { borderRadius: radius.cell, overflow: "hidden" },
+  leading: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: space.md },
   row: {
     minHeight: 52,
     paddingHorizontal: space.lg,

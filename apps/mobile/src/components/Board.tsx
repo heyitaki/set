@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PixelRatio, View, useWindowDimensions } from "react-native";
 import Animated, {
   LinearTransition,
@@ -15,6 +15,7 @@ import { themeById } from "../themes";
 import { space } from "../ui";
 import { CARD_RATIO, Card } from "./Card";
 import { CardMotion } from "./CardMotion";
+import { BoardWidthContext } from "./GameSurface";
 import { LockoutOverlay } from "./LockoutOverlay";
 import { type Take, type TakeSnapshot, TakeGhosts } from "./TakeGhosts";
 
@@ -77,6 +78,8 @@ export function Board({
   // One pixel under the exact fit: three cards that fill the row exactly can round past it
   // and wrap the third card to the next line.
   const cardW = (Math.floor(layout.cardW * PixelRatio.get()) - 1) / PixelRatio.get();
+  const boardWidth = cols * cardW + (cols - 1) * GAP;
+  const setBoardWidth = useContext(BoardWidthContext)?.setWidth;
   const previous = useRef({ cards, cols, cardW, area, n: lastTake?.n });
   const [ghosts, setGhosts] = useState<TakeSnapshot[]>([]);
   const [miss, setMiss] = useState<Props["lastMiss"]>(null);
@@ -90,6 +93,10 @@ export function Board({
         ? 260
         : 0
       : lockout.current.delay;
+
+  useLayoutEffect(() => {
+    setBoardWidth?.(boardWidth);
+  }, [boardWidth, setBoardWidth]);
 
   useLayoutEffect(() => {
     lockout.current = { until: lockoutUntil, missN: lastMiss?.n, delay: lockoutDelay };
@@ -169,7 +176,7 @@ export function Board({
         layout={reduce ? undefined : LinearTransition.duration(200)}
         style={[
           {
-            width: cols * cardW + (cols - 1) * GAP,
+            width: boardWidth,
             flexDirection: "row",
             flexWrap: "wrap",
             gap: GAP,

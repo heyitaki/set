@@ -73,7 +73,7 @@ export default function SignInScreen() {
 
   return (
     <Screen contentContainerStyle={styles.screen}>
-      <Stack.Screen options={{ title: "Sign in" }} />
+      <Stack.Screen options={{ title: "" }} />
       <View style={styles.intro}>
         <Text style={[typography.largeTitle, styles.center, { color: colors.label }]}>
           {APP_NAME}
