@@ -1,0 +1,132 @@
+import { Children, Fragment, isValidElement, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
+import { useColors } from "./colors";
+import { Icon, type IconProps } from "./Icon";
+import { radius, space } from "./spacing";
+import { typography } from "./type";
+
+const iconSize = 20;
+
+export type ListSectionProps = {
+  header?: string;
+  footer?: string;
+  children: ReactNode;
+};
+
+export type ListRowProps = Omit<PressableProps, "children" | "style"> & {
+  icon?: IconProps["name"];
+  title: string;
+  subtitle?: string;
+  value?: string;
+  accessory?: ReactNode;
+  chevron?: boolean;
+  destructive?: boolean;
+};
+
+export function ListSection({ header, footer, children }: ListSectionProps) {
+  const colors = useColors();
+  const rows = Children.toArray(children);
+  const captionStyle = [typography.footnote, styles.caption, { color: colors.secondaryLabel }];
+
+  return (
+    <View style={styles.section}>
+      {header && <Text style={captionStyle}>{header}</Text>}
+      <View style={[styles.cells, { backgroundColor: colors.groupedCell }]}>
+        {rows.map((row, index) => (
+          <Fragment key={isValidElement(row) ? row.key : index}>
+            {row}
+            {index < rows.length - 1 && (
+              <View
+                style={[
+                  styles.separator,
+                  {
+                    backgroundColor: colors.separator,
+                    marginStart:
+                      space.lg +
+                      (isValidElement<ListRowProps>(row) && row.props.icon
+                        ? iconSize + space.md
+                        : 0),
+                  },
+                ]}
+              />
+            )}
+          </Fragment>
+        ))}
+      </View>
+      {footer && <Text style={captionStyle}>{footer}</Text>}
+    </View>
+  );
+}
+
+export function ListRow({
+  icon,
+  title,
+  subtitle,
+  value,
+  accessory,
+  chevron = false,
+  onPress,
+  destructive = false,
+  ...props
+}: ListRowProps) {
+  const colors = useColors();
+  const content = (
+    <>
+      {icon && <Icon name={icon} size={iconSize} color={colors.secondaryLabel} />}
+      <View style={styles.text}>
+        <Text style={[typography.body, { color: destructive ? colors.destructive : colors.label }]}>
+          {title}
+        </Text>
+        {subtitle && (
+          <Text style={[typography.subheadline, { color: colors.secondaryLabel }]}>{subtitle}</Text>
+        )}
+      </View>
+      {value && (
+        <Text style={[typography.body, styles.value, { color: colors.secondaryLabel }]}>
+          {value}
+        </Text>
+      )}
+      {accessory}
+      {chevron && <Icon name="chevron.right" size={14} color={colors.tertiaryLabel} />}
+    </>
+  );
+
+  if (onPress) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        {...props}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.row,
+          { backgroundColor: pressed ? colors.tertiaryFill : "transparent" },
+        ]}
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  return (
+    <View {...props} style={styles.row}>
+      {content}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  caption: { marginHorizontal: space.lg },
+  cells: { borderRadius: radius.cell, overflow: "hidden" },
+  row: {
+    minHeight: 52,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+  },
+  section: { marginHorizontal: space.lg, gap: space.sm },
+  separator: { height: StyleSheet.hairlineWidth },
+  text: { flex: 1 },
+  value: { flexShrink: 1, textAlign: "right" },
+});

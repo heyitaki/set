@@ -1,0 +1,66 @@
+import { fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import { Switch, useColorScheme } from "react-native";
+import { Button, DARK, LIGHT, ListRow, ListSection, useColors } from "../ui";
+
+jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+
+beforeEach(() => {
+  jest.mocked(useColorScheme).mockReturnValue("light");
+});
+
+test("Button fires onPress and ignores presses when disabled", async () => {
+  const onPress = jest.fn();
+  await render(<Button title="Continue" icon="arrow.right" onPress={onPress} testID="continue" />);
+
+  expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  await fireEvent.press(screen.getByTestId("continue"));
+  expect(onPress).toHaveBeenCalledTimes(1);
+
+  await screen.rerender(<Button title="Continue" onPress={onPress} disabled testID="continue" />);
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+  expect(screen.getByTestId("continue")).toHaveStyle({ opacity: 0.35 });
+  await fireEvent.press(screen.getByTestId("continue"));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test("ListRow renders its title and value, forwards props, and fires onPress", async () => {
+  const onPress = jest.fn();
+  await render(
+    <ListSection header="Preferences" footer="Changes are saved automatically.">
+      <ListRow
+        title="Appearance"
+        subtitle="Choose your theme"
+        value="System"
+        icon="paintpalette"
+        chevron
+        onPress={onPress}
+        accessibilityLabel="Choose appearance"
+        testID="appearance"
+      />
+      <ListRow title="Sounds" accessory={<Switch accessibilityLabel="Sounds" value />} />
+    </ListSection>,
+  );
+
+  expect(screen.getByText("Preferences")).toBeTruthy();
+  expect(screen.getByText("Appearance")).toBeTruthy();
+  expect(screen.getByText("Choose your theme")).toBeTruthy();
+  expect(screen.getByText("System")).toBeTruthy();
+  expect(screen.getByText("Changes are saved automatically.")).toBeTruthy();
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  expect(screen.getByRole("switch", { name: "Sounds" })).toBeChecked();
+  await fireEvent.press(screen.getByRole("button", { name: "Choose appearance" }));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["dark", DARK],
+  ["light", LIGHT],
+  [null, LIGHT],
+] as const)("useColors selects the palette for %s appearance", async (scheme, palette) => {
+  jest.mocked(useColorScheme).mockReturnValue(scheme);
+  const { result } = await renderHook(useColors);
+  expect(result.current).toBe(palette);
+});

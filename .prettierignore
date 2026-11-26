@@ -5,3 +5,4 @@ apps/mobile/ios/
 dist/
 package-lock.json
 .claude/
+.impeccable/
