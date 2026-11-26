@@ -1,8 +1,9 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Pressable, ScrollView, Share, StyleSheet, Text } from "react-native";
+import { Share, StyleSheet, View } from "react-native";
 import { api } from "../../../api";
 import { FriendPicker, sentTo } from "../../../components/FriendPicker";
 import { challengeUrl } from "../../../links";
+import { Button, Screen, space } from "../../../ui";
 
 /**
  * Req 15's friend picker plus share sheet: chosen friends get a "challenge received" push,
@@ -17,29 +18,23 @@ export default function SendChallenge() {
   const url = challengeUrl(id);
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
+    <Screen contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Send challenge" }} />
       <FriendPicker testID="send-challenge" onSend={send} />
-      <Pressable
-        testID="share-challenge"
-        accessibilityRole="button"
-        onPress={() => void Share.share({ url })}
-        style={styles.secondary}
-      >
-        <Text style={styles.line}>Share link</Text>
-      </Pressable>
-    </ScrollView>
+      <View style={styles.action}>
+        <Button
+          testID="share-challenge"
+          title="Share link"
+          variant="secondary"
+          icon="square.and.arrow.up"
+          onPress={() => void Share.share({ url })}
+        />
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  line: { fontSize: 18, textAlign: "center" },
-  screen: { gap: 12, padding: 24 },
-  secondary: {
-    alignSelf: "stretch",
-    borderColor: "#222",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 14,
-  },
+  action: { marginHorizontal: space.lg },
+  screen: { paddingTop: space.lg },
 });

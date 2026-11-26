@@ -27,6 +27,7 @@ export function Screen({
       style={{ flex: 1, backgroundColor: plain ? colors.background : colors.groupedBackground }}
     >
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}

@@ -1,8 +1,9 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { type Me, setUsername, useAccount } from "../account";
 import { api, ApiError } from "../api";
+import { Button, Input, Screen, space, typography, useColors } from "../ui";
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 const RULES = "3-20 characters: letters, numbers, or _.";
@@ -21,6 +22,7 @@ function errorText(e: unknown): string {
 /** req 26: the first pick after sign-in, and later changes from Settings. */
 export default function UsernameScreen() {
   const account = useAccount();
+  const colors = useColors();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,50 +50,43 @@ export default function UsernameScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <Screen contentContainerStyle={styles.screen}>
       {/* The first pick is required, so there is no way back from it. */}
       <Stack.Screen
         options={{ title: "Username", headerBackVisible: !firstPick, gestureEnabled: !firstPick }}
       />
-      <Text style={styles.prompt}>
+      <Text style={[typography.footnote, { color: colors.secondaryLabel }]}>
         {firstPick ? "Pick a username your friends can find you by." : "Pick a new username."}
       </Text>
-      {!firstPick && <Text style={styles.hint}>You can change it once every 30 days.</Text>}
-      <TextInput
+      {!firstPick && (
+        <Text style={[typography.footnote, { color: colors.secondaryLabel }]}>
+          You can change it once every 30 days.
+        </Text>
+      )}
+      <Input
         testID="username-input"
-        style={styles.input}
+        accessibilityLabel="Username"
+        prefix="@"
         placeholder={account?.username ?? "username"}
         autoCapitalize="none"
         autoCorrect={false}
         maxLength={20}
         value={value}
+
         // Input is lowercased before validation (req 26).
         onChangeText={(t) => setValue(t.toLowerCase())}
         onSubmitEditing={save}
       />
       {error && (
-        <Text testID="username-error" style={styles.error}>
+        <Text testID="username-error" style={[typography.footnote, { color: colors.destructive }]}>
           {error}
         </Text>
       )}
-      <Pressable
-        testID="username-save"
-        accessibilityRole="button"
-        onPress={save}
-        style={styles.button}
-      >
-        <Text style={styles.buttonText}>Save</Text>
-      </Pressable>
-    </View>
+      <Button testID="username-save" title="Save" disabled={busy} onPress={save} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { alignItems: "center", backgroundColor: "#3a5bd9", borderRadius: 10, padding: 12 },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  error: { color: "#c62828", fontSize: 15 },
-  hint: { color: "#6b7280" },
-  input: { borderColor: "#d7dbe3", borderRadius: 10, borderWidth: 1, fontSize: 16, padding: 12 },
-  prompt: { fontSize: 17 },
-  screen: { gap: 12, padding: 16 },
+  screen: { gap: space.md, padding: space.lg },
 });

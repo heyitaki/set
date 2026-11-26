@@ -1,25 +1,54 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  StyleSheet,
+  Switch,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { deleteAccount, signOutAccount, useAccount } from "../account";
 import { Card } from "../components/Card";
 import { reminderEnabled, setReminderEnabled } from "../notifications";
-import { type Settings, updateSettings, useSettings } from "../settings";
+import { updateSettings, useSettings } from "../settings";
 import { THEMES } from "../themes";
+import {
+  Button,
+  type IconProps,
+  ListRow,
+  ListSection,
+  radius,
+  Screen,
+  space,
+  typography,
+  useColors,
+} from "../ui";
 
 // Preview cards from card-themes.html's picker: [0,0,0,0], [1,1,1,1], [2,2,2,2].
 const PREVIEW = [0, 40, 80];
 
-type Toggle = { key: "colorblind" | "sounds" | "haptics"; label: string };
+type Toggle = {
+  key: "colorblind" | "sounds" | "haptics";
+  label: string;
+  icon: IconProps["name"];
+};
 const TOGGLES: Toggle[] = [
-  { key: "colorblind", label: "Colorblind palette" },
-  { key: "sounds", label: "Sounds" },
-  { key: "haptics", label: "Haptics" },
+  { key: "sounds", label: "Sounds", icon: "speaker.wave.2" },
+  { key: "haptics", label: "Haptics", icon: "iphone.radiowaves.left.and.right" },
+  { key: "colorblind", label: "Colorblind cards", icon: "eye" },
 ];
 
 export default function SettingsScreen() {
   const settings = useSettings();
   const account = useAccount();
+  const colors = useColors();
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(
+    72,
+    ((width - 2 * space.lg - space.md) / 2 - 2 * space.sm - 4 - 2 * space.xs) / 3,
+  );
   const [reminder, setReminder] = useState(reminderEnabled);
   const [status, setStatus] = useState("");
   const toggleReminder = (on: boolean) => {
@@ -51,81 +80,137 @@ export default function SettingsScreen() {
       ],
     );
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <Stack.Screen options={{ title: "Settings" }} />
-      <Text style={styles.heading}>Theme</Text>
-      <View accessibilityRole="radiogroup" style={styles.themes}>
-        {THEMES.map((t) => {
-          const chosen = settings.theme === t.id;
-          return (
-            <Pressable
-              key={t.id}
-              testID={`theme-${t.id}`}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: chosen }}
-              accessibilityLabel={t.name}
-              onPress={() => updateSettings({ theme: t.id })}
-              style={[styles.theme, chosen && styles.chosen]}
-            >
-              <View style={[styles.preview, { backgroundColor: t.page }]}>
-                {PREVIEW.map((id) => (
-                  <Card key={id} id={id} theme={t} colorblind={settings.colorblind} width={72} />
-                ))}
-              </View>
-              <Text style={styles.themeName}>{t.name}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {TOGGLES.map(({ key, label }) => (
-        <View key={key} style={styles.row}>
-          <Text style={styles.label}>{label}</Text>
-          <Switch
-            testID={`toggle-${key}`}
-            accessibilityLabel={label}
-            value={settings[key]}
-            onValueChange={(v) => updateSettings({ [key]: v } as Partial<Settings>)}
-          />
-        </View>
-      ))}
-      <View style={styles.row}>
-        <Text style={styles.label}>Daily reminder</Text>
-        <Switch
-          testID="toggle-reminder"
-          accessibilityLabel="Daily reminder"
-          value={reminder}
-          onValueChange={toggleReminder}
-        />
-      </View>
-      <Text style={styles.heading}>Account</Text>
-      {account ? (
-        <>
-          <View style={styles.row}>
-            <Text testID="account-username" style={styles.label}>
-              {account.username ? `@${account.username}` : "No username yet"}
-            </Text>
-            <TextButton
-              testID="change-username"
-              label="Change"
-              onPress={() => router.push("/username")}
-            />
-          </View>
-          <TextButton testID="sign-out" label="Sign out" onPress={() => void signOutAccount()} />
-          <TextButton testID="delete-account" label="Delete account" onPress={confirmDelete} />
-        </>
-      ) : (
-        <TextButton
-          testID="settings-sign-in"
-          label="Sign in"
-          onPress={() => router.push("/sign-in")}
-        />
-      )}
-      {status !== "" && (
-        <Text testID="account-status" style={styles.label}>
-          {status}
+    <Screen contentContainerStyle={styles.screen}>
+      <Stack.Screen options={{ title: "Settings", headerLargeTitle: true }} />
+      <View style={styles.themeSection}>
+        <Text style={[typography.footnote, styles.caption, { color: colors.secondaryLabel }]}>
+          Theme
         </Text>
-      )}
-    </ScrollView>
+        <View accessibilityRole="radiogroup" style={styles.themes}>
+          {THEMES.map((t) => {
+            const chosen = settings.theme === t.id;
+            return (
+              <Pressable
+                key={t.id}
+                testID={`theme-${t.id}`}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: chosen }}
+                accessibilityLabel={t.name}
+                onPress={() => updateSettings({ theme: t.id })}
+                style={styles.theme}
+              >
+                <View
+                  style={[
+                    styles.preview,
+                    { backgroundColor: t.page, borderColor: chosen ? colors.label : t.page },
+                  ]}
+                >
+                  {PREVIEW.map((id) => (
+                    <Card
+                      key={id}
+                      id={id}
+                      theme={t}
+                      colorblind={settings.colorblind}
+                      width={cardWidth}
+                    />
+                  ))}
+                </View>
+                <Text style={[typography.subheadline, styles.themeName, { color: colors.label }]}>
+                  {t.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <ListSection header="Game">
+        {TOGGLES.map(({ key, label, icon }) => (
+          <ListRow
+            key={key}
+            title={label}
+            icon={icon}
+            accessory={
+              <Switch
+                testID={`toggle-${key}`}
+                accessibilityLabel={label}
+                value={settings[key]}
+                onValueChange={(v) => updateSettings({ [key]: v })}
+              />
+            }
+          />
+        ))}
+      </ListSection>
+      <ListSection header="Notifications">
+        <ListRow
+          title="Daily reminder"
+          icon="bell"
+          accessory={
+            <Switch
+              testID="toggle-reminder"
+              accessibilityLabel="Daily reminder"
+              value={reminder}
+              onValueChange={toggleReminder}
+            />
+          }
+        />
+      </ListSection>
+      <View style={styles.account}>
+        <ListSection header="Account">
+          {account && (
+            <ListRow
+              testID="account-username"
+              title={account.username ? `@${account.username}` : "No username yet"}
+              icon="person.crop.circle"
+              style={styles.actionRow}
+              accessory={
+                <Button
+                  testID="change-username"
+                  title="Change"
+                  variant="plain"
+                  size="small"
+                  inline
+                  onPress={() => router.push("/username")}
+                />
+              }
+            />
+          )}
+          {account && (
+            <ListRow
+              testID="sign-out"
+              title="Sign out"
+              icon="rectangle.portrait.and.arrow.right"
+              onPress={() => void signOutAccount()}
+            />
+          )}
+          {account && (
+            <ListRow
+              testID="delete-account"
+              title="Delete account"
+              icon="trash"
+              destructive
+              onPress={confirmDelete}
+            />
+          )}
+          {!account && (
+            <ListRow
+              testID="settings-sign-in"
+              title="Sign in"
+              icon="person.crop.circle"
+              chevron
+              onPress={() => router.push("/sign-in")}
+            />
+          )}
+        </ListSection>
+        {status !== "" && (
+          <Text
+            testID="account-status"
+            style={[typography.footnote, styles.footer, { color: colors.secondaryLabel }]}
+          >
+            {status}
+          </Text>
+        )}
+      </View>
+    </Screen>
   );
 }
 
@@ -143,30 +228,22 @@ const askPassword = () =>
     ),
   );
 
-type TextButtonProps = { label: string; onPress: () => void; testID: string };
-
-function TextButton({ label, onPress, testID }: TextButtonProps) {
-  return (
-    <Pressable testID={testID} accessibilityRole="button" onPress={onPress}>
-      <Text style={styles.link}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  screen: { padding: 16, gap: 12 },
-  heading: { fontSize: 17, fontWeight: "600" },
-  themes: { gap: 12 },
-  theme: { borderWidth: 2, borderColor: "#d7dbe3", borderRadius: 14, padding: 12, gap: 8 },
-  chosen: { borderColor: "#3a5bd9" },
-  preview: { flexDirection: "row", gap: 4, padding: 6, borderRadius: 8, alignSelf: "flex-start" },
-  themeName: { fontSize: 16, fontWeight: "600" },
-  row: {
+  account: { gap: space.sm },
+  actionRow: { paddingVertical: space.sm },
+  caption: { marginHorizontal: space.lg },
+  footer: { marginHorizontal: space.xxl },
+  preview: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 4,
+    justifyContent: "center",
+    gap: space.xs,
+    padding: space.sm,
+    borderRadius: radius.card,
+    borderWidth: 2,
   },
-  label: { fontSize: 16 },
-  link: { color: "#3a5bd9", fontSize: 16 },
+  screen: { paddingTop: space.lg, gap: space.xl },
+  theme: { flex: 1, gap: space.sm },
+  themeName: { textAlign: "center" },
+  themes: { flexDirection: "row", gap: space.md },
+  themeSection: { marginHorizontal: space.lg, gap: space.sm },
 });

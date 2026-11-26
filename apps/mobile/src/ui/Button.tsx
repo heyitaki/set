@@ -8,6 +8,7 @@ export type ButtonProps = {
   title: string;
   onPress: NonNullable<PressableProps["onPress"]>;
   variant?: "primary" | "secondary" | "plain" | "destructive";
+  size?: "regular" | "small";
   disabled?: boolean;
   icon?: IconProps["name"];
   testID?: string;
@@ -19,6 +20,7 @@ export function Button({
   title,
   onPress,
   variant = "primary",
+  size = "regular",
   disabled = false,
   icon,
   testID,
@@ -46,6 +48,7 @@ export function Button({
       hitSlop={hitSlop}
       style={({ pressed }) => [
         styles.button,
+        size === "small" && styles.small,
         {
           alignSelf: inline ? "flex-start" : "stretch",
           backgroundColor,
@@ -54,7 +57,15 @@ export function Button({
       ]}
     >
       {icon && <Icon name={icon} color={color} />}
-      <Text style={[typography.headline, styles.title, { color }]}>{title}</Text>
+      <Text
+        style={[
+          size === "small" ? styles.smallTitle : typography.headline,
+          styles.title,
+          { color },
+        ]}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 }
@@ -71,5 +82,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: space.sm,
   },
+  small: { minHeight: 32, paddingHorizontal: 14, paddingVertical: space.xs },
+  smallTitle: { ...typography.subheadline, fontWeight: typography.headline.fontWeight },
   title: { flexShrink: 1, textAlign: "center" },
 });

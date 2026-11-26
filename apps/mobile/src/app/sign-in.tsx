@@ -1,7 +1,7 @@
 import * as AppleAuthentication from "expo-apple-authentication";
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { track } from "../analytics";
 import {
   clearPendingLink,
@@ -14,6 +14,8 @@ import {
   signInWithGoogle,
   signUpWithEmail,
 } from "../auth";
+import { APP_NAME } from "../config";
+import { Button, DARK, Input, radius, Screen, space, typography, useColors } from "../ui";
 
 const MESSAGES: Record<string, string> = {
   "auth/email-already-in-use": "That email already has an account. Sign in instead.",
@@ -31,6 +33,7 @@ const CONFLICT =
 
 /** req 25: Apple, Google, Facebook, and email+password, with provider-conflict linking. */
 export default function SignInScreen() {
+  const colors = useColors();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -69,34 +72,57 @@ export default function SignInScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.screen} keyboardShouldPersistTaps="handled">
+    <Screen contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Sign in" }} />
-      {message && (
-        <Text testID="sign-in-message" style={styles.message}>
-          {message}
+      <View style={styles.intro}>
+        <Text style={[typography.largeTitle, styles.center, { color: colors.label }]}>
+          {APP_NAME}
         </Text>
-      )}
+        <Text style={[typography.body, styles.center, { color: colors.secondaryLabel }]}>
+          Sign in to play with friends
+        </Text>
+      </View>
       <AppleAuthentication.AppleAuthenticationButton
         buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-        buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-        cornerRadius={10}
+        buttonStyle={
+          colors === DARK
+            ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+            : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+        }
+        cornerRadius={radius.cell}
         style={styles.apple}
         onPress={() => run("apple", signInWithApple)}
       />
       <Button
         testID="sign-in-google"
-        label="Sign in with Google"
+        title="Sign in with Google"
+        variant="secondary"
+        disabled={busy}
         onPress={() => run("google", signInWithGoogle)}
       />
       <Button
         testID="sign-in-facebook"
-        label="Sign in with Facebook"
+        title="Sign in with Facebook"
+        variant="secondary"
+        disabled={busy}
         onPress={() => run("facebook", signInWithFacebook)}
       />
-      <Text style={styles.or}>or with email</Text>
-      <TextInput
+      <View style={styles.divider}>
+        <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
+        <Text style={[typography.footnote, { color: colors.secondaryLabel }]}>or</Text>
+        <View style={[styles.hairline, { backgroundColor: colors.separator }]} />
+      </View>
+      {message && (
+        <Text
+          testID="sign-in-message"
+          style={[typography.footnote, styles.center, { color: colors.secondaryLabel }]}
+        >
+          {message}
+        </Text>
+      )}
+      <Input
         testID="email"
-        style={styles.input}
+        accessibilityLabel="Email"
         placeholder="Email"
         autoCapitalize="none"
         autoComplete="email"
@@ -104,58 +130,45 @@ export default function SignInScreen() {
         value={email}
         onChangeText={setEmail}
       />
-      <TextInput
+      <Input
         testID="password"
-        style={styles.input}
+        accessibilityLabel="Password"
         placeholder="Password"
         secureTextEntry
         value={password}
         onChangeText={setPassword}
       />
-      <View style={styles.row}>
-        <Button
-          testID="email-sign-in"
-          label="Sign in"
-          onPress={() => run("email", () => signInWithEmail(email, password))}
-        />
-        <Button
-          testID="email-sign-up"
-          label="Create account"
-          onPress={() => run("email", () => signUpWithEmail(email, password))}
-        />
-      </View>
-      <Pressable testID="forgot-password" accessibilityRole="button" onPress={reset}>
-        <Text style={styles.link}>Forgot password?</Text>
-      </Pressable>
-    </ScrollView>
-  );
-}
-
-type ButtonProps = { label: string; onPress: () => void; testID: string };
-
-function Button({ label, onPress, testID }: ButtonProps) {
-  return (
-    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={styles.button}>
-      <Text style={styles.buttonText}>{label}</Text>
-    </Pressable>
+      <Button
+        testID="email-sign-in"
+        title="Sign in"
+        disabled={busy}
+        onPress={() => run("email", () => signInWithEmail(email, password))}
+      />
+      <Button
+        testID="email-sign-up"
+        title="Create account"
+        variant="secondary"
+        disabled={busy}
+        onPress={() => run("email", () => signUpWithEmail(email, password))}
+      />
+      <Button testID="forgot-password" title="Forgot password?" variant="plain" onPress={reset} />
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  apple: { height: 46 },
-  button: {
-    alignItems: "center",
-    borderColor: "#3a5bd9",
-    borderRadius: 10,
-    borderWidth: 2,
+  apple: { height: 52 },
+  center: { textAlign: "center" },
+  divider: { flexDirection: "row", alignItems: "center", gap: space.md, marginVertical: space.sm },
+  hairline: { flex: 1, height: StyleSheet.hairlineWidth },
+  intro: { gap: space.sm, marginBottom: space.lg },
+  screen: {
     flexGrow: 1,
-    padding: 12,
+    justifyContent: "center",
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 420,
+    gap: space.md,
+    padding: space.lg,
   },
-  buttonText: { color: "#3a5bd9", fontSize: 16, fontWeight: "600" },
-  input: { borderColor: "#d7dbe3", borderRadius: 10, borderWidth: 1, fontSize: 16, padding: 12 },
-  link: { color: "#3a5bd9", fontSize: 15, textAlign: "center" },
-  message: { fontSize: 15, textAlign: "center" },
-  or: { color: "#6b7280", textAlign: "center" },
-  row: { flexDirection: "row", gap: 12 },
-  screen: { gap: 12, padding: 16 },
 });

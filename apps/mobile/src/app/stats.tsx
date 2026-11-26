@@ -1,7 +1,7 @@
 import { DRILL_ROUNDS, type WeaknessRow } from "@set/core";
-import { Link, Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
 import { useAccount } from "../account";
 import { LineChart } from "../components/LineChart";
@@ -9,17 +9,30 @@ import { PracticeCard } from "../components/PracticeCard";
 import { localDate } from "../db";
 import { formatMs, MODE_TITLES, typeName } from "../modes";
 import { type Stats, type TrendRow, useStats } from "../stats";
+import {
+  Button,
+  Icon,
+  LIGHT,
+  ListRow,
+  ListSection,
+  minTarget,
+  numeric,
+  radius,
+  Screen,
+  space,
+  typography,
+  useColors,
+} from "../ui";
 
 const TABS = ["Trends", "Weakness", "Multiplayer", "Activity"] as const;
 type Tab = (typeof TABS)[number];
 
 const EMPTY = "Play a game to start tracking";
-const BEST = "#222";
-const AVG = "#888";
 
 /** Reqs 31-34. Sign-in required; guests see the teaser (spec UI/UX). */
 export default function StatsScreen() {
   const account = useAccount();
+  const colors = useColors();
   const { error, stats } = useStats(account?.uid);
   const [tab, setTab] = useState<Tab>("Trends");
 
@@ -27,24 +40,31 @@ export default function StatsScreen() {
   if (!account) {
     body = (
       <View testID="stats-teaser" style={styles.center}>
-        <Text style={styles.line}>Sign in to see your stats</Text>
-        <Link testID="stats-sign-in" href="/sign-in" style={styles.link}>
-          Sign in
-        </Link>
+        <Icon name="chart.bar" size={40} color={colors.secondaryLabel} />
+        <Text style={[typography.body, styles.note, { color: colors.secondaryLabel }]}>
+          Sign in to see your stats
+        </Text>
+        <Button testID="stats-sign-in" title="Sign in" onPress={() => router.push("/sign-in")} />
       </View>
     );
   } else if (!stats) {
-    body = <Text style={styles.line}>{error ? "Couldn't load your stats" : "Loading…"}</Text>;
+    body = (
+      <View style={styles.center}>
+        <Text style={[typography.body, styles.note, { color: colors.secondaryLabel }]}>
+          {error ? "Couldn't load your stats" : "Loading…"}
+        </Text>
+      </View>
+    );
   } else {
     const Body = BODIES[tab];
     body = <Body stats={stats} />;
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <Stack.Screen options={{ title: "Stats" }} />
+    <Screen contentContainerStyle={styles.screen}>
+      <Stack.Screen options={{ title: "Stats", headerLargeTitle: true }} />
       {account && (
-        <View accessibilityRole="tablist" style={styles.tabs}>
+        <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: colors.fill }]}>
           {TABS.map((t) => (
             <Pressable
               key={t}
@@ -52,23 +72,41 @@ export default function StatsScreen() {
               accessibilityRole="tab"
               accessibilityState={{ selected: tab === t }}
               onPress={() => setTab(t)}
-              style={[styles.tab, tab === t && styles.tabOn]}
+              style={({ pressed }) => [
+                styles.tab,
+                { opacity: pressed ? 0.6 : 1 },
+                tab === t && [
+                  colors === LIGHT && styles.tabOn,
+                  { backgroundColor: colors.groupedCell, shadowColor: colors.label },
+                ],
+              ]}
             >
-              <Text style={tab === t ? styles.tabTextOn : undefined}>{t}</Text>
+              <Text style={[typography.subheadline, styles.note, { color: colors.label }]}>
+                {t}
+              </Text>
             </Pressable>
           ))}
         </View>
       )}
       {body}
-    </ScrollView>
+    </Screen>
   );
 }
 
-const Empty = () => (
-  <Text testID="stats-empty" style={styles.line}>
-    {EMPTY}
-  </Text>
-);
+function Empty() {
+  const colors = useColors();
+  return (
+    <View style={styles.center}>
+      <Icon name="chart.bar" size={40} color={colors.secondaryLabel} />
+      <Text
+        testID="stats-empty"
+        style={[typography.body, styles.note, { color: colors.secondaryLabel }]}
+      >
+        {EMPTY}
+      </Text>
+    </View>
+  );
+}
 
 type Metric = {
   avg: (r: TrendRow) => number | null;
@@ -122,6 +160,7 @@ const TRENDS: { metrics: Metric[]; mode: string; title: string }[] = [
 ];
 
 function Trends({ stats }: { stats: Stats }) {
+  const colors = useColors();
   const shown = TRENDS.map((t) => ({
     ...t,
     rows: stats.trends.filter((r) => r.mode === t.mode),
@@ -129,7 +168,9 @@ function Trends({ stats }: { stats: Stats }) {
   if (shown.length === 0) return <Empty />;
   return (
     <View testID="stats-trends" style={styles.section}>
-      <Text style={styles.legend}>Solid: best per day. Dashed: average per day.</Text>
+      <Text style={[typography.footnote, styles.inset, { color: colors.secondaryLabel }]}>
+        Solid: best per day. Dashed: average per day.
+      </Text>
       {shown.map((t) =>
         t.metrics.map((m) => {
           const best = t.rows.map(m.best);
@@ -137,21 +178,18 @@ function Trends({ stats }: { stats: Stats }) {
           const lastBest = best.at(-1);
           const lastAvg = avg.at(-1);
           return (
-            <View key={`${t.mode}-${m.label}`} testID={`trend-${t.mode}-${m.label}`}>
-              <Text style={styles.heading}>
-                {t.title}, {m.label}
-              </Text>
-              <LineChart
-                series={[
-                  { color: BEST, values: best },
-                  { color: AVG, dashed: true, values: avg },
-                ]}
-              />
-              <Text style={styles.small}>
-                {t.rows.at(-1)!.localDate}: best {lastBest == null ? "-" : m.format(lastBest)},
-                average {lastAvg == null ? "-" : m.format(lastAvg)}
-              </Text>
-            </View>
+            <ListSection key={`${t.mode}-${m.label}`} header={`${t.title}, ${m.label}`}>
+              <View testID={`trend-${t.mode}-${m.label}`} style={styles.chart}>
+                <LineChart
+                  series={[{ values: best }, { dashed: true, values: avg }]}
+                  format={m.format}
+                />
+                <Text style={[typography.caption1, { color: colors.secondaryLabel }]}>
+                  {t.rows.at(-1)!.localDate}: best {lastBest == null ? "-" : m.format(lastBest)},
+                  average {lastAvg == null ? "-" : m.format(lastAvg)}
+                </Text>
+              </View>
+            </ListSection>
           );
         }),
       )}
@@ -164,37 +202,56 @@ const secs = (n: number | null) => (n === null ? "-" : `${(n / 1000).toFixed(1)}
 
 /** Req 32: per-type take rates, weak flags, drill stats, and "Practice this". */
 function Weakness({ stats }: { stats: Stats }) {
+  const colors = useColors();
   const { overallRate, practice, rows } = stats.weakness;
   const shown = rows.filter((r) => r.opportunities > 0 || r.drillAccuracy !== null);
   if (shown.length === 0) return <Empty />;
   return (
     <View testID="stats-weakness" style={styles.section}>
-      <Text style={styles.line}>Overall take rate {pct(overallRate)}</Text>
+      <ListSection>
+        <ListRow
+          title="Overall take rate"
+          accessory={
+            <Text style={[typography.body, numeric, { color: colors.secondaryLabel }]}>
+              {pct(overallRate)}
+            </Text>
+          }
+        />
+      </ListSection>
       {practice.map((mask) => (
         <PracticeCard key={mask} mask={mask} />
       ))}
-      {shown.map((r) => (
-        <TypeRow key={r.mask} row={r} />
-      ))}
+      <ListSection>
+        {shown.map((r) => (
+          <TypeRow key={r.mask} row={r} />
+        ))}
+      </ListSection>
     </View>
   );
 }
 
 function TypeRow({ row: r }: { row: WeaknessRow }) {
   return (
-    <View testID={`weakness-${r.mask}`} style={styles.row}>
-      <Text style={styles.heading}>
-        {typeName(r.mask)}
-        {r.flagged ? " (weak)" : ""}
+    <ListRow
+      testID={`weakness-${r.mask}`}
+      title={`${typeName(r.mask)}${r.flagged ? " (weak)" : ""}`}
+      subtitle={
+        `Take rate ${pct(r.rate)} of ${r.opportunities} chances, ${secs(r.meanMs)} per take` +
+        (r.drillAccuracy !== null
+          ? `\nDrills ${pct(r.drillAccuracy)} correct, ${secs(r.drillMeanMs)} per answer`
+          : "")
+      }
+    />
+  );
+}
+
+function StatRow({ children, testID }: { children: string; testID?: string }) {
+  const colors = useColors();
+  return (
+    <View style={styles.row}>
+      <Text testID={testID} style={[typography.body, numeric, { color: colors.label }]}>
+        {children}
       </Text>
-      <Text style={styles.small}>
-        Take rate {pct(r.rate)} of {r.opportunities} chances, {secs(r.meanMs)} per take
-      </Text>
-      {r.drillAccuracy !== null && (
-        <Text style={styles.small}>
-          Drills {pct(r.drillAccuracy)} correct, {secs(r.drillMeanMs)} per answer
-        </Text>
-      )}
     </View>
   );
 }
@@ -205,17 +262,21 @@ function Multiplayer({ stats }: { stats: Stats }) {
   if (m.games === 0) return <Empty />;
   return (
     <View testID="stats-multiplayer" style={styles.section}>
-      <Text style={styles.line}>Games {m.games}</Text>
-      <Text style={styles.line}>Wins {m.wins}</Text>
-      <Text style={styles.line}>Sets per game {(m.setsPerGame ?? 0).toFixed(1)}</Text>
-      <Text testID="stats-rating" style={styles.line}>
-        Rating {m.rating ?? "-"}
-      </Text>
+      <ListSection>
+        <StatRow>{`Games ${m.games}`}</StatRow>
+        <StatRow>{`Wins ${m.wins}`}</StatRow>
+        <StatRow>{`Sets per game ${(m.setsPerGame ?? 0).toFixed(1)}`}</StatRow>
+        <StatRow testID="stats-rating">{`Rating ${m.rating ?? "-"}`}</StatRow>
+      </ListSection>
       {m.ratingHistory.length > 1 && (
-        <LineChart
-          testID="rating-history"
-          series={[{ color: BEST, values: m.ratingHistory.map((h) => h.rating) }]}
-        />
+        <ListSection>
+          <View style={styles.chart}>
+            <LineChart
+              testID="rating-history"
+              series={[{ values: m.ratingHistory.map((h) => h.rating) }]}
+            />
+          </View>
+        </ListSection>
       )}
     </View>
   );
@@ -224,11 +285,11 @@ function Multiplayer({ stats }: { stats: Stats }) {
 const DAY_MS = 86_400_000;
 const WEEKS = 52;
 const CELL = 11;
-const SHADES = ["#eee", "#c6e48b", "#7bc96f", "#239a3b", "#196127"];
-const shade = (games: number) => SHADES[Math.min(games, 4)];
 
 /** Req 34: games per local day over the last 52 weeks, one column per week. */
 function Activity({ stats }: { stats: Stats }) {
+  const colors = useColors();
+
   // yyyy-mm-dd parsed as UTC, so day arithmetic has no DST shifts.
   const today = Date.parse(`${localDate(new Date())}T00:00:00Z`);
   const start = today - (new Date(today).getUTCDay() + (WEEKS - 1) * 7) * DAY_MS;
@@ -240,26 +301,32 @@ function Activity({ stats }: { stats: Stats }) {
   if (total === 0) return <Empty />;
   return (
     <View testID="stats-activity" style={styles.section}>
-      <Text style={styles.line}>
-        {total} {total === 1 ? "game" : "games"} in the last year
-      </Text>
-      <Svg
-        testID="activity-heatmap"
-        width="100%"
-        height={7 * CELL}
-        viewBox={`0 0 ${WEEKS * CELL} ${7 * CELL}`}
-      >
-        {Array.from({ length: days }, (_, i) => (
-          <Rect
-            key={i}
-            x={Math.floor(i / 7) * CELL}
-            y={(i % 7) * CELL}
-            width={CELL - 2}
-            height={CELL - 2}
-            fill={shade(byDate.get(day(i)) ?? 0)}
-          />
-        ))}
-      </Svg>
+      <ListSection>
+        <StatRow>{`${total} ${total === 1 ? "game" : "games"} in the last year`}</StatRow>
+        <View style={styles.chart}>
+          <Svg
+            testID="activity-heatmap"
+            width="100%"
+            height={7 * CELL}
+            viewBox={`0 0 ${WEEKS * CELL} ${7 * CELL}`}
+          >
+            {Array.from({ length: days }, (_, i) => {
+              const games = byDate.get(day(i)) ?? 0;
+              return (
+                <Rect
+                  key={i}
+                  x={Math.floor(i / 7) * CELL}
+                  y={(i % 7) * CELL}
+                  width={CELL - 2}
+                  height={CELL - 2}
+                  fill={games === 0 ? colors.fill : colors.label}
+                  fillOpacity={games === 0 ? 1 : Math.min(games, 4) / 4}
+                />
+              );
+            })}
+          </Svg>
+        </View>
+      </ListSection>
     </View>
   );
 }
@@ -272,17 +339,36 @@ const BODIES: Record<Tab, (p: { stats: Stats }) => React.ReactNode> = {
 };
 
 const styles = StyleSheet.create({
-  center: { alignItems: "center", gap: 12, paddingTop: 48 },
-  heading: { fontSize: 16, fontWeight: "600" },
-  legend: { color: "#666", fontSize: 13 },
-  line: { fontSize: 16 },
-  link: { fontSize: 18, fontWeight: "600" },
-  row: { gap: 2 },
-  screen: { gap: 16, padding: 16 },
-  section: { gap: 16 },
-  small: { color: "#444", fontSize: 13 },
-  tab: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  tabOn: { backgroundColor: "#222" },
-  tabTextOn: { color: "#fff" },
-  tabs: { flexDirection: "row", justifyContent: "space-between" },
+  center: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: space.md,
+    padding: space.xl,
+  },
+  chart: { padding: space.lg, gap: space.sm },
+  inset: { marginHorizontal: space.lg },
+  note: { textAlign: "center" },
+  row: {
+    minHeight: 52,
+    justifyContent: "center",
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+  },
+  screen: { flexGrow: 1, paddingTop: space.lg },
+  section: { gap: space.lg },
+  tab: {
+    borderRadius: radius.control,
+    flex: 1,
+    minHeight: minTarget,
+    padding: space.sm,
+    justifyContent: "center",
+  },
+  tabOn: { shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3 },
+  tabs: {
+    flexDirection: "row",
+    borderRadius: radius.control,
+    padding: space.xs,
+    marginHorizontal: space.lg,
+  },
 });

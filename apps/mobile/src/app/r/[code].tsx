@@ -210,7 +210,6 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
                 testID="team-mode"
                 accessibilityLabel="Teams"
                 value={room.teams !== null}
-                trackColor={{ true: colors.secondaryLabel }}
                 onValueChange={(on) => {
                   setMoving(null);
                   room.send({ on, type: "team_mode" });
