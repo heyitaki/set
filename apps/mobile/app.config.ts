@@ -17,6 +17,7 @@ const config: ExpoConfig = {
   slug: "set",
   scheme: SCHEME,
   version: "1.0.0",
+  icon: "./assets/icon.png",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   ios: {
