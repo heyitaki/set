@@ -1,19 +1,21 @@
 import { CODE_ALPHABET } from "@set/core";
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import { Board } from "../../components/Board";
-import { Card } from "../../components/Card";
 import { IsSetDrill, ThirdCardDrill } from "../../components/Drill";
+import { FoundSets } from "../../components/FoundSets";
+import { GameHud } from "../../components/GameHud";
+import { GameSurface } from "../../components/GameSurface";
+import { GameToast } from "../../components/GameToast";
 import { track } from "../../analytics";
 import { currentUid } from "../../auth";
 import { type LocalResult, saveResult } from "../../db";
 import { useBoardGame } from "../../game/useBoardGame";
 import { type BoardMode, formatMs, isMode, MODE_TITLES, seedFor } from "../../modes";
 import { scheduleReminders } from "../../notifications";
-import { useSettings } from "../../settings";
 import { syncResults } from "../../sync";
-import { themeById } from "../../themes";
+import { useColors } from "../../ui";
 
 // A challenge id as the server issues it; any other `challenge` param is ignored, since the
 // server refuses a result carrying a malformed one.
@@ -38,7 +40,7 @@ export default function SoloScreen() {
   }>();
   const challengeId = challenge && CHALLENGE_RE.test(challenge) ? challenge : null;
   const [seed] = useState(() => (isMode(mode) ? seedFor(mode, given, mask) : null));
-  const theme = themeById(useSettings().theme);
+  const colors = useColors();
   useEffect(() => {
     if (isMode(mode) && seed) track("mode_started", { mode });
   }, [mode, seed]);
@@ -56,8 +58,15 @@ export default function SoloScreen() {
     router.replace(`/results/${r.id}`);
   };
   return (
-    <View style={[styles.screen, { backgroundColor: theme.page }]}>
-      <Stack.Screen options={{ title: MODE_TITLES[mode] }} />
+    <View style={{ flex: 1, backgroundColor: colors.groupedBackground }}>
+      <Stack.Screen
+        options={{
+          title: MODE_TITLES[mode],
+          headerShown: false,
+          statusBarHidden: true,
+          gestureEnabled: false,
+        }}
+      />
       {mode === "isset" ? (
         <IsSetDrill seed={seed} onFinish={onFinish} />
       ) : mode === "third" ? (
@@ -85,60 +94,21 @@ function BoardGame({ mode, seed, onFinish }: GameProps) {
         : `Sets ${game.takes}`;
 
   return (
-    <>
-      <View style={styles.header}>
-        <Text testID="game-clock" style={styles.stat}>
-          {clock}
-        </Text>
-        <Text testID="game-status" style={styles.stat}>
-          {status}
-        </Text>
-      </View>
+    <GameSurface>
+      <GameHud
+        status={status}
+        clock={clock}
+        notice={game.notice && <GameToast text={game.notice} testID="game-notice" />}
+      />
       <Board
         cards={game.board}
         selected={game.selected}
         lockoutUntil={game.lockoutUntil}
+        lastTake={game.lastTake}
+        lastMiss={game.lastMiss}
         onPressIn={game.tap}
       />
-      {game.notice && (
-        <Text testID="game-notice" style={styles.notice}>
-          {game.notice}
-        </Text>
-      )}
-      {game.k > 0 && <FoundSets sets={game.found} />}
-    </>
+      {game.k > 0 && <FoundSets sets={game.found} count={game.k} />}
+    </GameSurface>
   );
 }
-
-/** Req 9: the sets found so far, listed under the board. */
-function FoundSets({ sets }: { sets: number[][] }) {
-  const settings = useSettings();
-  const theme = themeById(settings.theme);
-  return (
-    <View testID="found-sets" style={styles.found}>
-      {sets.map((set) => (
-        <View key={set.join()} style={styles.foundSet}>
-          {set.map((id) => (
-            <Card
-              key={id}
-              id={id}
-              testID={`found-card-${id}`}
-              theme={theme}
-              colorblind={settings.colorblind}
-              width={44}
-            />
-          ))}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  found: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "center" },
-  foundSet: { flexDirection: "row", gap: 2 },
-  header: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 8 },
-  notice: { fontSize: 16, fontWeight: "600", textAlign: "center" },
-  screen: { flex: 1, padding: 16 },
-  stat: { fontSize: 18, fontVariant: ["tabular-nums"], fontWeight: "600" },
-});

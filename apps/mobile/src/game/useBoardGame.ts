@@ -23,12 +23,14 @@ interface Game {
   found: number[][];
   /** Find-all and daily: the number of sets on the fixed board (req 5). */
   k: number;
+  lastTake: { cards: number[]; n: number } | null;
+  lastMiss: { cards: number[]; n: number } | null;
   /** Elapsed ms of the last new take, 0 before the first. */
   lastTakeT: number;
   /** Elapsed ms at which the current lockout ends (req 12). */
   lockoutT: number;
   misses: number;
-  /** Set by a re-claim of a found set (req 9), cleared by the next tap. */
+  /** Set by a re-claim of a found set (req 9). */
   notice: string | null;
   over: boolean;
   selected: number[];
@@ -50,6 +52,8 @@ function newGame(mode: BoardMode, seed: string, trialMs: number | undefined): Ga
     events: [],
     found: [],
     k: fixed?.k ?? 0,
+    lastTake: null,
+    lastMiss: null,
     lastTakeT: 0,
     lockoutT: 0,
     misses: 0,
@@ -78,6 +82,9 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
   const [elapsed, setElapsed] = useState(0);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
+  const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
 
   const finish = (durationMs: number) => {
     if (g.over) return;
@@ -123,20 +130,27 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
     // The replay validator rejects a take under 400 ms after the last one or the start
     // (req 6); the tap is ignored rather than recording a log the server would reject.
     if (fresh && t - g.lastTakeT < MIN_TAKE_GAP_MS) return;
-    feedback.tap();
-    g.notice = null;
+    if (sel.length < 3) feedback.tap();
     g.selected = sel.length < 3 ? sel : [];
     if (sel.length === 3) {
       g.events.push({ cards: sel, t });
       if (!isSet(sel[0], sel[1], sel[2])) {
         g.misses++;
+        g.lastMiss = { cards: sel, n: g.misses };
         g.lockoutT = t + LOCKOUT_MS;
         feedback.miss();
       } else if (fixed && g.found.some((s) => sameSet(s, sel))) {
         // Legal, no penalty, and nothing changes (reqs 6, 9).
+        feedback.tap();
         g.notice = "Already found";
+        clearTimeout(noticeTimer.current);
+        noticeTimer.current = setTimeout(() => {
+          g.notice = null;
+          rerender();
+        }, 1200);
       } else {
         g.takes++;
+        g.lastTake = { cards: sel, n: g.takes };
         g.lastTakeT = t;
         feedback.set();
         if (fixed) {
@@ -157,6 +171,8 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
     elapsed,
     found: g.found,
     k: g.k,
+    lastTake: g.lastTake,
+    lastMiss: g.lastMiss,
     lockoutUntil: g.lockoutT > 0 ? g.t0 + g.lockoutT : undefined,
     misses: g.misses,
     notice: g.notice,

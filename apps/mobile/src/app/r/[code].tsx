@@ -6,11 +6,16 @@ import { api } from "../../api";
 import { Board } from "../../components/Board";
 import { Card } from "../../components/Card";
 import { FriendPicker, sentTo } from "../../components/FriendPicker";
+import { GameHud } from "../../components/GameHud";
+import { GameSurface } from "../../components/GameSurface";
+import { GameToast } from "../../components/GameToast";
+import { Scoreboard } from "../../components/Scoreboard";
 import { roomUrl } from "../../links";
 import { formatMs, typeName } from "../../modes";
 import { type GameOver, type PublicSeat, useRoom } from "../../room";
 import { useSettings } from "../../settings";
 import { themeById } from "../../themes";
+import { useColors } from "../../ui";
 
 /** A room by code or link (req 17). Multiplayer requires sign-in. */
 export default function RoomScreen() {
@@ -31,6 +36,8 @@ type RoomApi = ReturnType<typeof useRoom>;
 function Room({ code, uid }: { code: string; uid: string }) {
   const room = useRoom(code, uid);
   const theme = themeById(useSettings().theme);
+  const colors = useColors();
+  const playing = room.phase === "game" && !room.error;
   let body;
   if (room.error)
     body = (
@@ -42,9 +49,22 @@ function Room({ code, uid }: { code: string; uid: string }) {
   else if (room.phase === "lobby") body = <Lobby code={code} room={room} uid={uid} />;
   else body = <Text style={styles.center}>Connecting…</Text>;
   return (
-    <View style={[styles.screen, { backgroundColor: theme.page }]}>
-      <Stack.Screen options={{ title: `Room ${code}` }} />
-      {room.reconnecting && !room.error && (
+    <View
+      style={
+        playing
+          ? { flex: 1, backgroundColor: colors.groupedBackground }
+          : [styles.screen, { backgroundColor: theme.page }]
+      }
+    >
+      <Stack.Screen
+        options={{
+          title: `Room ${code}`,
+          headerShown: !playing,
+          statusBarHidden: playing,
+          gestureEnabled: !playing,
+        }}
+      />
+      {room.reconnecting && !room.error && room.phase !== "game" && (
         <Text testID="reconnecting" style={styles.banner}>
           Reconnecting…
         </Text>
@@ -182,30 +202,24 @@ function Game({ room, uid }: { room: RoomApi; uid: string }) {
         score: room.scores[s.uid] ?? 0,
       }));
   return (
-    <>
-      <View testID="scoreboard" style={styles.scores}>
-        {scoreRows.map((row) => (
-          <Text key={row.key} testID={`score-${row.key}`} style={styles.score}>
-            {row.label} {row.score}
-          </Text>
-        ))}
-        <Text style={styles.score}>Deck {room.deckLeft}</Text>
-      </View>
-      {/* Above the board, outside its container (Behavior notes). */}
-      <View style={styles.toastSlot}>
-        {room.toast && (
-          <Text testID="toast" style={styles.toast}>
-            {room.toast}
-          </Text>
-        )}
+    <GameSurface>
+      <GameHud status={`Deck ${room.deckLeft}`} />
+      <Scoreboard rows={scoreRows} />
+      <View pointerEvents="box-none" style={styles.gameMessages}>
+        {room.reconnecting && <GameToast text="Reconnecting…" testID="reconnecting" busy />}
+        {room.toast && <GameToast text={room.toast} testID="toast" />}
       </View>
       <Board
         cards={room.board}
         selected={room.selected}
         lockoutUntil={room.lockoutUntil}
+        lastTake={room.lastTake}
+        lastMiss={room.lastMiss}
+        uid={uid}
+        takeLabel={room.seats.find((s) => s.uid === room.lastTake?.by)?.username}
         onPressIn={room.reconnecting ? undefined : room.tap}
       />
-    </>
+    </GameSurface>
   );
 }
 
@@ -298,22 +312,12 @@ const styles = StyleSheet.create({
   },
   columnTitle: { fontWeight: "700" },
   columns: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "center" },
+  gameMessages: { alignItems: "center", minHeight: 28, gap: 4 },
   heading: { fontSize: 16, fontWeight: "700", marginTop: 8 },
   lobby: { alignItems: "center", gap: 12, padding: 16 },
   postGame: { ...StyleSheet.absoluteFill },
   row: { alignItems: "center", flexDirection: "row", gap: 8 },
-  score: { fontSize: 16, fontVariant: ["tabular-nums"], fontWeight: "600" },
-  scores: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "center" },
   screen: { flex: 1, padding: 16 },
   time: { fontVariant: ["tabular-nums"], width: 56 },
   title: { fontSize: 24, fontWeight: "700" },
-  toast: {
-    backgroundColor: "#333",
-    borderRadius: 16,
-    color: "#fff",
-    overflow: "hidden",
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-  },
-  toastSlot: { alignItems: "center", height: 36, justifyContent: "center" },
 });

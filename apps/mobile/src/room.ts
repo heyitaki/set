@@ -29,6 +29,8 @@ interface RoomView {
   error: string | null;
   gameOver: GameOver | null;
   host: string | null;
+  lastTake: { by: string; cards: number[]; n: number } | null;
+  lastMiss: { cards: number[]; n: number } | null;
   /** `performance.now()` the player's lockout ends at (req 12). */
   lockoutUntil?: number;
   /** Seq of the claim awaiting its `claim_result`, if any. */
@@ -50,6 +52,8 @@ const initial = (): RoomView => ({
   error: null,
   gameOver: null,
   host: null,
+  lastTake: null,
+  lastMiss: null,
   pending: null,
   phase: null,
   reconnecting: false,
@@ -85,6 +89,7 @@ export function useRoom(code: string, uid: string) {
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   const socket = useRef<PartySocket>(null);
   const seq = useRef(0);
+  const pendingCards = useRef<number[]>([]);
   /** Last broadcast `v`; null until a `room_state` syncs this connection. */
   const lastV = useRef<number | null>(null);
   const joined = useRef(false);
@@ -120,12 +125,16 @@ export function useRoom(code: string, uid: string) {
         if (m.result === "ok") feedback.set();
         else if (m.result === "too_slow") showToast("Too slow");
         else {
-          if (m.result === "invalid") feedback.miss();
+          if (m.result === "invalid") {
+            r.lastMiss = { cards: pendingCards.current, n: (r.lastMiss?.n ?? 0) + 1 };
+            feedback.miss();
+          }
           r.lockoutUntil =
             m.result === "invalid"
               ? performance.now() + LOCKOUT_MS
               : localDeadline(m.lockout_until!);
         }
+        pendingCards.current = [];
         return;
       }
       if (m.type === "room_state") {
@@ -137,6 +146,7 @@ export function useRoom(code: string, uid: string) {
         // cards would otherwise stay selected with nothing in flight.
         r.selected = r.pending === null ? r.selected.filter((c) => m.board.includes(c)) : [];
         r.pending = null;
+        pendingCards.current = [];
         r.board = m.board;
         r.deckLeft = m.deck_left;
         r.host = m.host;
@@ -164,6 +174,7 @@ export function useRoom(code: string, uid: string) {
           r.gameOver = { breakdown: m.breakdown, ratings: m.ratings };
           r.selected = [];
           r.pending = null;
+          pendingCards.current = [];
           const me = m.breakdown.players.find((p) => p.uid === uid);
           if (me) saveMultiplayerGame({ rank: me.rank, sets: me.sets });
           track("match_finished", { rank: me?.rank ?? 0, sets: me?.sets ?? 0 });
@@ -175,6 +186,7 @@ export function useRoom(code: string, uid: string) {
           r.teams = m.teams;
           return;
         case "set_taken":
+          r.lastTake = { by: m.by, cards: m.cards, n: (r.lastTake?.n ?? 0) + 1 };
           // Req 20: a taken card in the selection clears the whole selection.
           if (r.selected.some((c) => m.cards.includes(c))) r.selected = [];
           r.board = m.board;
@@ -215,6 +227,7 @@ export function useRoom(code: string, uid: string) {
     r.selected = r.selected.includes(id) ? r.selected.filter((c) => c !== id) : [...r.selected, id];
     if (r.selected.length === 3) {
       r.pending = ++seq.current;
+      pendingCards.current = [...r.selected];
       send({ cards: r.selected, seq: r.pending, type: "claim" });
     }
     rerender();

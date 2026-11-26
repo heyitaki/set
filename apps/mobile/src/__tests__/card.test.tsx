@@ -42,13 +42,13 @@ test("striped symbols each reference their own stripe pattern", async () => {
 
 test("board lays portrait cards 3x4 and widens the grid to fit", () => {
   // Phone: 12 cards fill a 3x4 grid's width.
-  expect(boardLayout(358, 800, 12)).toEqual({ cols: 3, cardW: (358 - 16) / 3 });
+  expect(boardLayout(358, 800, 12)).toEqual({ cols: 3, cardW: (358 - 20) / 3 });
   // 21 cards fit within the area on more columns.
   const { cols, cardW } = boardLayout(358, 560, 21);
   expect(cols).toBeGreaterThan(3);
   const rows = Math.ceil(21 / cols);
-  expect(cols * cardW + (cols - 1) * 8).toBeLessThanOrEqual(358.0001);
-  expect(rows * cardW * CARD_RATIO + (rows - 1) * 8).toBeLessThanOrEqual(560.0001);
+  expect(cols * cardW + (cols - 1) * 10).toBeLessThanOrEqual(358.0001);
+  expect(rows * cardW * CARD_RATIO + (rows - 1) * 10).toBeLessThanOrEqual(560.0001);
   // iPad scales up.
   expect(boardLayout(800, 1400, 12).cardW).toBeGreaterThan(200);
 });

@@ -7,6 +7,11 @@ import { getSettings } from "./settings";
 const SOUNDS = { miss: missSound, set: setSound };
 const players: Partial<Record<keyof typeof SOUNDS, AudioPlayer>> = {};
 
+export function preloadFeedback(): void {
+  players.miss ??= createAudioPlayer(SOUNDS.miss);
+  players.set ??= createAudioPlayer(SOUNDS.set);
+}
+
 function play(name: keyof typeof SOUNDS): void {
   if (!getSettings().sounds) return;
   const p = (players[name] ??= createAudioPlayer(SOUNDS[name]));
@@ -23,9 +28,15 @@ export const feedback = {
     play("miss");
   },
   set(): void {
-    if (getSettings().haptics)
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     play("set");
+    if (!getSettings().haptics) return;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setTimeout(() => {
+      if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }, 45);
+    setTimeout(() => {
+      if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    }, 90);
   },
   tap(): void {
     if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

@@ -1,39 +1,95 @@
+import { LOCKOUT_MS } from "@set/core";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  ReduceMotion,
+  useAnimatedProps,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import Svg, { Circle } from "react-native-svg";
+import { numeric, typography, useColors } from "../ui";
 
-/**
- * Req 12's 3 s lockout: dims the board with a countdown until `until`, a
- * `performance.now()` timestamp. It covers the cards, so it also swallows taps.
- * Remount it (key on `until`) for each new lockout.
- */
-export function LockoutOverlay({ until }: { until: number }) {
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const CIRCUMFERENCE = 2 * Math.PI * 33;
+
+/** The blocker ends at the deadline even while its visual layer fades out. */
+export function LockoutOverlay({ until, delay = 0 }: { until: number; delay?: number }) {
+  const colors = useColors();
   const [now, setNow] = useState(() => performance.now());
+  const progress = useSharedValue(Math.max(0, until - now) / LOCKOUT_MS);
   useEffect(() => {
-    const id = setInterval(() => {
-      const t = performance.now();
-      setNow(t);
-      if (t >= until) clearInterval(id);
-    }, 100);
-    return () => clearInterval(id);
-  }, [until]);
+    const remaining = Math.max(0, until - performance.now());
+    progress.value = withTiming(0, {
+      duration: remaining,
+      easing: Easing.linear,
+      reduceMotion: ReduceMotion.Never,
+    });
+    const interval = setInterval(() => setNow(performance.now()), 100);
+    const timer = setTimeout(() => {
+      clearInterval(interval);
+      setNow(until);
+    }, remaining);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(timer);
+    };
+  }, [progress, until]);
+  const arc = useAnimatedProps(() => ({
+    strokeDashoffset: CIRCUMFERENCE * (1 - progress.value),
+  }));
+  const active = now < until;
 
-  if (now >= until) return null;
   return (
-    <View testID="lockout-overlay" style={styles.overlay}>
-      <Text accessibilityLiveRegion="polite" style={styles.count}>
-        {Math.ceil((until - now) / 1000)}
-      </Text>
+    <View pointerEvents={active ? "auto" : "none"} style={styles.overlay}>
+      {active && (
+        <Animated.View
+          testID="lockout-overlay"
+          entering={FadeIn.duration(120).delay(delay).reduceMotion(ReduceMotion.Never)}
+          exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.Never)}
+          style={styles.overlay}
+        >
+          <View style={styles.ring}>
+            <Svg width={72} height={72} style={StyleSheet.absoluteFill}>
+              <Circle
+                cx={36}
+                cy={36}
+                r={33}
+                fill="none"
+                stroke={colors.separator}
+                strokeWidth={3}
+              />
+              <AnimatedCircle
+                cx={36}
+                cy={36}
+                r={33}
+                fill="none"
+                stroke={colors.label}
+                strokeWidth={3}
+                strokeLinecap="round"
+                strokeDasharray={[CIRCUMFERENCE, CIRCUMFERENCE]}
+                rotation={-90}
+                origin="36, 36"
+                animatedProps={arc}
+              />
+            </Svg>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[typography.title2, numeric, { color: colors.label }]}
+            >
+              {Math.ceil((until - now) / 1000)}
+            </Text>
+          </View>
+        </Animated.View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  count: { color: "#fff", fontSize: 64, fontWeight: "700" },
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.45)",
-    borderRadius: 12,
-    justifyContent: "center",
-  },
+  overlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
+  ring: { width: 72, height: 72, alignItems: "center", justifyContent: "center" },
 });

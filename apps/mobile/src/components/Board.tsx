@@ -1,25 +1,29 @@
-import { type ReactNode, useState } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PixelRatio, View, useWindowDimensions } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeOut,
   LinearTransition,
+  ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import { useSettings } from "../settings";
 import { themeById } from "../themes";
+import { space } from "../ui";
 import { CARD_RATIO, Card } from "./Card";
+import { CardMotion } from "./CardMotion";
 import { LockoutOverlay } from "./LockoutOverlay";
+import { type Take, type TakeSnapshot, TakeGhosts } from "./TakeGhosts";
 
-const GAP = 8;
-const ANIM_MS = 150;
+const GAP = 10;
 
 /**
- * Grid for portrait cards (req 36): the column count (3+) that gives the
- * biggest cards. A 12-card phone board lands on 3x4; 15-21 cards widen the
- * grid instead of shrinking into 7 thin rows. Always reserves at least 4 rows.
+ * Choose 3-7 columns for the largest portrait cards, reserving at least four rows.
+ * A phone board with 12 cards lands on 3x4; denser boards can widen instead of
+ * shrinking into seven thin rows.
  */
 export function boardLayout(
   width: number,
@@ -38,75 +42,177 @@ export function boardLayout(
   return best;
 }
 
-/**
- * Req 37's 150 ms animations on the UI thread: selection scale, deal
- * (entering), set taken (exiting), and compaction (layout). Reduce Motion
- * turns all of them off.
- */
-function Slot({ selected, children }: { selected: boolean; children: ReactNode }) {
-  const reduce = useReducedMotion();
-  const style = useAnimatedStyle(
-    () => ({
-      transform: [{ scale: withTiming(selected ? 0.94 : 1, { duration: reduce ? 0 : ANIM_MS }) }],
-    }),
-    [selected, reduce],
-  );
-  return (
-    <Animated.View
-      entering={reduce ? undefined : FadeIn.duration(ANIM_MS)}
-      exiting={reduce ? undefined : FadeOut.duration(ANIM_MS)}
-      layout={reduce ? undefined : LinearTransition.duration(ANIM_MS)}
-      style={style}
-    >
-      {children}
-    </Animated.View>
-  );
-}
-
 type Props = {
   cards: number[];
-  /** `performance.now()` timestamp the wrong-claim lockout ends at (req 12). */
+  /** `performance.now()` timestamp when the wrong-claim lockout ends, independent of animation. */
   lockoutUntil?: number;
   selected?: number[];
   onPressIn?: (id: number) => void;
+  lastTake?: Take | null;
+  lastMiss?: { cards: number[]; n: number } | null;
+  uid?: string;
+  takeLabel?: string;
 };
 
-export function Board({ cards, lockoutUntil, selected = [], onPressIn }: Props) {
+export function Board({
+  cards,
+  lockoutUntil,
+  selected = [],
+  onPressIn,
+  lastTake,
+  lastMiss,
+  uid,
+  takeLabel,
+}: Props) {
   const settings = useSettings();
   const theme = themeById(settings.theme);
   const window = useWindowDimensions();
-  // Window-based guess until the first layout pass reports the real area.
-  const [area, setArea] = useState({ width: window.width - 32, height: window.height * 0.7 });
-  const { cols, cardW } = boardLayout(area.width, area.height, cards.length);
+  const reduce = useReducedMotion();
+  const [area, setArea] = useState({
+    width: window.width - 2 * space.md,
+    height: window.height * 0.7,
+  });
+  const layout = boardLayout(area.width, area.height, cards.length);
+  const cols = layout.cols;
+  // One pixel under the exact fit: three cards that fill the row exactly can round past it
+  // and wrap the third card to the next line.
+  const cardW = (Math.floor(layout.cardW * PixelRatio.get()) - 1) / PixelRatio.get();
+  const previous = useRef({ cards, cols, cardW, area, n: lastTake?.n });
+  const [ghosts, setGhosts] = useState<TakeSnapshot[]>([]);
+  const [miss, setMiss] = useState<Props["lastMiss"]>(null);
+  const seenMiss = useRef(lastMiss?.n);
+  const opacity = useSharedValue(1);
+  const lockout = useRef({ until: lockoutUntil, missN: lastMiss?.n, delay: 0 });
+  const lockoutDelay = reduce
+    ? 0
+    : lockoutUntil !== lockout.current.until
+      ? lastMiss && lastMiss.n !== lockout.current.missN
+        ? 260
+        : 0
+      : lockout.current.delay;
+
+  useLayoutEffect(() => {
+    lockout.current = { until: lockoutUntil, missN: lastMiss?.n, delay: lockoutDelay };
+  }, [lastMiss?.n, lockoutDelay, lockoutUntil]);
+
+  useLayoutEffect(() => {
+    const prev = previous.current;
+    if (lastTake && lastTake.n !== prev.n) {
+      const width = prev.cols * prev.cardW + (prev.cols - 1) * GAP;
+      const rows = Math.ceil(prev.cards.length / prev.cols);
+      const height = rows * prev.cardW * CARD_RATIO + (rows - 1) * GAP;
+      const slots = lastTake.cards.flatMap((id) => {
+        const index = prev.cards.indexOf(id);
+        return index < 0
+          ? []
+          : [
+              {
+                id,
+                width: prev.cardW,
+                x: (prev.area.width - width) / 2 + (index % prev.cols) * (prev.cardW + GAP),
+                y:
+                  (prev.area.height - height) / 2 +
+                  Math.floor(index / prev.cols) * (prev.cardW * CARD_RATIO + GAP),
+              },
+            ];
+      });
+      if (slots.length) {
+        setGhosts((active) => [
+          ...active,
+          { n: lastTake.n, own: !lastTake.by || lastTake.by === uid, label: takeLabel, slots },
+        ]);
+      }
+    }
+    previous.current = { cards, cols, cardW, area, n: lastTake?.n };
+  }, [area, cards, cardW, cols, lastTake, takeLabel, uid]);
+
+  useEffect(() => {
+    if (!lastMiss || lastMiss.n === seenMiss.current) return;
+    seenMiss.current = lastMiss.n;
+    setMiss(lastMiss);
+    const timer = setTimeout(() => setMiss(null), reduce ? 120 : 260);
+    return () => clearTimeout(timer);
+  }, [lastMiss, reduce]);
+
+  useEffect(() => {
+    const remaining = (lockoutUntil ?? 0) - performance.now();
+    const timing = { duration: 120, reduceMotion: ReduceMotion.Never };
+    opacity.value =
+      remaining <= 0
+        ? withTiming(1, timing)
+        : withDelay(
+            lockoutDelay,
+            withSequence(
+              withTiming(0.35, timing),
+              withDelay(Math.max(0, remaining - lockoutDelay - 120), withTiming(1, timing)),
+            ),
+          );
+  }, [lockoutDelay, lockoutUntil, opacity]);
+  const dim = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  const removeGhosts = useCallback(
+    (n: number) => setGhosts((active) => active.filter((g) => g.n !== n)),
+    [],
+  );
 
   return (
     <View
-      style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+      style={{
+        flex: 1,
+        marginHorizontal: space.md,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
       onLayout={(e) => setArea(e.nativeEvent.layout)}
     >
-      <View
+      <Animated.View
         testID="board"
-        style={{
-          width: cols * cardW + (cols - 1) * GAP,
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: GAP,
-        }}
+        layout={reduce ? undefined : LinearTransition.duration(200)}
+        style={[
+          {
+            width: cols * cardW + (cols - 1) * GAP,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: GAP,
+          },
+          dim,
+        ]}
       >
-        {cards.map((id) => (
-          <Slot key={id} selected={selected.includes(id)}>
-            <Card
-              id={id}
-              theme={theme}
-              colorblind={settings.colorblind}
-              width={cardW}
+        {cards.map((id, index) => {
+          const prev = previous.current;
+          const takenSlot = lastTake?.cards.indexOf(prev.cards[index]) ?? -1;
+          const replacing = lastTake && lastTake.n !== prev.n && !prev.cards.includes(id);
+          return (
+            <CardMotion
+              key={id}
               selected={selected.includes(id)}
-              onPressIn={onPressIn && (() => onPressIn(id))}
-            />
-          </Slot>
-        ))}
-        {lockoutUntil !== undefined && <LockoutOverlay key={lockoutUntil} until={lockoutUntil} />}
-      </View>
+              miss={miss?.cards.includes(id) ? miss.n : 0}
+              delay={replacing ? 80 + Math.max(0, takenSlot) * 35 : index * 18}
+            >
+              <Card
+                id={id}
+                theme={theme}
+                colorblind={settings.colorblind}
+                width={cardW}
+                selected={selected.includes(id)}
+                onPressIn={onPressIn && (() => onPressIn(id))}
+              />
+            </CardMotion>
+          );
+        })}
+      </Animated.View>
+      {/* Visual copies never hold removed cards in the interactive board. */}
+      {ghosts.map((take) => (
+        <TakeGhosts
+          key={take.n}
+          take={take}
+          theme={theme}
+          colorblind={settings.colorblind}
+          onDone={removeGhosts}
+        />
+      ))}
+      {lockoutUntil !== undefined && (
+        <LockoutOverlay key={lockoutUntil} until={lockoutUntil} delay={lockoutDelay} />
+      )}
     </View>
   );
 }
