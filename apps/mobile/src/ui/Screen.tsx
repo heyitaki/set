@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { ScrollView, type StyleProp, type ViewStyle } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useColors } from "./colors";
 import { space } from "./spacing";
 
@@ -9,23 +9,42 @@ export type ScreenProps = {
   plain?: boolean;
   testID?: string;
   contentContainerStyle?: StyleProp<ViewStyle>;
+  footer?: ReactNode;
 };
 
-export function Screen({ children, plain = false, testID, contentContainerStyle }: ScreenProps) {
+export function Screen({
+  children,
+  plain = false,
+  testID,
+  contentContainerStyle,
+  footer,
+}: ScreenProps) {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
 
   return (
-    <ScrollView
+    <View
       testID={testID}
-      contentInsetAdjustmentBehavior="automatic"
       style={{ flex: 1, backgroundColor: plain ? colors.background : colors.groupedBackground }}
-      contentContainerStyle={[
-        { gap: space.lg, paddingBottom: insets.bottom },
-        contentContainerStyle,
-      ]}
     >
-      {children}
-    </ScrollView>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+        style={{ flex: 1 }}
+        contentContainerStyle={[{ gap: space.lg, paddingBottom: space.lg }, contentContainerStyle]}
+      >
+        {children}
+      </ScrollView>
+      {footer && (
+        <SafeAreaView
+          edges={{ bottom: "maximum" }}
+          style={{
+            gap: space.md,
+            padding: space.lg,
+          }}
+        >
+          {footer}
+        </SafeAreaView>
+      )}
+    </View>
   );
 }

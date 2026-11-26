@@ -150,7 +150,7 @@ test("home shows the streak and the weakest-type practice card", async () => {
   await act(async () => mockAuthState.setUser("me"));
   await render(<Home />);
   await flush();
-  expect(screen.getByTestId("home-streak")).toHaveTextContent("0 day streak");
+  expect(screen.queryByTestId("home-streak")).toBeNull();
   expect(screen.getByTestId("practice-1")).toBeTruthy();
   expect(screen.getByText("Practice your weakest type")).toBeTruthy();
 

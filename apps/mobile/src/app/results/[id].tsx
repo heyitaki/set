@@ -1,10 +1,17 @@
-import { Link, Redirect, router, Stack, useLocalSearchParams } from "expo-router";
+import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { parseSeed } from "@set/core";
+import { StyleSheet, Text, View } from "react-native";
+import Animated, {
+  FadeIn,
+  ReduceMotion,
+  useReducedMotion,
+  withSpring,
+} from "react-native-reanimated";
+import { compareResults, parseSeed } from "@set/core";
 import { createChallengeFromResult, openSend, requireSignIn } from "../../challenges";
 import { getResult, personalBest } from "../../db";
 import { bestDelta, formatScore, MODE_TITLES, playHref } from "../../modes";
+import { Button, Icon, numeric, Screen, space, typography, useColors } from "../../ui";
 
 /**
  * Results after every solo mode: score, personal-best delta, Share as challenge, Play again
@@ -17,10 +24,20 @@ export default function ResultsScreen() {
     return r && { best: personalBest(r.mode, r.id), r };
   });
   const [error, setError] = useState("");
+  const colors = useColors();
+  const reduce = useReducedMotion();
   if (!data) return <Redirect href="/" />;
   const { best, r } = data;
+  const newBest = best !== null && compareResults(r.mode, r, best) < 0;
+  const scoreIn = () => {
+    "worklet";
+    return {
+      initialValues: { transform: [{ scale: 0.9 }] },
+      animations: { transform: [{ scale: withSpring(1, { damping: 18, stiffness: 300 }) }] },
+    };
+  };
 
-  // req 15: reuses this result's seed and enters it; the daily cannot be a challenge.
+  // Req 15: reuses this result's seed and enters it; the daily cannot be a challenge.
   const share = async () => {
     if (!requireSignIn()) return;
     setError("");
@@ -32,56 +49,83 @@ export default function ResultsScreen() {
   };
 
   return (
-    <View style={styles.screen}>
-      <Stack.Screen options={{ title: MODE_TITLES[r.mode] }} />
-      <Text testID="result-score" style={styles.score}>
+    <Screen
+      contentContainerStyle={styles.content}
+      footer={
+        <>
+          {error !== "" && (
+            <Text
+              testID="result-error"
+              style={[typography.footnote, styles.center, { color: colors.destructive }]}
+            >
+              {error}
+            </Text>
+          )}
+          <Button
+            testID="play-again"
+            title="Play again"
+            onPress={() => router.replace(playHref(r.mode, parseSeed(r.seed)?.targetMask))}
+          />
+          {r.mode !== "daily" && (
+            <Button
+              testID="share-as-challenge"
+              title="Share as challenge"
+              variant="secondary"
+              icon="square.and.arrow.up"
+              onPress={share}
+            />
+          )}
+          {r.challengeId && (
+            <Button
+              testID="result-leaderboard"
+              title="Challenge leaderboard"
+              variant="plain"
+              onPress={() => router.push(`/c/${r.challengeId}`)}
+            />
+          )}
+        </>
+      }
+    >
+      <Stack.Screen options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+      <Text style={[typography.subheadline, styles.center, { color: colors.secondaryLabel }]}>
+        {MODE_TITLES[r.mode]}
+      </Text>
+      <Animated.Text
+        testID="result-score"
+        entering={
+          newBest && !reduce ? scoreIn : FadeIn.duration(180).reduceMotion(ReduceMotion.Never)
+        }
+        style={[typography.largeTitle, numeric, styles.score, { color: colors.label }]}
+      >
         {formatScore(r.mode, r)}
-      </Text>
-      <Text testID="result-delta" style={styles.line}>
-        {bestDelta(r.mode, r, best)}
-      </Text>
-      <Text style={styles.line}>
+      </Animated.Text>
+      <View style={styles.delta}>
+        {newBest && <Icon name="checkmark.seal.fill" />}
+        <Text
+          testID="result-delta"
+          style={[typography.headline, styles.deltaText, { color: colors.label }]}
+        >
+          {bestDelta(r.mode, r, best)}
+        </Text>
+      </View>
+      <Text style={[typography.body, styles.center, { color: colors.secondaryLabel }]}>
         {r.meanMs === null
           ? `${r.misses} ${r.misses === 1 ? "miss" : "misses"}`
           : `${Math.round(r.meanMs)} ms per answer`}
       </Text>
-      {r.challengeId && (
-        <Link testID="result-leaderboard" href={`/c/${r.challengeId}`} style={styles.line}>
-          Challenge leaderboard
-        </Link>
-      )}
-      {r.mode !== "daily" && (
-        <Pressable
-          testID="share-as-challenge"
-          accessibilityRole="button"
-          onPress={share}
-          style={styles.secondary}
-        >
-          <Text style={styles.line}>Share as challenge</Text>
-        </Pressable>
-      )}
-      {error !== "" && (
-        <Text testID="result-error" style={styles.line}>
-          {error}
-        </Text>
-      )}
-      <Pressable
-        testID="play-again"
-        accessibilityRole="button"
-        onPress={() => router.replace(playHref(r.mode, parseSeed(r.seed)?.targetMask))}
-        style={styles.button}
-      >
-        <Text style={styles.buttonText}>Play again</Text>
-      </Pressable>
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { backgroundColor: "#222", borderRadius: 12, marginTop: 24, padding: 16 },
-  buttonText: { color: "#fff", fontSize: 18, fontWeight: "600", textAlign: "center" },
-  line: { fontSize: 18 },
-  secondary: { borderColor: "#222", borderRadius: 12, borderWidth: 1, marginTop: 24, padding: 14 },
-  score: { fontSize: 48, fontVariant: ["tabular-nums"], fontWeight: "700" },
-  screen: { alignItems: "center", flex: 1, gap: 8, justifyContent: "center", padding: 24 },
+  center: { textAlign: "center" },
+  content: {
+    flexGrow: 1,
+    justifyContent: "center",
+    padding: space.xl,
+    gap: space.md,
+  },
+  delta: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: space.sm },
+  deltaText: { flexShrink: 1, textAlign: "center" },
+  score: { fontSize: 56, lineHeight: 68, textAlign: "center" },
 });

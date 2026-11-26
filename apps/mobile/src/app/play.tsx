@@ -1,10 +1,11 @@
 import { CODE_ALPHABET } from "@set/core";
 import { Redirect, router, Stack } from "expo-router";
 import { useState } from "react";
-import { Button, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput } from "react-native";
 import { useAccount } from "../account";
 import { track } from "../analytics";
 import { api } from "../api";
+import { Button, numeric, radius, Screen, space, typography, useColors } from "../ui";
 
 const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{4}$`);
 
@@ -14,6 +15,7 @@ export default function PlayScreen() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const colors = useColors();
   // undefined: Firebase has not restored the session yet; redirecting now would drop the link.
   if (account === undefined) return null;
   if (!account) return <Redirect href="/sign-in" />;
@@ -33,43 +35,59 @@ export default function PlayScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <Screen contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Play with friends" }} />
-      <Button testID="create-room" title="Create room" disabled={busy} onPress={create} />
-      <Text style={styles.or}>or join with a code</Text>
+      <Button
+        testID="create-room"
+        title="Create room"
+        icon="plus"
+        disabled={busy}
+        onPress={create}
+      />
+      <Text style={[typography.subheadline, styles.center, { color: colors.secondaryLabel }]}>
+        or join with a code
+      </Text>
       <TextInput
         testID="room-code-input"
-        style={styles.input}
+        accessibilityLabel="Room code"
+        style={[
+          typography.title1,
+          numeric,
+          styles.input,
+          { backgroundColor: colors.groupedCell, color: colors.label },
+        ]}
         value={code}
         onChangeText={(t) => setCode(t.toUpperCase())}
         autoCapitalize="characters"
         autoCorrect={false}
         maxLength={4}
         placeholder="CODE"
+        placeholderTextColor={colors.tertiaryLabel}
+        selectionColor={colors.label}
       />
       <Button
         testID="join-room"
         title="Join"
+        variant="secondary"
         disabled={!CODE_RE.test(code)}
         onPress={() => router.push(`/r/${code}`)}
       />
-      {error && <Text style={styles.error}>{error}</Text>}
-    </View>
+      {error && (
+        <Text style={[typography.footnote, styles.center, { color: colors.destructive }]}>
+          {error}
+        </Text>
+      )}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  error: { color: "#c62828" },
+  center: { textAlign: "center" },
   input: {
-    borderColor: "#999",
-    borderRadius: 8,
-    borderWidth: 1,
-    fontSize: 32,
-    letterSpacing: 6,
-    padding: 8,
+    borderRadius: radius.control,
+    letterSpacing: 8,
+    padding: space.lg,
     textAlign: "center",
-    width: 160,
   },
-  or: { color: "#666" },
-  screen: { alignItems: "center", flex: 1, gap: 16, justifyContent: "center", padding: 24 },
+  screen: { flexGrow: 1, gap: space.xl, justifyContent: "center", padding: space.lg },
 });

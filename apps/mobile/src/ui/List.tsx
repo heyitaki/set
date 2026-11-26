@@ -1,5 +1,13 @@
 import { Children, Fragment, isValidElement, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type PressableProps } from "react-native";
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type PressableProps,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { useColors } from "./colors";
 import { Icon, type IconProps } from "./Icon";
 import { radius, space } from "./spacing";
@@ -21,6 +29,7 @@ export type ListRowProps = Omit<PressableProps, "children" | "style"> & {
   accessory?: ReactNode;
   chevron?: boolean;
   destructive?: boolean;
+  style?: StyleProp<ViewStyle>;
 };
 
 export function ListSection({ header, footer, children }: ListSectionProps) {
@@ -67,6 +76,7 @@ export function ListRow({
   chevron = false,
   onPress,
   destructive = false,
+  style,
   ...props
 }: ListRowProps) {
   const colors = useColors();
@@ -100,6 +110,7 @@ export function ListRow({
         style={({ pressed }) => [
           styles.row,
           { backgroundColor: pressed ? colors.tertiaryFill : "transparent" },
+          style,
         ]}
       >
         {content}
@@ -108,7 +119,7 @@ export function ListRow({
   }
 
   return (
-    <View {...props} style={styles.row}>
+    <View {...props} style={[styles.row, style]}>
       {content}
     </View>
   );

@@ -6,6 +6,16 @@ import { useAccount } from "../account";
 import { api } from "../api";
 import { formatScore } from "../modes";
 import { onSynced } from "../sync";
+import {
+  LIGHT,
+  ListSection,
+  minTarget,
+  numeric,
+  radius,
+  space,
+  typography,
+  useColors,
+} from "../ui";
 
 export type Entry = RankedResult & { rank: number; uid: string; username: string | null };
 /** The server's leaderboard reply: top 50, already ordered, plus the caller's own row. */
@@ -19,6 +29,7 @@ type Tab = "friends" | "global";
  */
 export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
   const account = useAccount();
+  const colors = useColors();
   const [tab, setTab] = useState<Tab>("global");
   const [board, setBoard] = useState<Board | "error" | null>(null);
   const uid = account?.uid;
@@ -41,7 +52,11 @@ export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
 
   if (!uid) {
     return (
-      <Link testID="leaderboard-sign-in" href="/sign-in" style={styles.note}>
+      <Link
+        testID="leaderboard-sign-in"
+        href="/sign-in"
+        style={[typography.footnote, styles.note, { color: colors.secondaryLabel }]}
+      >
         Sign in to see the leaderboard
       </Link>
     );
@@ -50,7 +65,7 @@ export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
     board && board !== "error" && board.me && !board.entries.some((e) => e.uid === board.me!.uid);
   return (
     <View testID="leaderboard" style={styles.box}>
-      <View style={styles.tabs}>
+      <View style={[styles.tabs, { backgroundColor: colors.fill }]}>
         {(["global", "friends"] as const).map((t) => (
           <Pressable
             key={t}
@@ -58,54 +73,91 @@ export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t }}
             onPress={() => setTab(t)}
-            style={[styles.tab, tab === t && styles.tabOn]}
+            style={({ pressed }) => [
+              styles.tab,
+              { opacity: pressed ? 0.6 : 1 },
+              tab === t && [
+                colors === LIGHT && styles.tabOn,
+                { backgroundColor: colors.groupedCell, shadowColor: colors.label },
+              ],
+            ]}
           >
-            <Text style={styles.tabText}>{t === "global" ? "Global" : "Friends"}</Text>
+            <Text style={[typography.subheadline, styles.tabText, { color: colors.label }]}>
+              {t === "global" ? "Global" : "Friends"}
+            </Text>
           </Pressable>
         ))}
       </View>
       {board === null ? (
-        <ActivityIndicator />
+        <ActivityIndicator size="small" color={colors.secondaryLabel} />
       ) : board === "error" ? (
-        <Text style={styles.note}>Couldn't load the leaderboard</Text>
+        <Text style={[typography.footnote, styles.note, { color: colors.secondaryLabel }]}>
+          Couldn't load the leaderboard
+        </Text>
       ) : board.entries.length === 0 ? (
-        <Text testID="leaderboard-empty" style={styles.note}>
+        <Text
+          testID="leaderboard-empty"
+          style={[typography.footnote, styles.note, { color: colors.secondaryLabel }]}
+        >
           No entries yet
         </Text>
       ) : (
-        <>
+        <ListSection>
           {board.entries.map((e) => (
             <Row key={e.uid} entry={e} mode={mode} mine={e.uid === uid} />
           ))}
           {meOutsideTop && <Row entry={board.me!} mode={mode} mine />}
-        </>
+        </ListSection>
       )}
     </View>
   );
 }
 
 function Row({ entry, mode, mine }: { entry: Entry; mode: Mode; mine: boolean }) {
+  const colors = useColors();
+  const type = mine ? typography.headline : typography.body;
   return (
-    <View testID={`leaderboard-row-${entry.rank}`} style={[styles.row, mine && styles.mine]}>
-      <Text style={styles.rank}>{entry.rank}</Text>
-      <Text style={styles.name} numberOfLines={1}>
+    <View testID={`leaderboard-row-${entry.rank}`} style={styles.row}>
+      <Text style={[type, numeric, styles.rank, { color: colors.secondaryLabel }]}>
+        {entry.rank}
+      </Text>
+      <Text style={[type, styles.name, { color: colors.label }]} numberOfLines={1}>
         {entry.username ?? "Deleted player"}
       </Text>
-      <Text style={styles.metric}>{formatScore(mode, entry)}</Text>
+      <Text style={[type, numeric, styles.metric, { color: colors.label }]}>
+        {formatScore(mode, entry)}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { alignSelf: "stretch", gap: 4 },
-  metric: { fontVariant: ["tabular-nums"], fontSize: 16 },
-  mine: { backgroundColor: "#eef3ff" },
-  name: { flex: 1, fontSize: 16 },
-  note: { fontSize: 16, textAlign: "center" },
-  rank: { fontVariant: ["tabular-nums"], fontSize: 16, width: 32 },
-  row: { borderRadius: 8, flexDirection: "row", gap: 8, paddingHorizontal: 8, paddingVertical: 6 },
-  tab: { borderRadius: 8, flex: 1, padding: 8 },
-  tabOn: { backgroundColor: "#ddd" },
-  tabText: { fontSize: 16, fontWeight: "600", textAlign: "center" },
-  tabs: { flexDirection: "row", gap: 8, marginBottom: 4 },
+  box: { alignSelf: "stretch", gap: space.lg },
+  metric: { flexShrink: 1, textAlign: "right" },
+  name: { flex: 1 },
+  note: { textAlign: "center", padding: space.lg },
+  rank: { width: 32 },
+  row: {
+    minHeight: 52,
+    alignItems: "center",
+    flexDirection: "row",
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+  },
+  tab: {
+    borderRadius: radius.control,
+    flex: 1,
+    minHeight: minTarget,
+    padding: space.sm,
+    justifyContent: "center",
+  },
+  tabOn: { shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3 },
+  tabText: { textAlign: "center" },
+  tabs: {
+    flexDirection: "row",
+    borderRadius: radius.control,
+    padding: space.xs,
+    marginHorizontal: space.lg,
+  },
 });

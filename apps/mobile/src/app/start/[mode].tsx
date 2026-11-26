@@ -1,13 +1,15 @@
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { createFreshChallenge, openSend, requireSignIn } from "../../challenges";
-import { isMode, MODE_TITLES, playHref } from "../../modes";
+import { isMode, MODE_SUBTITLES, MODE_TITLES, playHref } from "../../modes";
+import { Button, Screen, space, typography, useColors } from "../../ui";
 
 /** A solo mode's start screen: Play, or "Challenge a friend" on a fresh seed (req 15). */
 export default function StartScreen() {
   const { mode, mask } = useLocalSearchParams<{ mode: string; mask?: string }>();
   const [error, setError] = useState("");
+  const colors = useColors();
   if (!isMode(mode) || mode === "daily") return <Redirect href="/" />;
   const targetMask = mask === undefined ? undefined : Number(mask);
 
@@ -16,8 +18,8 @@ export default function StartScreen() {
     setError("");
     try {
       const { id } = await createFreshChallenge(mode, targetMask);
-      // The challenge screen (Play, leaderboard) sits under the picker, so the creator can
-      // play it for an entry (req 15) by going back.
+
+      // Req 15: keep the challenge beneath the picker so back lets its creator play.
       router.replace(`/c/${id}`);
       openSend(id);
     } catch {
@@ -25,43 +27,50 @@ export default function StartScreen() {
     }
   };
   return (
-    <View style={styles.screen}>
-      <Stack.Screen options={{ title: MODE_TITLES[mode] }} />
-      <Pressable
-        testID="start-play"
-        accessibilityRole="button"
-        onPress={() => router.replace(playHref(mode, targetMask))}
-        style={styles.button}
-      >
-        <Text style={styles.buttonText}>Play</Text>
-      </Pressable>
-      <Pressable
-        testID="start-challenge"
-        accessibilityRole="button"
-        onPress={challenge}
-        style={styles.secondary}
-      >
-        <Text style={styles.line}>Challenge a friend</Text>
-      </Pressable>
-      {error !== "" && (
-        <Text testID="start-error" style={styles.line}>
-          {error}
-        </Text>
-      )}
-    </View>
+    <Screen
+      contentContainerStyle={styles.content}
+      footer={
+        <>
+          {error !== "" && (
+            <Text
+              testID="start-error"
+              style={[typography.footnote, styles.center, { color: colors.destructive }]}
+            >
+              {error}
+            </Text>
+          )}
+          <Button
+            testID="start-play"
+            title="Play"
+            onPress={() => router.replace(playHref(mode, targetMask))}
+          />
+          <Button
+            testID="start-challenge"
+            title="Challenge a friend"
+            variant="secondary"
+            icon="paperplane"
+            onPress={challenge}
+          />
+        </>
+      }
+    >
+      <Stack.Screen options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+      <Text style={[typography.title1, styles.center, { color: colors.label }]}>
+        {MODE_TITLES[mode]}
+      </Text>
+      <Text style={[typography.body, styles.center, { color: colors.secondaryLabel }]}>
+        {MODE_SUBTITLES[mode]}
+      </Text>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { alignSelf: "stretch", backgroundColor: "#222", borderRadius: 12, padding: 16 },
-  buttonText: { color: "#fff", fontSize: 18, fontWeight: "600", textAlign: "center" },
-  line: { fontSize: 18, textAlign: "center" },
-  screen: { alignItems: "center", flex: 1, gap: 16, justifyContent: "center", padding: 24 },
-  secondary: {
-    alignSelf: "stretch",
-    borderColor: "#222",
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 14,
+  center: { textAlign: "center" },
+  content: {
+    flexGrow: 1,
+    justifyContent: "center",
+    padding: space.xl,
+    gap: space.md,
   },
 });

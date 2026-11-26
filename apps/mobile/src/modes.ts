@@ -47,6 +47,15 @@ export const MODE_TITLES: Record<Mode, string> = {
   trial60: "Trial 60s",
 };
 
+export const MODE_SUBTITLES: Record<Exclude<Mode, "daily">, string> = {
+  findall: "Find every set on one board",
+  full: "Clear the whole deck",
+  isset: "Yes or no, 20 rounds",
+  third: "Pick the card that completes the set",
+  trial180: "Most sets in 3 minutes",
+  trial60: "Most sets in 60 seconds",
+};
+
 const isTimed = (mode: Mode) => mode === "full" || mode === "findall" || mode === "daily";
 const isTrial = (mode: Mode) => mode === "trial60" || mode === "trial180";
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { api } from "../api";
+import { Button, Icon, ListRow, ListSection, space, typography, useColors } from "../ui";
 
 export type Person = { uid: string; username: string | null };
 
@@ -12,6 +13,7 @@ type Props = {
 
 /** Multi-select over accepted friends, for challenge sends (req 15) and room invites (req 28). */
 export function FriendPicker({ onSend, testID }: Props) {
+  const colors = useColors();
   const [friends, setFriends] = useState<Person[] | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [status, setStatus] = useState("");
@@ -40,30 +42,32 @@ export function FriendPicker({ onSend, testID }: Props) {
 
   return (
     <View style={styles.picker}>
-      {friends?.length === 0 && <Text style={styles.line}>No friends yet</Text>}
-      {friends?.map((f) => (
-        <Pressable
-          key={f.uid}
-          testID={`pick-${f.username}`}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: chosen.has(f.uid) }}
-          onPress={() => toggle(f.uid)}
-          style={[styles.row, chosen.has(f.uid) && styles.rowOn]}
-        >
-          <Text style={styles.line}>{f.username}</Text>
-        </Pressable>
-      ))}
-      <Pressable
-        testID={testID}
-        accessibilityRole="button"
-        disabled={chosen.size === 0}
-        onPress={send}
-        style={[styles.button, chosen.size === 0 && styles.disabled]}
-      >
-        <Text style={styles.buttonText}>Send</Text>
-      </Pressable>
+      {friends === null ? (
+        <ActivityIndicator size="small" color={colors.secondaryLabel} />
+      ) : (
+        <ListSection>
+          {friends.length === 0 && <ListRow title="No friends yet" />}
+          {friends.map((f) => (
+            <ListRow
+              key={f.uid}
+              testID={`pick-${f.username}`}
+              title={f.username ?? "Deleted player"}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: chosen.has(f.uid) }}
+              onPress={() => toggle(f.uid)}
+              accessory={chosen.has(f.uid) && <Icon name="checkmark" />}
+            />
+          ))}
+        </ListSection>
+      )}
+      <View style={styles.action}>
+        <Button testID={testID} title="Send" disabled={chosen.size === 0} onPress={send} />
+      </View>
       {status !== "" && (
-        <Text testID="send-status" style={styles.line}>
+        <Text
+          testID="send-status"
+          style={[typography.footnote, styles.status, { color: colors.secondaryLabel }]}
+        >
           {status}
         </Text>
       )}
@@ -74,11 +78,7 @@ export function FriendPicker({ onSend, testID }: Props) {
 export const sentTo = (n: number) => `Sent to ${n} ${n === 1 ? "friend" : "friends"}`;
 
 const styles = StyleSheet.create({
-  button: { alignSelf: "stretch", backgroundColor: "#222", borderRadius: 12, padding: 16 },
-  buttonText: { color: "#fff", fontSize: 18, fontWeight: "600", textAlign: "center" },
-  disabled: { opacity: 0.4 },
-  line: { fontSize: 18, textAlign: "center" },
-  picker: { alignSelf: "stretch", gap: 12 },
-  row: { alignSelf: "stretch", borderRadius: 8, padding: 12 },
-  rowOn: { backgroundColor: "#eef3ff" },
+  action: { marginHorizontal: space.lg },
+  picker: { alignSelf: "stretch", gap: space.md },
+  status: { textAlign: "center", marginHorizontal: space.lg },
 });

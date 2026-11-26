@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Button, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, Share, StyleSheet, Switch, Text, View } from "react-native";
 import { useAccount } from "../../account";
 import { api } from "../../api";
 import { Board } from "../../components/Board";
@@ -15,19 +15,40 @@ import { formatMs, typeName } from "../../modes";
 import { type GameOver, type PublicSeat, useRoom } from "../../room";
 import { useSettings } from "../../settings";
 import { themeById } from "../../themes";
-import { useColors } from "../../ui";
+import {
+  Button,
+  Icon,
+  ListRow,
+  ListSection,
+  numeric,
+  Screen,
+  space,
+  typography,
+  useColors,
+} from "../../ui";
 
 /** A room by code or link (req 17). Multiplayer requires sign-in. */
 export default function RoomScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const account = useAccount();
-  // Sign-in is pushed over this screen, not redirected to, so back after signing in returns
-  // here. undefined: Firebase has not restored the session yet, so wait.
+  const colors = useColors();
+
+  // Push sign-in so back after authenticating returns to the room link.
   useEffect(() => {
     if (account === null) router.push("/sign-in");
   }, [account]);
+
+  // undefined means Firebase has not restored the session yet, so wait.
   if (account === undefined) return null;
-  if (!account) return <Text style={styles.center}>Sign in to join this room</Text>;
+  if (!account)
+    return (
+      <Screen contentContainerStyle={styles.center}>
+        <Stack.Screen options={{ title: "Room" }} />
+        <Text style={[typography.body, styles.centerText, { color: colors.secondaryLabel }]}>
+          Sign in to join this room
+        </Text>
+      </Screen>
+    );
   return <Room code={code.toUpperCase()} uid={account.uid} />;
 }
 
@@ -35,37 +56,50 @@ type RoomApi = ReturnType<typeof useRoom>;
 
 function Room({ code, uid }: { code: string; uid: string }) {
   const room = useRoom(code, uid);
-  const theme = themeById(useSettings().theme);
   const colors = useColors();
   const playing = room.phase === "game" && !room.error;
   let body;
   if (room.error)
     body = (
-      <Text testID="room-error" style={styles.center}>
-        {room.error}
-      </Text>
+      <Screen contentContainerStyle={styles.center}>
+        <Text
+          testID="room-error"
+          style={[typography.body, styles.centerText, { color: colors.secondaryLabel }]}
+        >
+          {room.error}
+        </Text>
+      </Screen>
     );
   else if (room.phase === "game") body = <Game room={room} uid={uid} />;
   else if (room.phase === "lobby") body = <Lobby code={code} room={room} uid={uid} />;
-  else body = <Text style={styles.center}>Connecting…</Text>;
+  else
+    body = (
+      <Screen contentContainerStyle={styles.center}>
+        <ActivityIndicator size="small" color={colors.secondaryLabel} />
+        <Text style={[typography.body, styles.centerText, { color: colors.secondaryLabel }]}>
+          Connecting…
+        </Text>
+      </Screen>
+    );
   return (
-    <View
-      style={
-        playing
-          ? { flex: 1, backgroundColor: colors.groupedBackground }
-          : [styles.screen, { backgroundColor: theme.page }]
-      }
-    >
+    <View style={{ flex: 1, backgroundColor: colors.groupedBackground }}>
       <Stack.Screen
         options={{
-          title: `Room ${code}`,
+          title: playing ? `Room ${code}` : "Room",
           headerShown: !playing,
           statusBarHidden: playing,
           gestureEnabled: !playing,
         }}
       />
       {room.reconnecting && !room.error && room.phase !== "game" && (
-        <Text testID="reconnecting" style={styles.banner}>
+        <Text
+          testID="reconnecting"
+          style={[
+            typography.footnote,
+            styles.banner,
+            { backgroundColor: colors.fill, color: colors.label },
+          ]}
+        >
           Reconnecting…
         </Text>
       )}
@@ -83,10 +117,12 @@ function Room({ code, uid }: { code: string; uid: string }) {
   );
 }
 
-/** Req 18's lobby: players, the team-mode toggle, team columns, and the host's controls. */
+/** Req 18's lobby: players, the team-mode toggle, teams, and the host's controls. */
 function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }) {
+  const colors = useColors();
   const isHost = room.host === uid;
-  /** The player the host picked to move; the next column tap moves them. */
+
+  // The player the host picked to move; the next team header tap moves them.
   const [moving, setMoving] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
   const invite = async (uids: string[]) => {
@@ -99,23 +135,21 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
   const connected = room.seats.filter((s) => s.connected);
   const canStart =
     connected.length >= 2 && (!room.teams || room.teams.filter((t) => t.length > 0).length >= 2);
-  const teamless = room.teams
-    ? room.seats.filter((s) => !room.teams!.some((t) => t.includes(s.uid)))
-    : room.seats;
+  const teamless = room.seats.filter((s) => !room.teams?.some((t) => t.includes(s.uid)));
 
-  const chip = (s: PublicSeat) => (
-    <Pressable
+  const seat = (s: PublicSeat) => (
+    <ListRow
       key={s.uid}
       testID={`seat-${s.uid}`}
-      disabled={!isHost || !room.teams}
-      onPress={() => setMoving(moving === s.uid ? null : s.uid)}
-      style={[styles.chip, moving === s.uid && styles.chipMoving]}
-    >
-      <Text>
-        {s.username}
-        {s.uid === room.host ? " (host)" : ""}
-      </Text>
-    </Pressable>
+      title={s.username}
+      icon="person.fill"
+      value={s.uid === room.host ? "Host" : undefined}
+      accessible
+      accessibilityState={{ selected: moving === s.uid }}
+      onPress={isHost && room.teams ? () => setMoving(moving === s.uid ? null : s.uid) : undefined}
+      accessory={moving === s.uid && <Icon name="checkmark" />}
+      style={{ opacity: s.connected ? 1 : 0.4 }}
+    />
   );
 
   const tapTeam = (team: number) => {
@@ -125,66 +159,105 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.lobby}>
-      <Text testID="room-code" style={styles.code}>
+    <Screen
+      contentContainerStyle={styles.lobby}
+      footer={
+        isHost ? (
+          <Button
+            testID="start-game"
+            title="Start"
+            disabled={!canStart}
+            onPress={() => room.send({ type: "start" })}
+          />
+        ) : (
+          <Text style={[typography.footnote, styles.centerText, { color: colors.secondaryLabel }]}>
+            Waiting for the host to start
+          </Text>
+        )
+      }
+    >
+      <Text
+        testID="room-code"
+        style={[typography.largeTitle, numeric, styles.code, { color: colors.label }]}
+      >
         {code}
       </Text>
-      <Button title="Share link" onPress={() => void Share.share({ message: roomUrl(code) })} />
-      <Button
-        testID="invite-friends"
-        title="Invite friends"
-        onPress={() => setInviting((on) => !on)}
-      />
+      <View style={styles.actions}>
+        <Button
+          title="Share link"
+          variant="secondary"
+          icon="square.and.arrow.up"
+          inline
+          onPress={() => void Share.share({ message: roomUrl(code) })}
+        />
+        <Button
+          testID="invite-friends"
+          title="Invite friends"
+          variant="secondary"
+          icon="person.badge.plus"
+          inline
+          onPress={() => setInviting((on) => !on)}
+        />
+      </View>
       {inviting && <FriendPicker testID="send-invite" onSend={invite} />}
+      {teamless.length > 0 && <ListSection header="Players">{teamless.map(seat)}</ListSection>}
       {isHost && (
-        <View style={styles.row}>
-          <Text>Teams</Text>
-          <Switch
-            testID="team-mode"
-            value={room.teams !== null}
-            onValueChange={(on) => room.send({ on, type: "team_mode" })}
+        <ListSection>
+          <ListRow
+            title="Teams"
+            accessory={
+              <Switch
+                testID="team-mode"
+                accessibilityLabel="Teams"
+                value={room.teams !== null}
+                trackColor={{ true: colors.secondaryLabel }}
+                onValueChange={(on) => {
+                  setMoving(null);
+                  room.send({ on, type: "team_mode" });
+                }}
+              />
+            }
+          />
+        </ListSection>
+      )}
+      {room.teams?.map((members, i) => (
+        <ListSection key={i}>
+          <ListRow
+            title={`Team ${i + 1}`}
+            testID={`team-${i}`}
+            accessibilityRole="button"
+            accessibilityLabel={moving ? `Move to Team ${i + 1}` : `Join Team ${i + 1}`}
+            onPress={() => tapTeam(i)}
+            chevron
+          />
+          {room.seats.filter((s) => members.includes(s.uid)).map(seat)}
+          {members.length === 0 && <ListRow title="No players yet" />}
+          {isHost && (
+            <Button
+              title="Remove"
+              variant="destructive"
+              onPress={() => room.send({ team: i, type: "team_remove" })}
+            />
+          )}
+        </ListSection>
+      ))}
+      {isHost && room.teams && (
+        <View style={styles.actions}>
+          <Button
+            title="Add team"
+            variant="secondary"
+            inline
+            onPress={() => room.send({ type: "team_add" })}
+          />
+          <Button
+            title="Auto-balance"
+            variant="secondary"
+            inline
+            onPress={() => room.send({ type: "auto_balance" })}
           />
         </View>
       )}
-      {teamless.length > 0 && <View style={styles.chips}>{teamless.map(chip)}</View>}
-      {room.teams && (
-        <View style={styles.columns}>
-          {room.teams.map((members, i) => (
-            <Pressable
-              key={i}
-              testID={`team-${i}`}
-              onPress={() => tapTeam(i)}
-              style={styles.column}
-            >
-              <Text style={styles.columnTitle}>Team {i + 1}</Text>
-              {room.seats.filter((s) => members.includes(s.uid)).map(chip)}
-              {isHost && (
-                <Button
-                  title="Remove"
-                  onPress={() => room.send({ team: i, type: "team_remove" })}
-                />
-              )}
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {isHost && room.teams && (
-        <View style={styles.row}>
-          <Button title="Add team" onPress={() => room.send({ type: "team_add" })} />
-          <Button title="Auto-balance" onPress={() => room.send({ type: "auto_balance" })} />
-        </View>
-      )}
-      {isHost ? (
-        <Button
-          testID="start-game"
-          title="Start"
-          disabled={!canStart}
-          onPress={() => room.send({ type: "start" })}
-        />
-      ) : (
-        <Text>Waiting for the host to start</Text>
-      )}
-    </ScrollView>
+    </Screen>
   );
 }
 
@@ -241,83 +314,161 @@ function PostGame({
 }: PostGameProps) {
   const settings = useSettings();
   const theme = themeById(settings.theme);
+  const colors = useColors();
   const players = [...breakdown.players].sort((a, b) => a.rank - b.rank);
   const name = (u: string) => breakdown.players.find((p) => p.uid === u)?.username ?? "?";
   const missed = breakdown.players.find((p) => p.uid === uid)?.missedTypes ?? [];
   return (
-    <View testID="post-game" style={[styles.postGame, { backgroundColor: theme.page }]}>
-      <ScrollView contentContainerStyle={styles.lobby}>
-        <Text style={styles.title}>{breakdown.early ? "Game ended early" : "Game over"}</Text>
-        {breakdown.teams?.map((t) => (
-          <Text key={t.team}>
-            {t.rank}. Team {t.team + 1}: {t.score}
-          </Text>
-        ))}
-        {players.map((p) => {
-          const r = ratings?.[p.uid];
-          return (
-            <Text key={p.uid} testID={`result-${p.uid}`}>
-              {breakdown.teams ? "" : `${p.rank}. `}
-              {p.username}: {p.sets} sets, {p.misses} misses
-              {r ? `, rating ${r.before} → ${r.after}` : ""}
-            </Text>
-          );
-        })}
-        <Text style={styles.heading}>Timeline</Text>
-        {breakdown.timeline.map((take, i) => (
-          <View key={i} style={styles.row}>
-            <Text style={styles.time}>{formatMs(take.t)}</Text>
-            <Text>{name(take.by)}</Text>
-            {take.cards.map((id) => (
-              <Card
-                key={id}
-                id={id}
-                testID={`timeline-card-${id}`}
-                theme={theme}
-                colorblind={settings.colorblind}
-                width={40}
-              />
-            ))}
-          </View>
-        ))}
-        <Text style={styles.heading}>Set types you missed while they were on the board</Text>
-        {missed.length === 0 ? (
-          <Text>None</Text>
-        ) : (
-          missed.map((m) => <Text key={m}>{typeName(m)}</Text>)
-        )}
-        <View style={styles.row}>
-          {isHost && <Button testID="rematch" title="Rematch" onPress={onRematch} />}
-          <Button testID="dismiss-post-game" title="Back to lobby" onPress={onDismiss} />
-        </View>
-      </ScrollView>
+    <View
+      testID="post-game"
+      accessibilityViewIsModal
+      style={[styles.postGame, { backgroundColor: colors.groupedBackground }]}
+    >
+      <Screen
+        contentContainerStyle={styles.lobby}
+        footer={
+          <>
+            {isHost && <Button testID="rematch" title="Rematch" onPress={onRematch} />}
+            <Button
+              testID="dismiss-post-game"
+              title="Back to lobby"
+              variant="secondary"
+              onPress={onDismiss}
+            />
+          </>
+        }
+      >
+        <Text style={[typography.title1, styles.heading, { color: colors.label }]}>
+          {breakdown.early ? "Game ended early" : "Game over"}
+        </Text>
+        <ListSection>
+          {breakdown.teams?.map((t) => (
+            <ListRow key={t.team} title={`${t.rank}. Team ${t.team + 1}: ${t.score}`} />
+          ))}
+          {players.map((p) => {
+            const r = ratings?.[p.uid];
+            return (
+              <View key={p.uid} testID={`result-${p.uid}`} style={styles.standing}>
+                {!breakdown.teams && (
+                  <Text
+                    style={[
+                      typography.body,
+                      numeric,
+                      styles.rank,
+                      { color: colors.secondaryLabel },
+                    ]}
+                  >
+                    {p.rank}.{" "}
+                  </Text>
+                )}
+                <View style={styles.player}>
+                  <Text style={[typography.headline, { color: colors.label }]}>{p.username}: </Text>
+                  <Text style={[typography.subheadline, { color: colors.secondaryLabel }]}>
+                    {p.sets} sets, {p.misses} misses
+                  </Text>
+                </View>
+                {r && (
+                  <Text
+                    style={[
+                      typography.footnote,
+                      numeric,
+                      styles.rating,
+                      { color: colors.secondaryLabel },
+                    ]}
+                  >
+                    {", rating "}
+                    {r.before} → {r.after}
+                  </Text>
+                )}
+              </View>
+            );
+          })}
+        </ListSection>
+        <ListSection header="Timeline">
+          {breakdown.timeline.map((take, i) => (
+            <View key={i} style={styles.timeline}>
+              <View style={styles.take}>
+                <Text
+                  style={[
+                    typography.footnote,
+                    numeric,
+                    styles.time,
+                    { color: colors.secondaryLabel },
+                  ]}
+                >
+                  {formatMs(take.t)}
+                </Text>
+                <Text style={[typography.body, styles.player, { color: colors.label }]}>
+                  {name(take.by)}
+                </Text>
+              </View>
+              <View style={styles.cards}>
+                {take.cards.map((id) => (
+                  <Card
+                    key={id}
+                    id={id}
+                    testID={`timeline-card-${id}`}
+                    theme={theme}
+                    colorblind={settings.colorblind}
+                    width={40}
+                  />
+                ))}
+              </View>
+            </View>
+          ))}
+          {breakdown.timeline.length === 0 && <ListRow title="None" />}
+        </ListSection>
+        <ListSection header="Set types you missed while they were on the board">
+          {missed.length === 0 ? (
+            <ListRow title="None" />
+          ) : (
+            missed.map((m) => <ListRow key={m} title={typeName(m)} />)
+          )}
+        </ListSection>
+      </Screen>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { backgroundColor: "#f9a825", fontWeight: "600", padding: 8, textAlign: "center" },
-  center: { fontSize: 18, marginTop: 48, textAlign: "center" },
-  chip: { backgroundColor: "#eee", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipMoving: { backgroundColor: "#90caf9" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" },
-  code: { fontSize: 40, fontWeight: "700", letterSpacing: 4 },
-  column: {
-    borderColor: "#bbb",
-    borderRadius: 8,
-    borderWidth: 1,
-    gap: 6,
-    minWidth: 120,
-    padding: 8,
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: space.sm,
+    marginHorizontal: space.lg,
   },
-  columnTitle: { fontWeight: "700" },
-  columns: { flexDirection: "row", flexWrap: "wrap", gap: 12, justifyContent: "center" },
+  banner: { padding: space.sm, textAlign: "center" },
+  cards: { flexDirection: "row", gap: space.xs },
+  center: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: space.xl,
+    gap: space.md,
+  },
+  centerText: { textAlign: "center" },
+  code: { fontSize: 48, lineHeight: 58, letterSpacing: 6, textAlign: "center" },
   gameMessages: { alignItems: "center", minHeight: 28, gap: 4 },
-  heading: { fontSize: 16, fontWeight: "700", marginTop: 8 },
-  lobby: { alignItems: "center", gap: 12, padding: 16 },
+  heading: { textAlign: "center", marginHorizontal: space.lg },
+  lobby: { paddingTop: space.xxl, gap: space.xl },
+  player: { flex: 1 },
   postGame: { ...StyleSheet.absoluteFill },
-  row: { alignItems: "center", flexDirection: "row", gap: 8 },
-  screen: { flex: 1, padding: 16 },
-  time: { fontVariant: ["tabular-nums"], width: 56 },
-  title: { fontSize: 24, fontWeight: "700" },
+  rank: { width: 32 },
+  rating: { flexShrink: 1, textAlign: "right" },
+  standing: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: space.lg,
+    gap: space.sm,
+  },
+  take: { flexDirection: "row", alignItems: "center", gap: space.sm, flex: 1 },
+  time: { width: 56 },
+  timeline: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    padding: space.lg,
+    gap: space.sm,
+  },
 });
