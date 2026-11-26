@@ -11,7 +11,7 @@
     "EXPO_PUSH_URL": "https://exp.host/--/api/v2/push",
     "BUNDLE_ID": "me.akshath.set",
     "APPLE_TEAM_ID": "7Q3YBVM9K4",
-    "SENTRY_DSN": "",
+    "SENTRY_DSN": "https://78c52605f33012cf4a320f412280aaf0@o4512497478795264.ingest.us.sentry.io/4512497481547776",
     "FIREBASE_PROJECT_ID": "set-game-bba26",
     // Deploys verify real Firebase tokens. `npm run dev -w @set/server` and the tests override this to "true".
     "AUTH_EMULATOR": "false",
