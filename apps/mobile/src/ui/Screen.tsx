@@ -4,6 +4,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useColors } from "./colors";
 import { space } from "./spacing";
 
+// Lists and buttons past this width read as stretched on iPad; content centers instead.
+const READABLE_WIDTH = 640;
+const readable: ViewStyle = { width: "100%", maxWidth: READABLE_WIDTH, alignSelf: "center" };
+
 export type ScreenProps = {
   children: ReactNode;
   plain?: boolean;
@@ -31,17 +35,18 @@ export function Screen({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
-        contentContainerStyle={[{ gap: space.lg, paddingBottom: space.lg }, contentContainerStyle]}
+        contentContainerStyle={[
+          readable,
+          { gap: space.lg, paddingBottom: space.lg },
+          contentContainerStyle,
+        ]}
       >
         {children}
       </ScrollView>
       {footer && (
         <SafeAreaView
           edges={{ bottom: "maximum" }}
-          style={{
-            gap: space.md,
-            padding: space.lg,
-          }}
+          style={[readable, { gap: space.md, padding: space.lg }]}
         >
           {footer}
         </SafeAreaView>
