@@ -25,6 +25,8 @@ const config: ExpoConfig = {
     supportsTablet: true,
     googleServicesFile: "./GoogleService-Info.plist",
     usesAppleSignIn: true,
+    // Only HTTPS and Apple crypto; skips the export-compliance prompt on every upload.
+    config: { usesNonExemptEncryption: false },
     // Universal links are claimed per host; the paths they cover come from the AASA file.
     associatedDomains: [`applinks:${DOMAIN.split("/")[0]}`],
     infoPlist: {

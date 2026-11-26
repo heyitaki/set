@@ -1,7 +1,7 @@
 import type { Env } from "./index";
 
 // Placeholder until the owner creates the TestFlight public link (docs/SETUP.md).
-const TESTFLIGHT_URL = "https://testflight.apple.com/join/XXXXXXXX";
+const TESTFLIGHT_URL = "https://testflight.apple.com/join/zPAeA8Vv";
 
 const LINK_KINDS = { c: "challenge", r: "room", u: "profile" } as const;
 

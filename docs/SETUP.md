@@ -200,7 +200,7 @@ open ios/Set.xcworkspace
 2. In Xcode, select the Set target, Signing & Capabilities, choose your team, and keep automatic signing.
 3. Select "Any iOS Device (arm64)", then Product, Archive. In the Organizer, Distribute App, App Store Connect, Upload.
 4. In App Store Connect, create the app record if prompted (privacy policy URL `https://<DOMAIN>/privacy`), wait for the build to finish processing, then under TestFlight create an external group, add the build, and submit it for beta review.
-5. Enable the group's public link and copy it. Set `TESTFLIGHT_URL` in `apps/server/src/links.ts` (`https://testflight.apple.com/join/XXXXXXXX` today) and push so the link fallback pages use it.
+5. Enable the group's public link and copy it. Set `TESTFLIGHT_URL` in `apps/server/src/links.ts` and push so the link fallback pages use it.
 
 ## 9. Checks on real phones
 
