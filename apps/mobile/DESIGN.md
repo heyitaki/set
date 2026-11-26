@@ -1,6 +1,6 @@
 ---
 name: Set
-description: A monochrome native iOS shell where the cards are the only color on screen.
+description: A native iOS shell that wears the card inks as its accents, with faint cards drifting behind the open screens.
 colors:
   label-ink: "#000000"
   on-ink: "#FFFFFF"
@@ -24,6 +24,12 @@ colors:
   fill-dark: "rgba(120, 120, 128, 0.32)"
   tertiary-fill-dark: "rgba(118, 118, 128, 0.24)"
   destructive-dark: "#FF4245"
+  ink-red: "#e0262f"
+  ink-green: "#14964a"
+  ink-purple: "#6b2aa0"
+  ink-red-dark-text: "#eb7278"
+  ink-green-dark-text: "#66bb89"
+  ink-purple-dark-text: "#9f75c1"
 typography:
   large-title:
     fontFamily: "SF Pro, -apple-system, system-ui"
@@ -98,24 +104,24 @@ spacing:
   hit-slop: "8px"
 components:
   button-primary:
-    backgroundColor: "{colors.label-ink}"
-    textColor: "{colors.on-ink}"
+    backgroundColor: "{colors.ink-purple}"
+    textColor: "#FFFFFF"
     typography: "{typography.headline}"
     rounded: "{rounded.control}"
     padding: "12px 20px"
     height: "52px"
   button-primary-dark:
-    backgroundColor: "{colors.label-ink-dark}"
-    textColor: "{colors.on-ink-dark}"
+    backgroundColor: "{colors.ink-purple}"
+    textColor: "#FFFFFF"
   button-secondary:
-    backgroundColor: "{colors.fill}"
-    textColor: "{colors.label-ink}"
+    backgroundColor: "14% ink-purple over grouped-background (24% in dark)"
+    textColor: "{colors.ink-purple}"
     typography: "{typography.headline}"
     rounded: "{rounded.control}"
     padding: "12px 20px"
     height: "52px"
   button-plain:
-    textColor: "{colors.label-ink}"
+    textColor: "{colors.ink-purple}"
     typography: "{typography.headline}"
     padding: "12px 20px"
   button-destructive:
@@ -156,8 +162,8 @@ components:
     rounded: "{rounded.control}"
     padding: "4px 12px"
   score-capsule-flash:
-    backgroundColor: "{colors.label-ink}"
-    textColor: "{colors.grouped-background}"
+    backgroundColor: "{colors.ink-purple}"
+    textColor: "#FFFFFF"
   game-toast:
     backgroundColor: "{colors.fill}"
     textColor: "{colors.label-ink}"
@@ -174,18 +180,19 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Quiet Table"**
+**Creative North Star: "The Table, Dealt In"**
 
-The app is a plain iOS table and the cards are the only thing on it with color. Every piece of chrome uses the iOS system neutrals, SF Pro at the system text styles, SF Symbols, and grouped inset lists, so the app reads as part of the phone rather than as a game shell. The colorful, gamified category default (badges, gradients, decorated frames around the board) is the explicit rejection.
+The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards drift behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.
 
 Density is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.
 
-Light and dark mode are both first class; every chrome color has a light and a dark value, and the filled primary button inverts with the label color.
+Light and dark mode are both first class; every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.
 
 **Key Characteristics:**
 
-- Monochrome chrome built from iOS semantic colors; the card art carries all hue.
-- The primary action is a filled capsule in the label color (black in light, white in dark).
+- Neutral iOS surfaces and text; the three card inks are the only accent hues.
+- The primary action is a filled capsule in the purple ink (blue in Bold), white label.
+- The logo is a valid set: three cards, one solid symbol each, every shape and ink different.
 - SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.
 - Grouped inset lists for anything settings shaped, with 26pt continuous corners.
 - A full-bleed game surface with the HUD tucked into the Dynamic Island ears.
@@ -193,12 +200,20 @@ Light and dark mode are both first class; every chrome color has a light and a d
 
 ## Colors
 
-A system-neutral palette in two schemes, with the label color doubling as the only accent.
+A system-neutral palette in two schemes, accented by the chosen card theme's three inks (`src/ui/accents.ts`, `useAccents()`).
+
+### Inks (accent)
+
+- **Purple ink** (`ink-purple`; blue `#2f5bff` in Bold): the action ink. Filled primary buttons, tinted secondary buttons, plain buttons, the nav back chevron, the selected segment, the selected theme frame, the score capsule flash, the room code, multiplayer and the daily.
+- **Green ink** (`ink-green`): solo modes, progress and success. Solo row tiles, filled found-set slots, the activity heatmap, the stats empty state, drill "Yes".
+- **Red ink** (`ink-red`): drills, the streak flame and misses. Drill row tiles, the lockout ring and countdown, drill "No", the sounds and reminder tiles.
+- `useAccents().fill` holds the inks as the theme defines them, for fills under white glyphs. `.text` is the same in light mode and lifted 35% toward white in dark mode, for text, icons and strokes on the background. `.tinted` is the action ink washed solid into the grouped background (14% light, 24% dark) for tinted buttons and round icon buttons; it is opaque so drifting cards never show through.
+- Mode families map to inks in `MODE_INK` (`src/modes.ts`): solo green, drills red, daily purple. Lobby seats take an ink by join order.
 
 ### Primary
 
-- **Label Ink** (`label-ink` light, `label-ink-dark` dark): primary text, icons, the filled primary button, the lockout progress arc, the score capsule flash, and the selected theme frame in Settings. The code exposes it twice (`label` and `primary`) with the same value; they never diverge.
-- **On Ink** (`on-ink`, `on-ink-dark`): text and icon color on a filled primary button.
+- **Label Ink** (`label-ink` light, `label-ink-dark` dark): primary text, unaccented icons, the game clock. The code also exposes it as `primary`, which nothing paints with now that buttons take the action ink.
+- **On Ink** (`on-ink`, `on-ink-dark`): kept in `colors.ts`; buttons on an ink use white.
 
 ### Neutral
 
@@ -208,22 +223,22 @@ A system-neutral palette in two schemes, with the label color doubling as the on
 - **Secondary Label** (`secondary-label`, `secondary-label-dark`): subtitles, row values, section headers and footers, list row icons, placeholders, the HUD status text.
 - **Tertiary Label** (`tertiary-label`, `tertiary-label-dark`): row chevrons only.
 - **Separator** (`separator`, `separator-dark`): hairline row dividers, the lockout ring track, found-set slot outlines.
-- **Fill** (`fill`, `fill-dark`): secondary buttons, round icon buttons (home header, HUD close), search fields, score capsules, toasts, the player-name label on another player's take.
+- **Fill** (`fill`, `fill-dark`): the HUD close button, search fields, score capsules, segmented-control tracks, toasts, the player-name label on another player's take.
 - **Tertiary Fill** (`tertiary-fill`, `tertiary-fill-dark`): the pressed state of a tappable list row.
 
 ### Semantic
 
-- **Destructive** (`destructive`, `destructive-dark`): destructive buttons and destructive list rows. It is the only hue the chrome owns.
+- **Destructive** (`destructive`, `destructive-dark`): destructive buttons, destructive list rows, and the delete-account tile. It is the one hue outside the three inks.
 
 ### Card art (content, not system)
 
-The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, the colorblind palette and corner letters, stripes, the card shadow, and the selection ring color (`selRing`). They are copied from the card-theme source and never edited by hand. Chrome never borrows a theme color; the only places theme values appear outside a card are the own-take glow and the theme preview tiles in Settings, which show the theme's `page` color behind three sample cards.
+The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, the colorblind palette and corner letters, stripes, the card shadow, and the selection ring color (`selRing`). They are copied from the card-theme source and never edited by hand. Chrome borrows the theme's three `colors` as its accents and nothing else from the theme (the card face, shadow, `page` and `selRing` stay on cards, the theme previews and the own-take glow). Choosing Bold in Settings recolors the chrome with Bold's inks.
 
 ### Named Rules
 
-**The Cards Are The Color Rule.** No chrome element uses a hue. Color on screen comes from card art, from `destructive` on destructive actions, or from untinted native controls (the iOS Switch keeps its system on state).
+**The Three Inks Rule.** Every accent hue in the chrome is one of the chosen theme's three card inks, through `useAccents()`. No other brand tint, no gradients, no fourth accent; `destructive` stays for destructive actions, and the iOS Switch keeps its system on state.
 
-**The Ink Accent Rule.** Emphasis is the label color at full strength: a filled ink button, an ink flash, an ink ring. Never introduce a brand tint to mark importance.
+**The Ink Means Something Rule.** An ink marks a role (action, a mode family, success, a miss), not decoration; the same thing wears the same ink on every screen. Color is never the only cue: labels, icons and shape carry the meaning too.
 
 ## Typography
 
@@ -258,7 +273,9 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 - **Screens.** `Screen` scrolls on the grouped background with a 16pt gap between blocks; home and settings widen the gap to 20 and add 16 on top. Sections and standalone buttons sit 16pt in from the screen edges. A sticky footer (`Screen footer`) pads 16 and respects the bottom safe area.
 - **iPad.** Content is capped at a readable width of 640pt and centered; the game board is not capped.
 - **Touch targets.** Minimum 44pt (`min-target`), with an 8pt `hitSlop` on buttons. Buttons and list rows are at least 52pt tall.
-- **Home.** Large title row with round 36pt icon buttons (Stats, Settings, Profile) in 44pt targets, an optional streak line, the single filled "Play with friends" button, then Daily, Solo and Drills as grouped list sections.
+- **Home.** The logo and the large title, round 36pt tinted icon buttons (Stats, Settings, Profile) in 44pt targets, an optional streak line with a red flame, the single filled "Play with friends" button, then Daily, Solo and Drills as grouped list sections with ink tiles.
+- **Hero tile.** Start, Daily and Play with friends open with a 72pt ink tile of the mode's symbol above the title; the stats empty states use a 64pt tile.
+- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: seven faint cards in the inks (13% opacity light, 20% dark) with their symbol punched out, drifting up to about 25pt and turning up to 9 degrees over 21 to 33 seconds. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
 - **Board.** 12pt side margins, 10pt gap between cards, cards are portrait at 1:1.55 (width to height). The layout tries 3 to 7 columns, reserves at least four rows, and picks the column count that gives the largest card; a phone with 12 cards lands on 3 by 4. The board centers in the space left by the HUD and any strip below it.
 
 ### Game HUD and Dynamic Island
@@ -304,15 +321,15 @@ The chrome is flat. Depth comes from tonal layering (grouped cells on the groupe
 Quiet and native, with one ink capsule as the voice of the screen.
 
 - **Shape:** capsule (9999), minimum height 52, padding 12 by 20, 8pt gap between icon and label.
-- **Primary:** label-ink fill, on-ink text, Headline label, optional leading SF Symbol in the text color.
-- **Secondary:** fill background, label text. **Plain:** no background, label text (used for "Sign in" on home). **Destructive:** no background, destructive text.
+- **Primary:** action ink fill, white text, Headline label, optional leading SF Symbol in the text color.
+- **Secondary:** `tinted` background, action-ink text (the iOS tinted button). **Plain:** no background, action-ink text (used for "Sign in" on home). **Destructive:** no background, destructive text.
 - **Small:** minimum height 32, padding 4 by 14, Subheadline at weight 600.
 - **States:** pressed drops opacity to 0.6; disabled to 0.35. Buttons stretch to the container width unless `inline`.
 
 ### Lists
 
 - **ListSection:** optional Footnote header and footer in secondary label, inset 16 from the section edge; rows on a grouped cell with 26pt corners and hairline separators between rows.
-- **ListRow:** 52pt minimum, padding 12 by 16, 12pt gaps. Optional 20pt SF Symbol in secondary label, Body title (destructive rows use the destructive color), Subheadline subtitle, right-aligned Body value in secondary label, an accessory slot (native Switch), and a 14pt chevron in tertiary label. Pressed rows fill with tertiary fill.
+- **ListRow:** 52pt minimum, padding 12 by 16, 12pt gaps. Optional 20pt SF Symbol in secondary label, or with `tint` a white symbol on a 30pt ink tile (`IconTile`, 27% continuous corners) as in iOS Settings, Body title (destructive rows use the destructive color), Subheadline subtitle, right-aligned Body value in secondary label, an accessory slot (native Switch), and a 14pt chevron in tertiary label. Pressed rows fill with tertiary fill.
 - Use a list for anything settings shaped or for choosing a mode; use a Button only for the screen's main action.
 
 ### Inputs / Fields
@@ -322,11 +339,15 @@ Quiet and native, with one ink capsule as the voice of the screen.
 
 ### Icons
 
-SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted label unless the caller passes a color. Icons are decorative to accessibility; the control carries the label.
+SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted label unless the caller passes a color. `IconTile` puts a white semibold symbol on a rounded ink square. Icons are decorative to accessibility; the control carries the label.
+
+### Logo
+
+`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): three portrait cards in the theme's inks, one solid symbol each punched out in the background color, the outer two leaning out 10 degrees and the middle one raised. It is a valid set. It sits beside the home title, above the sign-in title (64pt) and in the Settings footer with the version. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic inks on the Classic card white.
 
 ### Navigation
 
-Native stack. Opaque header on the grouped background, no shadow, minimal back button (chevron only), label tint. Home draws its own header row; Settings, Stats and Friends use large titles.
+Native stack. Opaque header on the grouped background, no shadow, minimal back button (chevron only), action-ink tint. Home draws its own header row; Settings, Stats and Friends use large titles.
 
 ### Game HUD
 
@@ -334,7 +355,7 @@ See Layout. The close button returns to the previous screen, or to home when the
 
 ### Scoreboard
 
-A centered, horizontally scrolling row of fill capsules (Footnote 600, tabular, "Name score"), sorted by score. When a score rises, that capsule flashes to label ink with inverted text and fades back over 700ms; reordering animates.
+A centered, horizontally scrolling row of fill capsules (Footnote 600, tabular, "Name score"), sorted by score. When a score rises, that capsule flashes to the action ink with white text and fades back over 700ms; reordering animates.
 
 ### Game Toast
 
@@ -342,11 +363,11 @@ A centered fill capsule with Footnote text and an optional small spinner ("Recon
 
 ### Lockout Overlay
 
-After a miss, the board dims to 35% and a 72pt ring sits over its center: a 3pt separator track and a 3pt label-ink arc that drains linearly to the deadline, around a Title 2 countdown digit. The lockout lasts 3s. The overlay blocks taps until the deadline even while it fades out.
+After a miss, the board dims to 35% and a 72pt ring sits over its center: a 3pt separator track and a 3pt red-ink arc that drains linearly to the deadline, around a red Title 2 countdown digit. The lockout lasts 3s. The overlay blocks taps until the deadline even while it fades out.
 
 ### Found Sets
 
-Find-all only: one hairline slot per set to find, sized from the screen width with cards at most 32pt wide; a found set's three mini cards scale in.
+Find-all only: one hairline slot per set to find, sized from the screen width with cards at most 32pt wide; a found set's three mini cards scale in and its slot outline turns green.
 
 ### Cards (content)
 
@@ -379,7 +400,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 
 ### Do:
 
-- **Do** take every chrome color from `useColors()` so both schemes work; pair each new color role with a light and a dark value in `src/ui/colors.ts`.
+- **Do** take every chrome color from `useColors()` and every accent from `useAccents()` so both schemes and both themes work; pair each new neutral role with a light and a dark value in `src/ui/colors.ts`.
 - **Do** use one filled ink Button for a screen's main action and grouped list rows for the choices around it, as home does.
 - **Do** use a `typography` style for every text and spread `numeric` on any number that changes in place.
 - **Do** keep controls capsule shaped (`radius.control`) and grouped surfaces at `radius.cell` (26).
@@ -389,7 +410,8 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 
 ### Don't:
 
-- **Don't** add hue to chrome: no brand tint, gradients, colored badges, or theme colors outside the cards.
+- **Don't** add a hue outside the three inks and `destructive`: no separate brand tint, no gradients.
+- **Don't** put the drifting backdrop on a game screen or a dense list screen, and keep floaters away from a screen's centered content.
 - **Don't** put shadows on chrome; the only glow is the own-take glow.
 - **Don't** add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears or the strip under the HUD.
 - **Don't** add hints, an on-board set count, or a "no set" button.

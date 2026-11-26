@@ -1,11 +1,22 @@
 import { CODE_ALPHABET } from "@set/core";
 import { Redirect, router, Stack } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, TextInput } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useAccount } from "../account";
 import { track } from "../analytics";
 import { api } from "../api";
-import { Button, numeric, radius, Screen, space, typography, useColors } from "../ui";
+import {
+  ACTION_INK,
+  Button,
+  IconTile,
+  numeric,
+  radius,
+  Screen,
+  space,
+  typography,
+  useAccents,
+  useColors,
+} from "../ui";
 
 const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{4}$`);
 
@@ -16,6 +27,7 @@ export default function PlayScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const colors = useColors();
+  const accents = useAccents();
   // undefined: Firebase has not restored the session yet; redirecting now would drop the link.
   if (account === undefined) return null;
   if (!account) return <Redirect href="/sign-in" />;
@@ -35,8 +47,11 @@ export default function PlayScreen() {
   };
 
   return (
-    <Screen contentContainerStyle={styles.screen}>
+    <Screen backdrop contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Play with friends" }} />
+      <View style={styles.hero}>
+        <IconTile name="person.2.fill" color={accents.fill[ACTION_INK]} size={72} />
+      </View>
       <Button
         testID="create-room"
         title="Create room"
@@ -63,7 +78,7 @@ export default function PlayScreen() {
         maxLength={4}
         placeholder="CODE"
         placeholderTextColor={colors.tertiaryLabel}
-        selectionColor={colors.label}
+        selectionColor={accents.text[ACTION_INK]}
       />
       <Button
         testID="join-room"
@@ -83,6 +98,7 @@ export default function PlayScreen() {
 
 const styles = StyleSheet.create({
   center: { textAlign: "center" },
+  hero: { alignItems: "center" },
   input: {
     borderRadius: radius.control,
     letterSpacing: 8,

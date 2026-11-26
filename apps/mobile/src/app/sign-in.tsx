@@ -15,7 +15,7 @@ import {
   signUpWithEmail,
 } from "../auth";
 import { APP_NAME } from "../config";
-import { Button, DARK, Input, radius, Screen, space, typography, useColors } from "../ui";
+import { Button, DARK, Input, Logo, radius, Screen, space, typography, useColors } from "../ui";
 
 const MESSAGES: Record<string, string> = {
   "auth/email-already-in-use": "That email already has an account. Sign in instead.",
@@ -75,6 +75,9 @@ export default function SignInScreen() {
     <Screen contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "" }} />
       <View style={styles.intro}>
+        <View style={styles.logo}>
+          <Logo size={64} />
+        </View>
         <Text style={[typography.largeTitle, styles.center, { color: colors.label }]}>
           {APP_NAME}
         </Text>
@@ -162,6 +165,7 @@ const styles = StyleSheet.create({
   divider: { flexDirection: "row", alignItems: "center", gap: space.md, marginVertical: space.sm },
   hairline: { flex: 1, height: StyleSheet.hairlineWidth },
   intro: { gap: space.sm, marginBottom: space.lg },
+  logo: { alignItems: "center", marginBottom: space.sm },
   screen: {
     flexGrow: 1,
     justifyContent: "center",

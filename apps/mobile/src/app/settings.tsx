@@ -9,20 +9,26 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { nativeApplicationVersion } from "expo-application";
 import { deleteAccount, signOutAccount, useAccount } from "../account";
 import { Card } from "../components/Card";
+import { APP_NAME } from "../config";
 import { reminderEnabled, setReminderEnabled } from "../notifications";
 import { updateSettings, useSettings } from "../settings";
 import { THEMES } from "../themes";
 import {
+  ACTION_INK,
   Button,
   type IconProps,
+  type Ink,
   ListRow,
   ListSection,
+  Logo,
   radius,
   Screen,
   space,
   typography,
+  useAccents,
   useColors,
 } from "../ui";
 
@@ -33,17 +39,19 @@ type Toggle = {
   key: "colorblind" | "sounds" | "haptics";
   label: string;
   icon: IconProps["name"];
+  ink: Ink;
 };
 const TOGGLES: Toggle[] = [
-  { key: "sounds", label: "Sounds", icon: "speaker.wave.2" },
-  { key: "haptics", label: "Haptics", icon: "iphone.radiowaves.left.and.right" },
-  { key: "colorblind", label: "Colorblind cards", icon: "eye" },
+  { key: "sounds", label: "Sounds", icon: "speaker.wave.2.fill", ink: 0 },
+  { key: "haptics", label: "Haptics", icon: "iphone.radiowaves.left.and.right", ink: 2 },
+  { key: "colorblind", label: "Colorblind cards", icon: "eye.fill", ink: 1 },
 ];
 
 export default function SettingsScreen() {
   const settings = useSettings();
   const account = useAccount();
   const colors = useColors();
+  const accents = useAccents();
   const { width } = useWindowDimensions();
   const cardWidth = Math.min(
     72,
@@ -105,7 +113,7 @@ export default function SettingsScreen() {
                     {
                       backgroundColor: t.page,
                       borderColor: t.page,
-                      outlineColor: chosen ? colors.label : "transparent",
+                      outlineColor: chosen ? accents.text[ACTION_INK] : "transparent",
                     },
                   ]}
                 >
@@ -128,11 +136,12 @@ export default function SettingsScreen() {
         </View>
       </View>
       <ListSection header="Game">
-        {TOGGLES.map(({ key, label, icon }) => (
+        {TOGGLES.map(({ key, label, icon, ink }) => (
           <ListRow
             key={key}
             title={label}
             icon={icon}
+            tint={accents.fill[ink]}
             accessory={
               <Switch
                 testID={`toggle-${key}`}
@@ -147,7 +156,8 @@ export default function SettingsScreen() {
       <ListSection header="Notifications">
         <ListRow
           title="Daily reminder"
-          icon="bell"
+          icon="bell.fill"
+          tint={accents.fill[0]}
           accessory={
             <Switch
               testID="toggle-reminder"
@@ -164,7 +174,8 @@ export default function SettingsScreen() {
             <ListRow
               testID="account-username"
               title={account.username ? `@${account.username}` : "No username yet"}
-              icon="person.crop.circle"
+              icon="person.fill"
+              tint={accents.fill[ACTION_INK]}
               style={styles.actionRow}
               accessory={
                 <Button
@@ -183,6 +194,7 @@ export default function SettingsScreen() {
               testID="sign-out"
               title="Sign out"
               icon="rectangle.portrait.and.arrow.right"
+              tint={colors.secondaryLabel}
               onPress={() => void signOutAccount()}
             />
           )}
@@ -190,7 +202,8 @@ export default function SettingsScreen() {
             <ListRow
               testID="delete-account"
               title="Delete account"
-              icon="trash"
+              icon="trash.fill"
+              tint={colors.destructive}
               destructive
               onPress={confirmDelete}
             />
@@ -199,7 +212,8 @@ export default function SettingsScreen() {
             <ListRow
               testID="settings-sign-in"
               title="Sign in"
-              icon="person.crop.circle"
+              icon="person.fill"
+              tint={accents.fill[ACTION_INK]}
               chevron
               onPress={() => router.push("/sign-in")}
             />
@@ -213,6 +227,16 @@ export default function SettingsScreen() {
             {status}
           </Text>
         )}
+      </View>
+      <View
+        style={styles.about}
+        accessible
+        accessibilityLabel={`${APP_NAME} ${nativeApplicationVersion ?? ""}`}
+      >
+        <Logo size={28} />
+        <Text style={[typography.footnote, { color: colors.secondaryLabel }]}>
+          {APP_NAME} {nativeApplicationVersion}
+        </Text>
       </View>
     </Screen>
   );
@@ -233,6 +257,7 @@ const askPassword = () =>
   );
 
 const styles = StyleSheet.create({
+  about: { alignItems: "center", gap: space.xs, marginTop: space.sm },
   account: { gap: space.sm },
   actionRow: { paddingVertical: space.sm },
   caption: { marginHorizontal: space.lg },

@@ -9,6 +9,7 @@ import {
   type RankedResult,
 } from "@set/core";
 import type { Href } from "expo-router";
+import type { IconProps, Ink } from "./ui";
 
 /** Home's Solo group (spec UI/UX). */
 export const SOLO_BOARD_MODES = ["full", "trial60", "trial180"] as const;
@@ -54,6 +55,27 @@ export const MODE_SUBTITLES: Record<Exclude<Mode, "daily">, string> = {
   third: "Pick the card that completes the set",
   trial180: "Most sets in 3 minutes",
   trial60: "Most sets in 60 seconds",
+};
+
+export const MODE_ICONS: Record<Mode, IconProps["name"]> = {
+  daily: "calendar",
+  findall: "square.grid.3x3",
+  full: "rectangle.stack",
+  isset: "questionmark.square",
+  third: "plus.square",
+  trial180: "timer",
+  trial60: "timer",
+};
+
+/** Each mode family wears one card ink: solo green, drills red, the daily purple. */
+export const MODE_INK: Record<Mode, Ink> = {
+  daily: 2,
+  findall: 0,
+  full: 1,
+  isset: 0,
+  third: 0,
+  trial180: 1,
+  trial60: 1,
 };
 
 const isTimed = (mode: Mode) => mode === "full" || mode === "findall" || mode === "daily";

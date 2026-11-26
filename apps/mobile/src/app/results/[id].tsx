@@ -10,8 +10,18 @@ import Animated, {
 import { compareResults, parseSeed } from "@set/core";
 import { createChallengeFromResult, openSend, requireSignIn } from "../../challenges";
 import { getResult, personalBest } from "../../db";
-import { bestDelta, formatScore, MODE_TITLES, playHref } from "../../modes";
-import { Button, Icon, numeric, Screen, space, typography, useColors } from "../../ui";
+import { bestDelta, formatScore, MODE_ICONS, MODE_INK, MODE_TITLES, playHref } from "../../modes";
+import {
+  Button,
+  Icon,
+  IconTile,
+  numeric,
+  Screen,
+  space,
+  typography,
+  useAccents,
+  useColors,
+} from "../../ui";
 
 /**
  * Results after every solo mode: score, personal-best delta, Share as challenge, Play again
@@ -25,6 +35,7 @@ export default function ResultsScreen() {
   });
   const [error, setError] = useState("");
   const colors = useColors();
+  const accents = useAccents();
   const reduce = useReducedMotion();
   if (!data) return <Redirect href="/" />;
   const { best, r } = data;
@@ -50,6 +61,7 @@ export default function ResultsScreen() {
 
   return (
     <Screen
+      backdrop
       contentContainerStyle={styles.content}
       footer={
         <>
@@ -87,6 +99,9 @@ export default function ResultsScreen() {
       }
     >
       <Stack.Screen options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+      <View style={styles.hero}>
+        <IconTile name={MODE_ICONS[r.mode]} color={accents.fill[MODE_INK[r.mode]]} size={56} />
+      </View>
       <Text style={[typography.subheadline, styles.center, { color: colors.secondaryLabel }]}>
         {MODE_TITLES[r.mode]}
       </Text>
@@ -95,12 +110,17 @@ export default function ResultsScreen() {
         entering={
           newBest && !reduce ? scoreIn : FadeIn.duration(180).reduceMotion(ReduceMotion.Never)
         }
-        style={[typography.largeTitle, numeric, styles.score, { color: colors.label }]}
+        style={[
+          typography.largeTitle,
+          numeric,
+          styles.score,
+          { color: accents.text[MODE_INK[r.mode]] },
+        ]}
       >
         {formatScore(r.mode, r)}
       </Animated.Text>
       <View style={styles.delta}>
-        {newBest && <Icon name="checkmark.seal.fill" />}
+        {newBest && <Icon name="checkmark.seal.fill" color={accents.text[MODE_INK[r.mode]]} />}
         <Text
           testID="result-delta"
           style={[typography.headline, styles.deltaText, { color: colors.label }]}
@@ -127,5 +147,6 @@ const styles = StyleSheet.create({
   },
   delta: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: space.sm },
   deltaText: { flexShrink: 1, textAlign: "center" },
+  hero: { alignItems: "center" },
   score: { fontSize: 56, lineHeight: 68, textAlign: "center" },
 });

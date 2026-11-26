@@ -11,7 +11,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
-import { numeric, typography, useColors } from "../ui";
+import { numeric, typography, useAccents, useColors } from "../ui";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const CIRCUMFERENCE = 2 * Math.PI * 33;
@@ -19,6 +19,8 @@ const CIRCUMFERENCE = 2 * Math.PI * 33;
 /** The blocker ends at the deadline even while its visual layer fades out. */
 export function LockoutOverlay({ until, delay = 0 }: { until: number; delay?: number }) {
   const colors = useColors();
+  // A miss wears the red ink.
+  const miss = useAccents().text[0];
   const [now, setNow] = useState(() => performance.now());
   const progress = useSharedValue(Math.max(0, until - now) / LOCKOUT_MS);
   useEffect(() => {
@@ -67,7 +69,7 @@ export function LockoutOverlay({ until, delay = 0 }: { until: number; delay?: nu
                 cy={36}
                 r={33}
                 fill="none"
-                stroke={colors.label}
+                stroke={miss}
                 strokeWidth={3}
                 strokeLinecap="round"
                 strokeDasharray={[CIRCUMFERENCE, CIRCUMFERENCE]}
@@ -78,7 +80,7 @@ export function LockoutOverlay({ until, delay = 0 }: { until: number; delay?: nu
             </Svg>
             <Text
               accessibilityLiveRegion="polite"
-              style={[typography.title2, numeric, { color: colors.label }]}
+              style={[typography.title2, numeric, { color: miss }]}
             >
               {Math.ceil((until - now) / 1000)}
             </Text>

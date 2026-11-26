@@ -25,6 +25,8 @@ import {
   space,
   typography,
   useColors,
+  useAccents,
+  ACTION_INK,
 } from "../../ui";
 
 /** A room by code or link (req 17). Multiplayer requires sign-in. */
@@ -120,6 +122,7 @@ function Room({ code, uid }: { code: string; uid: string }) {
 /** Req 18's lobby: players, the team-mode toggle, teams, and the host's controls. */
 function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }) {
   const colors = useColors();
+  const accents = useAccents();
   const isHost = room.host === uid;
 
   // The player the host picked to move; the next team header tap moves them.
@@ -143,6 +146,8 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
       testID={`seat-${s.uid}`}
       title={s.username}
       icon="person.fill"
+      // Each seat keeps one ink by join order, wherever teams move it.
+      tint={accents.fill[room.seats.indexOf(s) % 3]}
       value={s.uid === room.host ? "Host" : undefined}
       accessible
       accessibilityState={{ selected: moving === s.uid }}
@@ -160,6 +165,7 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
 
   return (
     <Screen
+      backdrop
       contentContainerStyle={styles.lobby}
       footer={
         isHost ? (
@@ -178,7 +184,7 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
     >
       <Text
         testID="room-code"
-        style={[typography.largeTitle, numeric, styles.code, { color: colors.label }]}
+        style={[typography.largeTitle, numeric, styles.code, { color: accents.text[ACTION_INK] }]}
       >
         {code}
       </Text>

@@ -8,7 +8,7 @@ An iOS set-finding card game for a group of friends, distributed through TestFli
 - `apps/server`: Cloudflare Worker with D1, and the `RoomDO` Durable Object (partyserver) for multiplayer rooms.
 - `apps/ota`: the hot-updater OTA Worker.
 - `apps/mobile`: the Expo app (expo-router).
-- `scripts/`: the room benchmark, the iOS end-to-end run, the CocoaPods check, and `make-sounds.py`, which synthesizes the set and miss sounds.
+- `scripts/`: the room benchmark, the iOS end-to-end run, the CocoaPods check, `make-sounds.py`, which synthesizes the set and miss sounds, and `make-icon.ts`, which draws the app icon from the in-app logo.
 - `docs/SETUP.md`: the owner's account, credential, and deploy steps.
 
 ## Requirements

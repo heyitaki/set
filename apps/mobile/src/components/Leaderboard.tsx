@@ -7,13 +7,14 @@ import { api } from "../api";
 import { formatScore } from "../modes";
 import { onSynced } from "../sync";
 import {
-  LIGHT,
+  ACTION_INK,
   ListSection,
   minTarget,
   numeric,
   radius,
   space,
   typography,
+  useAccents,
   useColors,
 } from "../ui";
 
@@ -30,6 +31,7 @@ type Tab = "friends" | "global";
 export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
   const account = useAccount();
   const colors = useColors();
+  const accents = useAccents();
   const [tab, setTab] = useState<Tab>("global");
   const [board, setBoard] = useState<Board | "error" | null>(null);
   const uid = account?.uid;
@@ -76,13 +78,18 @@ export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
             style={({ pressed }) => [
               styles.tab,
               { opacity: pressed ? 0.6 : 1 },
-              tab === t && [
-                colors === LIGHT && styles.tabOn,
-                { backgroundColor: colors.groupedCell, shadowColor: colors.label },
-              ],
+              tab === t && { backgroundColor: accents.fill[ACTION_INK] },
             ]}
           >
-            <Text style={[typography.subheadline, styles.tabText, { color: colors.label }]}>
+            <Text
+              style={[
+                typography.subheadline,
+                styles.tabText,
+                tab === t
+                  ? { color: "#FFFFFF", fontWeight: typography.headline.fontWeight }
+                  : { color: colors.label },
+              ]}
+            >
               {t === "global" ? "Global" : "Friends"}
             </Text>
           </Pressable>
@@ -152,7 +159,6 @@ const styles = StyleSheet.create({
     padding: space.sm,
     justifyContent: "center",
   },
-  tabOn: { shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3 },
   tabText: { textAlign: "center" },
   tabs: {
     flexDirection: "row",

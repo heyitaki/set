@@ -1,15 +1,16 @@
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { createFreshChallenge, openSend, requireSignIn } from "../../challenges";
-import { isMode, MODE_SUBTITLES, MODE_TITLES, playHref } from "../../modes";
-import { Button, Screen, space, typography, useColors } from "../../ui";
+import { isMode, MODE_ICONS, MODE_INK, MODE_SUBTITLES, MODE_TITLES, playHref } from "../../modes";
+import { Button, IconTile, Screen, space, typography, useAccents, useColors } from "../../ui";
 
 /** A solo mode's start screen: Play, or "Challenge a friend" on a fresh seed (req 15). */
 export default function StartScreen() {
   const { mode, mask } = useLocalSearchParams<{ mode: string; mask?: string }>();
   const [error, setError] = useState("");
   const colors = useColors();
+  const accents = useAccents();
   if (!isMode(mode) || mode === "daily") return <Redirect href="/" />;
   const targetMask = mask === undefined ? undefined : Number(mask);
 
@@ -28,6 +29,7 @@ export default function StartScreen() {
   };
   return (
     <Screen
+      backdrop
       contentContainerStyle={styles.content}
       footer={
         <>
@@ -55,6 +57,9 @@ export default function StartScreen() {
       }
     >
       <Stack.Screen options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
+      <View style={styles.hero}>
+        <IconTile name={MODE_ICONS[mode]} color={accents.fill[MODE_INK[mode]]} size={72} />
+      </View>
       <Text style={[typography.title1, styles.center, { color: colors.label }]}>
         {MODE_TITLES[mode]}
       </Text>
@@ -67,6 +72,7 @@ export default function StartScreen() {
 
 const styles = StyleSheet.create({
   center: { textAlign: "center" },
+  hero: { alignItems: "center", marginBottom: space.sm },
   content: {
     flexGrow: 1,
     justifyContent: "center",

@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, type PressableProps } from "react-native";
+import { ACTION_INK, useAccents } from "./accents";
 import { useColors } from "./colors";
 import { Icon, type IconProps } from "./Icon";
 import { hitSlop, minTarget, radius, space } from "./spacing";
@@ -28,14 +29,17 @@ export function Button({
   inline = false,
 }: ButtonProps) {
   const colors = useColors();
+  const accents = useAccents();
+  // Primary is the action ink filled; secondary the same ink tinted, as iOS's tinted button.
+  const ink = accents.text[ACTION_INK];
   const color =
-    variant === "primary"
-      ? colors.onPrimary
-      : variant === "destructive"
-        ? colors.destructive
-        : colors.label;
+    variant === "primary" ? "#FFFFFF" : variant === "destructive" ? colors.destructive : ink;
   const backgroundColor =
-    variant === "primary" ? colors.primary : variant === "secondary" ? colors.fill : "transparent";
+    variant === "primary"
+      ? accents.fill[ACTION_INK]
+      : variant === "secondary"
+        ? accents.tinted
+        : "transparent";
 
   return (
     <Pressable

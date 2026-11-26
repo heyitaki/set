@@ -5,35 +5,37 @@ import { useAccount } from "../account";
 import { PracticeCard } from "../components/PracticeCard";
 import { APP_NAME } from "../config";
 import { hasPlayed, localDate, playedDates, useGamesVersion } from "../db";
-import { DRILL_MODES, MODE_SUBTITLES, MODE_TITLES, SOLO_BOARD_MODES } from "../modes";
+import {
+  DRILL_MODES,
+  MODE_ICONS,
+  MODE_INK,
+  MODE_SUBTITLES,
+  MODE_TITLES,
+  SOLO_BOARD_MODES,
+} from "../modes";
 import { useStats } from "../stats";
 import {
+  ACTION_INK,
   Button,
   Icon,
   type IconProps,
   ListRow,
   ListSection,
+  Logo,
   minTarget,
   radius,
   Screen,
   space,
   typography,
+  useAccents,
   useColors,
 } from "../ui";
-
-const modeIcons = {
-  full: "rectangle.stack",
-  trial60: "timer",
-  trial180: "timer",
-  findall: "square.grid.3x3",
-  isset: "questionmark.square",
-  third: "plus.square",
-} satisfies Record<keyof typeof MODE_SUBTITLES, IconProps["name"]>;
 
 /** Spec UI/UX Home: header, play modes, and the weakest-type practice card. */
 export default function Home() {
   const account = useAccount();
   const colors = useColors();
+  const accents = useAccents();
 
   // Home stays mounted while games update the local history.
   useGamesVersion();
@@ -42,8 +44,9 @@ export default function Home() {
   const practice = useStats(account?.uid).stats?.weakness.practice[0];
 
   return (
-    <Screen contentContainerStyle={styles.screen}>
+    <Screen backdrop contentContainerStyle={styles.screen}>
       <View style={styles.header}>
+        <Logo size={34} />
         <Text style={[typography.largeTitle, styles.title, { color: colors.label }]}>
           {APP_NAME}
         </Text>
@@ -68,7 +71,7 @@ export default function Home() {
       </View>
       {days > 0 && (
         <View style={styles.streak}>
-          <Icon name="flame.fill" size={16} color={colors.secondaryLabel} />
+          <Icon name="flame.fill" size={16} color={accents.text[0]} />
           <Text
             testID="home-streak"
             style={[typography.subheadline, { color: colors.secondaryLabel }]}
@@ -89,7 +92,8 @@ export default function Home() {
         <ListRow
           testID="play-daily"
           title="Daily puzzle"
-          icon="calendar"
+          icon={MODE_ICONS.daily}
+          tint={accents.fill[MODE_INK.daily]}
           value={dailyDone ? "Done" : "New"}
           chevron
           onPress={() => router.push("/daily")}
@@ -115,7 +119,8 @@ function HeaderButton({
   testID: string;
   href: "/stats" | "/settings" | "/friends";
 }) {
-  const colors = useColors();
+  const accents = useAccents();
+  const ink = accents.text[ACTION_INK];
   return (
     <Pressable
       testID={testID}
@@ -124,8 +129,8 @@ function HeaderButton({
       onPress={() => router.push(href)}
       style={({ pressed }) => [styles.headerButton, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <View style={[styles.circle, { backgroundColor: colors.fill }]}>
-        <Icon name={icon} />
+      <View style={[styles.circle, { backgroundColor: accents.tinted }]}>
+        <Icon name={icon} color={ink} />
       </View>
     </Pressable>
   );
@@ -135,9 +140,10 @@ function Group({
   entries,
   title,
 }: {
-  entries: readonly (keyof typeof modeIcons)[];
+  entries: readonly (keyof typeof MODE_SUBTITLES)[];
   title: string;
 }) {
+  const accents = useAccents();
   return (
     <ListSection header={title}>
       {entries.map((mode) => (
@@ -145,7 +151,8 @@ function Group({
           key={mode}
           testID={`play-${mode}`}
           title={MODE_TITLES[mode]}
-          icon={modeIcons[mode]}
+          icon={MODE_ICONS[mode]}
+          tint={accents.fill[MODE_INK[mode]]}
           subtitle={MODE_SUBTITLES[mode]}
           chevron
           onPress={() => router.push(`/start/${mode}`)}
@@ -173,5 +180,5 @@ const styles = StyleSheet.create({
   },
   screen: { paddingTop: space.lg, gap: space.xl },
   streak: { flexDirection: "row", alignItems: "center", gap: space.sm, marginHorizontal: space.lg },
-  title: { flex: 1 },
+  title: { flex: 1, marginStart: space.sm },
 });

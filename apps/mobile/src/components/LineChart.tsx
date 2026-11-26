@@ -11,11 +11,13 @@ type Props = {
   /** Up to two series over the same x positions; null values are gaps. */
   series: { dashed?: boolean; values: (number | null)[] }[];
   format?: (value: number) => string;
+  /** Line color; one hue for every series, told apart by dash. Defaults to the label color. */
+  color?: string;
   testID?: string;
 };
 
 /** A minimal line chart: points spaced evenly in order, y scaled to the series' range. */
-export function LineChart({ series, testID, format = String }: Props) {
+export function LineChart({ series, testID, color, format = String }: Props) {
   const colors = useColors();
   const all = series.flatMap((s) => s.values).filter((v): v is number => v !== null);
   const lo = all.length ? Math.min(...all) : 0;
@@ -68,7 +70,7 @@ export function LineChart({ series, testID, format = String }: Props) {
             .filter(Boolean)
             .join(" ")}
           fill="none"
-          stroke={colors.label}
+          stroke={color ?? colors.label}
           strokeWidth={2}
           strokeDasharray={s.dashed ? "4 3" : undefined}
         />

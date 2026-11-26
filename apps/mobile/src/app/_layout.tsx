@@ -7,10 +7,11 @@ import { startAccount, useAccount } from "../account";
 import { track } from "../analytics";
 import { APP_NAME, HOT_UPDATER_API_KEY, HOT_UPDATER_URL } from "../config";
 import { startNotifications } from "../notifications";
-import { DARK, useColors } from "../ui";
+import { ACTION_INK, DARK, useAccents, useColors } from "../ui";
 
 function RootLayout() {
   const colors = useColors();
+  const tint = useAccents().text[ACTION_INK];
   const account = useAccount();
   const pathname = usePathname();
   useEffect(() => startAccount(), []);
@@ -34,7 +35,7 @@ function RootLayout() {
         headerLargeTitleShadowVisible: false,
         headerBackButtonDisplayMode: "minimal",
         headerStyle: { backgroundColor: colors.groupedBackground },
-        headerTintColor: colors.label,
+        headerTintColor: tint,
         headerTitleStyle: { color: colors.label },
         contentStyle: { backgroundColor: colors.groupedBackground },
       }}

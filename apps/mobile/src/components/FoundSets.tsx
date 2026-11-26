@@ -7,13 +7,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSettings } from "../settings";
 import { themeById } from "../themes";
-import { space, useColors } from "../ui";
+import { space, useAccents, useColors } from "../ui";
 import { CARD_RATIO, Card } from "./Card";
 
 export function FoundSets({ sets, count }: { sets: number[][]; count: number }) {
   const settings = useSettings();
   const theme = themeById(settings.theme);
   const colors = useColors();
+  const accents = useAccents();
   const reduce = useReducedMotion();
   const available = useWindowDimensions().width - 2 * space.md;
   const cardW = Math.min(32, ((available - (count - 1) * 6) / count - 12) / 3);
@@ -34,7 +35,7 @@ export function FoundSets({ sets, count }: { sets: number[][]; count: number }) 
             {
               width: cardW * 3 + 12,
               height: cardW * CARD_RATIO + 8,
-              borderColor: colors.separator,
+              borderColor: sets[index] ? accents.text[1] : colors.separator,
             },
           ]}
         >

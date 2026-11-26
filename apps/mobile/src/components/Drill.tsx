@@ -18,7 +18,7 @@ import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";
 import { useSettings } from "../settings";
 import { themeById } from "../themes";
-import { hitSlop, radius, space, typography, useColors } from "../ui";
+import { hitSlop, radius, space, typography, useAccents } from "../ui";
 import { CARD_RATIO, Card } from "./Card";
 import { CardMotion } from "./CardMotion";
 import { GameHud } from "./GameHud";
@@ -218,7 +218,7 @@ export function IsSetDrill({ seed, onFinish }: Props) {
     (r, a) => a === rounds[r].isSet,
     onFinish,
   );
-  const colors = useColors();
+  const accents = useAccents();
 
   return (
     <GameSurface>
@@ -240,12 +240,11 @@ export function IsSetDrill({ seed, onFinish }: Props) {
             onPressIn={() => answer(v)}
             style={({ pressed }) => [
               styles.button,
-              { backgroundColor: colors.primary, opacity: pressed ? 0.6 : 1 },
+              // Yes and No wear the green and red inks; the label still carries the answer.
+              { backgroundColor: accents.fill[v ? 1 : 0], opacity: pressed ? 0.6 : 1 },
             ]}
           >
-            <Text style={[typography.headline, { color: colors.onPrimary }]}>
-              {v ? "Yes" : "No"}
-            </Text>
+            <Text style={[typography.headline, { color: "#FFFFFF" }]}>{v ? "Yes" : "No"}</Text>
           </Pressable>
         ))}
       </View>

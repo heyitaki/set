@@ -1,4 +1,4 @@
-import { DRILL_ROUNDS, type WeaknessRow } from "@set/core";
+import { DRILL_ROUNDS, type Mode, type WeaknessRow } from "@set/core";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -7,12 +7,12 @@ import { useAccount } from "../account";
 import { LineChart } from "../components/LineChart";
 import { PracticeCard } from "../components/PracticeCard";
 import { localDate } from "../db";
-import { formatMs, MODE_TITLES, typeName } from "../modes";
+import { formatMs, MODE_INK, MODE_TITLES, typeName } from "../modes";
 import { type Stats, type TrendRow, useStats } from "../stats";
 import {
+  ACTION_INK,
   Button,
-  Icon,
-  LIGHT,
+  IconTile,
   ListRow,
   ListSection,
   minTarget,
@@ -21,6 +21,7 @@ import {
   Screen,
   space,
   typography,
+  useAccents,
   useColors,
 } from "../ui";
 
@@ -33,6 +34,7 @@ const EMPTY = "Play a game to start tracking";
 export default function StatsScreen() {
   const account = useAccount();
   const colors = useColors();
+  const accents = useAccents();
   const { error, stats } = useStats(account?.uid);
   const [tab, setTab] = useState<Tab>("Trends");
 
@@ -40,7 +42,7 @@ export default function StatsScreen() {
   if (!account) {
     body = (
       <View testID="stats-teaser" style={styles.center}>
-        <Icon name="chart.bar" size={40} color={colors.secondaryLabel} />
+        <IconTile name="chart.bar.fill" color={accents.fill[ACTION_INK]} size={64} />
         <Text style={[typography.body, styles.note, { color: colors.secondaryLabel }]}>
           Sign in to see your stats
         </Text>
@@ -75,13 +77,18 @@ export default function StatsScreen() {
               style={({ pressed }) => [
                 styles.tab,
                 { opacity: pressed ? 0.6 : 1 },
-                tab === t && [
-                  colors === LIGHT && styles.tabOn,
-                  { backgroundColor: colors.groupedCell, shadowColor: colors.label },
-                ],
+                tab === t && { backgroundColor: accents.fill[ACTION_INK] },
               ]}
             >
-              <Text style={[typography.subheadline, styles.note, { color: colors.label }]}>
+              <Text
+                style={[
+                  typography.subheadline,
+                  styles.note,
+                  tab === t
+                    ? { color: "#FFFFFF", fontWeight: typography.headline.fontWeight }
+                    : { color: colors.label },
+                ]}
+              >
                 {t}
               </Text>
             </Pressable>
@@ -95,9 +102,10 @@ export default function StatsScreen() {
 
 function Empty() {
   const colors = useColors();
+  const accents = useAccents();
   return (
     <View style={styles.center}>
-      <Icon name="chart.bar" size={40} color={colors.secondaryLabel} />
+      <IconTile name="chart.line.uptrend.xyaxis" color={accents.fill[1]} size={64} />
       <Text
         testID="stats-empty"
         style={[typography.body, styles.note, { color: colors.secondaryLabel }]}
@@ -161,6 +169,7 @@ const TRENDS: { metrics: Metric[]; mode: string; title: string }[] = [
 
 function Trends({ stats }: { stats: Stats }) {
   const colors = useColors();
+  const accents = useAccents();
   const shown = TRENDS.map((t) => ({
     ...t,
     rows: stats.trends.filter((r) => r.mode === t.mode),
@@ -181,6 +190,9 @@ function Trends({ stats }: { stats: Stats }) {
             <ListSection key={`${t.mode}-${m.label}`} header={`${t.title}, ${m.label}`}>
               <View testID={`trend-${t.mode}-${m.label}`} style={styles.chart}>
                 <LineChart
+                  color={
+                    accents.text[t.mode === "multiplayer" ? ACTION_INK : MODE_INK[t.mode as Mode]]
+                  }
                   series={[{ values: best }, { dashed: true, values: avg }]}
                   format={m.format}
                 />
@@ -258,6 +270,7 @@ function StatRow({ children, testID }: { children: string; testID?: string }) {
 
 /** Req 33: games, wins, sets per game, and the rating with its history. */
 function Multiplayer({ stats }: { stats: Stats }) {
+  const accents = useAccents();
   const m = stats.multiplayer;
   if (m.games === 0) return <Empty />;
   return (
@@ -272,6 +285,7 @@ function Multiplayer({ stats }: { stats: Stats }) {
         <ListSection>
           <View style={styles.chart}>
             <LineChart
+              color={accents.text[ACTION_INK]}
               testID="rating-history"
               series={[{ values: m.ratingHistory.map((h) => h.rating) }]}
             />
@@ -289,6 +303,7 @@ const CELL = 11;
 /** Req 34: games per local day over the last 52 weeks, one column per week. */
 function Activity({ stats }: { stats: Stats }) {
   const colors = useColors();
+  const accents = useAccents();
 
   // yyyy-mm-dd parsed as UTC, so day arithmetic has no DST shifts.
   const today = Date.parse(`${localDate(new Date())}T00:00:00Z`);
@@ -319,7 +334,7 @@ function Activity({ stats }: { stats: Stats }) {
                   y={(i % 7) * CELL}
                   width={CELL - 2}
                   height={CELL - 2}
-                  fill={games === 0 ? colors.fill : colors.label}
+                  fill={games === 0 ? colors.fill : accents.text[1]}
                   fillOpacity={games === 0 ? 1 : Math.min(games, 4) / 4}
                 />
               );
@@ -364,7 +379,6 @@ const styles = StyleSheet.create({
     padding: space.sm,
     justifyContent: "center",
   },
-  tabOn: { shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3 },
   tabs: {
     flexDirection: "row",
     borderRadius: radius.control,

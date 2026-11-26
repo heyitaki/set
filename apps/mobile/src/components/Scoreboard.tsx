@@ -10,12 +10,13 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { numeric, radius, space, typography, useColors } from "../ui";
+import { ACTION_INK, numeric, radius, space, typography, useAccents, useColors } from "../ui";
 
 type Score = { key: string; label: string; score: number };
 
 function Capsule({ row }: { row: Score }) {
   const colors = useColors();
+  const flashInk = useAccents().fill[ACTION_INK];
   const reduce = useReducedMotion();
   const previous = useRef(row.score);
   const flash = useSharedValue(0);
@@ -31,10 +32,10 @@ function Capsule({ row }: { row: Score }) {
     previous.current = row.score;
   }, [flash, reduce, row.score]);
   const background = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(flash.value, [0, 1], [colors.fill, colors.label]),
+    backgroundColor: interpolateColor(flash.value, [0, 1], [colors.fill, flashInk]),
   }));
   const foreground = useAnimatedStyle(() => ({
-    color: interpolateColor(flash.value, [0, 1], [colors.label, colors.groupedBackground]),
+    color: interpolateColor(flash.value, [0, 1], [colors.label, "#FFFFFF"]),
   }));
   return (
     <Animated.View

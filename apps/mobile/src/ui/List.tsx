@@ -11,10 +11,13 @@ import {
 } from "react-native";
 import { useColors } from "./colors";
 import { Icon, type IconProps } from "./Icon";
+import { IconTile } from "./IconTile";
 import { radius, space } from "./spacing";
 import { typography } from "./type";
 
 const iconSize = 20;
+// An icon with a `tint` sits white on a rounded tile of that color, as in iOS Settings.
+const tileSize = 30;
 
 export type ListSectionProps = {
   header?: string;
@@ -24,6 +27,8 @@ export type ListSectionProps = {
 
 export type ListRowProps = Omit<PressableProps, "children" | "style"> & {
   icon?: IconProps["name"];
+  /** Draws the icon white on a tile of this color instead of plain secondary label. */
+  tint?: string;
   title: string;
   subtitle?: string;
   value?: string;
@@ -55,7 +60,8 @@ export function ListSection({ header, footer, children }: ListSectionProps) {
                     marginStart:
                       space.lg +
                       (isValidElement<ListRowProps>(row) && row.props.icon
-                        ? iconSize * Math.min(fontScale, 1.6) + space.md
+                        ? (row.props.tint ? tileSize : iconSize) * Math.min(fontScale, 1.6) +
+                          space.md
                         : 0),
                   },
                 ]}
@@ -71,6 +77,7 @@ export function ListSection({ header, footer, children }: ListSectionProps) {
 
 export function ListRow({
   icon,
+  tint,
   title,
   subtitle,
   value,
@@ -86,7 +93,12 @@ export function ListRow({
   const content = (
     <>
       <View style={styles.leading}>
-        {icon && (
+        {icon && tint && (
+          <View style={styles.tile}>
+            <IconTile name={icon} color={tint} size={tileSize} />
+          </View>
+        )}
+        {icon && !tint && (
           <View
             style={{ height: typography.body.lineHeight * fontScale, justifyContent: "center" }}
           >
@@ -154,6 +166,7 @@ const styles = StyleSheet.create({
   },
   section: { marginHorizontal: space.lg, gap: space.sm },
   separator: { height: StyleSheet.hairlineWidth },
-  text: { flex: 1 },
+  text: { flex: 1, alignSelf: "center" },
+  tile: { alignSelf: "center" },
   value: { flexShrink: 1, textAlign: "right" },
 });
