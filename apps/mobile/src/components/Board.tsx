@@ -17,16 +17,25 @@ const GAP = 8;
 const ANIM_MS = 150;
 
 /**
- * Card width for a 3-column board (req 36): as wide as the columns allow,
- * shrunk when the board's rows (4-7) would overflow the height, so a 21-card
- * board fits on a phone and an iPad scales up.
+ * Grid for portrait cards (req 36): the column count (3+) that gives the
+ * biggest cards. A 12-card phone board lands on 3x4; 15-21 cards widen the
+ * grid instead of shrinking into 7 thin rows. Always reserves at least 4 rows.
  */
-export function boardCardWidth(width: number, height: number, count: number): number {
-  const rows = Math.min(7, Math.max(4, Math.ceil(count / 3)));
-  return Math.max(
-    0,
-    Math.min((width - 2 * GAP) / 3, ((height - (rows - 1) * GAP) / rows) * CARD_RATIO),
-  );
+export function boardLayout(
+  width: number,
+  height: number,
+  count: number,
+): { cols: number; cardW: number } {
+  let best = { cols: 3, cardW: 0 };
+  for (let cols = 3; cols <= 7; cols++) {
+    const rows = Math.max(4, Math.ceil(count / cols));
+    const cardW = Math.min(
+      (width - (cols - 1) * GAP) / cols,
+      (height - (rows - 1) * GAP) / rows / CARD_RATIO,
+    );
+    if (cardW > best.cardW) best = { cols, cardW };
+  }
+  return best;
 }
 
 /**
@@ -68,7 +77,7 @@ export function Board({ cards, lockoutUntil, selected = [], onPressIn }: Props) 
   const window = useWindowDimensions();
   // Window-based guess until the first layout pass reports the real area.
   const [area, setArea] = useState({ width: window.width - 32, height: window.height * 0.7 });
-  const cardW = boardCardWidth(area.width, area.height, cards.length);
+  const { cols, cardW } = boardLayout(area.width, area.height, cards.length);
 
   return (
     <View
@@ -77,7 +86,12 @@ export function Board({ cards, lockoutUntil, selected = [], onPressIn }: Props) 
     >
       <View
         testID="board"
-        style={{ width: 3 * cardW + 2 * GAP, flexDirection: "row", flexWrap: "wrap", gap: GAP }}
+        style={{
+          width: cols * cardW + (cols - 1) * GAP,
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: GAP,
+        }}
       >
         {cards.map((id) => (
           <Slot key={id} selected={selected.includes(id)}>

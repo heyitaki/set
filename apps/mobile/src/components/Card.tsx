@@ -1,7 +1,7 @@
 import { attrsOf } from "@set/core";
 import { useId } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
-import Svg, { Defs, Path, Pattern } from "react-native-svg";
+import Svg, { Defs, G, Path, Pattern } from "react-native-svg";
 import type { Theme } from "../themes";
 import { CLASSIC_SHAPE_NAMES } from "../themes/shapes";
 
@@ -12,7 +12,7 @@ type Props = {
   id: number;
   theme: Theme;
   colorblind: boolean;
-  /** Card width in points; height follows the 1.55:1 landscape ratio. */
+  /** Card width in points; height is `width * CARD_RATIO` (portrait). */
   width: number;
   selected?: boolean;
   onPressIn?: () => void;
@@ -26,7 +26,10 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
   const col = (colorblind ? theme.cb : theme.colors)[c];
   const shape = theme.shapes[s];
   const [, , vbW, vbH] = shape.vb.split(" ").map(Number);
-  const symbolW = (width * parseFloat(theme.w)) / 100;
+  // Theme sizes are relative to the card's long side; shapes are drawn upright
+  // (50x100) and rotated to lie flat on the portrait card.
+  const long = width * CARD_RATIO;
+  const symbolH = (long * parseFloat(theme.w)) / 100;
   const st = theme.stripe;
   const pid = `stripe${useId()}`;
   const label = `${n + 1} ${FILL_NAMES[f]} ${theme.names[c].toLowerCase()} ${CLASSIC_SHAPE_NAMES[s]}${n ? "s" : ""}`;
@@ -43,9 +46,9 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
         styles.card,
         {
           width,
-          height: width / CARD_RATIO,
-          gap: width * 0.04,
-          borderRadius: width * 0.072,
+          height: long,
+          gap: long * 0.04,
+          borderRadius: long * 0.072,
           backgroundColor: theme.card,
           boxShadow: selected
             ? `0 0 0 3px ${theme.selRing}, ${theme.cardShadow}`
@@ -62,9 +65,9 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
         <Svg
           key={i}
           testID="card-symbol"
-          width={symbolW}
-          height={(symbolW * vbH) / vbW}
-          viewBox={shape.vb}
+          width={(symbolH * vbH) / vbW}
+          height={symbolH}
+          viewBox={`0 0 ${vbH} ${vbW}`}
         >
           {f === 1 && (
             <Defs>
@@ -82,14 +85,16 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
               </Pattern>
             </Defs>
           )}
-          <Path
-            testID="card-shape"
-            d={shape.d}
-            fill={f === 0 ? col : f === 1 ? `url(#${pid}_${i})` : "none"}
-            stroke={col}
-            strokeWidth={theme.stroke}
-            strokeLinejoin="round"
-          />
+          <G transform={`translate(${vbH} 0) rotate(90)`}>
+            <Path
+              testID="card-shape"
+              d={shape.d}
+              fill={f === 0 ? col : f === 1 ? `url(#${pid}_${i})` : "none"}
+              stroke={col}
+              strokeWidth={theme.stroke}
+              strokeLinejoin="round"
+            />
+          </G>
         </Svg>
       ))}
     </Pressable>
@@ -97,7 +102,7 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
+  card: { alignItems: "center", justifyContent: "center" },
   mark: {
     position: "absolute",
     top: 3,

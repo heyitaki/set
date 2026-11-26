@@ -1,7 +1,7 @@
 import { attrsOf } from "@set/core";
 import { render, screen } from "@testing-library/react-native";
 import { processColor } from "react-native";
-import { boardCardWidth } from "../components/Board";
+import { boardLayout } from "../components/Board";
 import { CARD_RATIO, Card } from "../components/Card";
 import { bold } from "../themes/bold";
 import { classic } from "../themes/classic";
@@ -40,11 +40,15 @@ test("striped symbols each reference their own stripe pattern", async () => {
   expect(new Set(refs).size).toBe(3);
 });
 
-test("board cards fill 3 columns and shrink to fit 7 rows", () => {
-  // Phone: width-bound at 12 cards, height-bound at 21.
-  expect(boardCardWidth(358, 640, 12)).toBeCloseTo((358 - 16) / 3);
-  const w21 = boardCardWidth(358, 560, 21);
-  expect(7 * (w21 / CARD_RATIO) + 6 * 8).toBeLessThanOrEqual(560.0001);
+test("board lays portrait cards 3x4 and widens the grid to fit", () => {
+  // Phone: 12 cards fill a 3x4 grid's width.
+  expect(boardLayout(358, 800, 12)).toEqual({ cols: 3, cardW: (358 - 16) / 3 });
+  // 21 cards fit within the area on more columns.
+  const { cols, cardW } = boardLayout(358, 560, 21);
+  expect(cols).toBeGreaterThan(3);
+  const rows = Math.ceil(21 / cols);
+  expect(cols * cardW + (cols - 1) * 8).toBeLessThanOrEqual(358.0001);
+  expect(rows * cardW * CARD_RATIO + (rows - 1) * 8).toBeLessThanOrEqual(560.0001);
   // iPad scales up.
-  expect(boardCardWidth(800, 1000, 12)).toBeGreaterThan(200);
+  expect(boardLayout(800, 1400, 12).cardW).toBeGreaterThan(200);
 });
