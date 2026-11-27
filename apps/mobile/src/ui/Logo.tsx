@@ -1,20 +1,18 @@
 import { SvgXml } from "react-native-svg";
 import { useSettings } from "../settings";
 import { themeById } from "../themes";
-import { useColors } from "./colors";
-import { logoSvg } from "./logoMark";
+import { logoSvg, MARK_ASPECT } from "./logoMark";
 
 /**
- * The Set mark in the chosen theme's inks and shapes. `background` is the surface behind it
- * (default: the grouped background), which each symbol is punched out in.
+ * The Set mark in the chosen theme: the capsule in its green ink, eyes in its card white and
+ * text ink. No backdrop, so it peeks over whatever surface it sits on, light or dark.
  */
-export function Logo({ size, background }: { size: number; background?: string }) {
-  const colors = useColors();
-  const { colors: inks, shapes } = themeById(useSettings().theme);
+export function Logo({ size }: { size: number }) {
+  const { colors: inks, card, text } = themeById(useSettings().theme);
   return (
     <SvgXml
-      xml={logoSvg(inks, shapes, background ?? colors.groupedBackground)}
-      width={size * 1.25}
+      xml={logoSvg({ body: inks[1], eye: card, face: text })}
+      width={size * MARK_ASPECT}
       height={size}
       accessible={false}
     />

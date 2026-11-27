@@ -195,7 +195,7 @@ Light and dark mode are both first class; every chrome color has a light and a d
 
 - Neutral iOS surfaces and text; the three card inks are the only accent hues.
 - Each ink owns a family: purple for friends and the daily, green for solo play and progress, red for drills and practice. A screen's filled button wears its family's ink.
-- The logo is a valid set: three cards, one solid symbol each, every shape and ink different.
+- The logo is Spotter: a green capsule from the deck peeking up and glancing sideways, as if it just spotted a set.
 - SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.
 - Grouped inset lists for anything settings shaped, with 26pt continuous corners.
 - A full-bleed game surface with the HUD tucked into the Dynamic Island ears.
@@ -349,7 +349,7 @@ SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted la
 
 ### Logo
 
-`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): three portrait cards in the theme's inks, one solid symbol each punched out in the background color, the outer two leaning out 10 degrees and the middle one raised. It is a valid set. It sits beside the home title, above the sign-in title (64pt) and in the Settings footer with the version. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic inks on the Classic card white.
+`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): Spotter, a capsule in the theme's green ink with eyes in the card white and a face in the theme text ink, leaning 6 degrees and cropped flat at the bottom so it peeks over whatever it sits on. It has no backdrop, so it reads on the light and dark grouped backgrounds alike. It sits beside the home title, above the sign-in title (64pt) and in the Settings footer with the version. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic colors on a 15% tint of the green.
 
 ### Navigation
 

@@ -1,39 +1,46 @@
-import type { Shape } from "../themes/shapes";
-
 // Dependency-free so scripts/make-icon.ts can draw the app icon from the same geometry.
 
-// One portrait card at the board's 1:1.55 ratio and 7.2% corner, in a 100 x 80 box.
-const CARD_W = 29;
-const CARD_H = CARD_W * 1.55;
-// Three cards laid out like a found set: one solid symbol each, every shape and ink different,
-// so the mark is itself a valid set. The outer two lean out; the middle one sits higher.
-const LAYOUT = [
-  { ink: 0, cx: 18, cy: 43, rot: -10 },
-  { ink: 1, cx: 50, cy: 38, rot: 0 },
-  { ink: 2, cx: 82, cy: 43, rot: 10 },
-] as const;
+/** The mark's colours: the capsule body, the eye whites, and the pupils and smile. */
+export type MarkColors = { body: string; eye: string; face: string };
+
+// A capsule 60 wide, its round end 8 below the box top, leaning 6 degrees about its base. The
+// body runs to y = 108, past every box below, so each box crops it flat: it peeks over the edge.
+const CX = 50;
+const TOP = 8;
+const W = 60;
+const BASE = TOP + 100;
+
+/** The header and in-app box: the character's head and shoulders. Width over height is MARK_ASPECT. */
+export const MARK_BOX = "16 2 68 74";
+export const MARK_ASPECT = 68 / 74;
+/** The app icon's square: the character centred, its head in the upper middle. */
+export const ICON_BOX = "-15.4 -30.3 130.7 130.7";
 
 /**
- * The Set mark as SVG markup: three cards in the given inks, each with one symbol lying flat as
- * on the board, punched out in `background`.
+ * Spotter, the Set mark, as SVG markup: a capsule from the deck peeking up and glancing sideways,
+ * as if it just spotted a set.
  */
 export function logoSvg(
-  inks: readonly [string, string, string],
-  shapes: readonly [Shape, Shape, Shape],
-  background: string,
-  box = "0 0 100 80",
+  { body, eye, face }: MarkColors,
+  box = MARK_BOX,
+  backdrop?: string,
 ): string {
-  const cards = LAYOUT.map(({ ink, cx, cy, rot }) => {
-    const [, , vbW, vbH] = shapes[ink].vb.split(" ").map(Number);
-    // Shapes are drawn upright in their viewBox; turn them flat, 24 wide.
-    const k = 24 / vbH;
-    return (
-      `<g transform="translate(${cx} ${cy}) rotate(${rot})">` +
-      `<rect x="${-CARD_W / 2}" y="${-CARD_H / 2}" width="${CARD_W}" height="${CARD_H}" ` +
-      `rx="${CARD_H * 0.072}" fill="${inks[ink]}"/>` +
-      `<path d="${shapes[ink].d}" fill="${background}" ` +
-      `transform="rotate(90) scale(${k}) translate(${-vbW / 2} ${-vbH / 2})"/></g>`
-    );
-  }).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${cards}</svg>`;
+  const r = W / 2;
+  const ey = TOP + r * 1.02;
+  const er = r * 0.3;
+  const eyeAt = (x: number) =>
+    `<circle cx="${x}" cy="${ey}" r="${er}" fill="${eye}"/>` +
+    `<circle cx="${x + er * 0.42}" cy="${ey - er * 0.28}" r="${er * 0.52}" fill="${face}"/>`;
+  const smile =
+    `<path d="M${CX - r * 0.18} ${ey + r * 0.62} Q${CX + r * 0.12} ${ey + r * 0.86} ` +
+    `${CX + r * 0.38} ${ey + r * 0.56}" fill="none" stroke="${face}" stroke-width="${r * 0.1}" ` +
+    `stroke-linecap="round"/>`;
+  const [x, y, w, h] = box.split(" ");
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">` +
+    (backdrop ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${backdrop}"/>` : "") +
+    `<g transform="rotate(-6 ${CX} ${BASE})">` +
+    `<path d="M${CX - r} ${BASE} V${TOP + r} A${r} ${r} 0 0 1 ${CX + r} ${TOP + r} V${BASE} Z" fill="${body}"/>` +
+    `${eyeAt(CX - r * 0.38)}${eyeAt(CX + r * 0.38)}${smile}</g></svg>`
+  );
 }
