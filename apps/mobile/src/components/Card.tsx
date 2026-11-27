@@ -72,9 +72,8 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
           <G transform={`translate(${vbH} 0) rotate(90)`}>
             {f === 1 && (
               <>
-                {/* Stripes are drawn in the shape's own frame and masked to the shape inset by
-                    the outline plus a clear band as wide as the space between two stripes, so
-                    their ends stop short and the outline reads as its own border at every size. */}
+                {/* Stripes are drawn in the shape's own frame and masked to the shape; the
+                    outline drawn after covers their ends. */}
                 <Defs>
                   <Mask
                     id={`${pid}_${i}`}
@@ -84,13 +83,7 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
                     width={vbW}
                     height={vbH}
                   >
-                    <Path
-                      d={shape.d}
-                      fill="white"
-                      stroke="black"
-                      strokeWidth={theme.stroke + 2 * (st.gap - st.w)}
-                      strokeLinejoin="round"
-                    />
+                    <Path d={shape.d} fill="white" />
                   </Mask>
                 </Defs>
                 <Path

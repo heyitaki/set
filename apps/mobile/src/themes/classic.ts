@@ -13,7 +13,7 @@ export const classic: Theme = {
   colors: ["#e0262f", "#14964a", "#6b2aa0"],
   names: ["Red", "Green", "Purple"],
   stroke: 3.6,
-  stripe: { dir: "h", gap: 4, w: 1 },
+  stripe: { dir: "h", gap: 4.75, w: 1.25 },
   w: "21%",
   shapes: CLASSIC_SHAPES,
 };
