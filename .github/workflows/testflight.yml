@@ -1,0 +1,113 @@
+name: TestFlight
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/**
+      - packages/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/testflight.yml
+  workflow_dispatch:
+
+# One upload at a time; a newer push replaces any run still queued behind it.
+concurrency: testflight
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      TEAM_ID: 7Q3YBVM9K4
+      PROFILE_NAME: Set App Store
+      # No Sentry auth token exists, so the debug-symbol upload phase must not run.
+      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/spm
+          key: ios-deps-${{ hashFiles('package-lock.json') }}
+          restore-keys: ios-deps-
+      - run: npm ci
+
+      - name: Prebuild
+        working-directory: apps/mobile
+        run: |
+          xcodebuild -version
+          CI=1 npx expo prebuild --platform ios | tee "$RUNNER_TEMP/prebuild.log"
+          node ../../scripts/check-pods.mjs "$RUNNER_TEMP/prebuild.log"
+
+      # The team has no registered devices, so automatic signing cannot archive (it signs for
+      # development first). Sign the app target only, manually, with the distribution cert and
+      # App Store profile; Pods targets must keep their own settings.
+      - name: Install signing material
+        env:
+          DIST_P12_BASE64: ${{ secrets.DIST_P12_BASE64 }}
+          DIST_P12_PASSWORD: ${{ secrets.DIST_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.PROFILE_BASE64 }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KC_PASS=$(uuidgen)
+          security create-keychain -p "$KC_PASS" "$RUNNER_TEMP/set.keychain-db"
+          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/set.keychain-db"
+          security unlock-keychain -p "$KC_PASS" "$RUNNER_TEMP/set.keychain-db"
+          base64 -d <<<"$DIST_P12_BASE64" > "$RUNNER_TEMP/dist.p12"
+          security import "$RUNNER_TEMP/dist.p12" -k "$RUNNER_TEMP/set.keychain-db" -P "$DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -k "$KC_PASS" "$RUNNER_TEMP/set.keychain-db" > /dev/null
+          security list-keychains -d user -s "$RUNNER_TEMP/set.keychain-db" $(security list-keychains -d user | tr -d '"')
+          for d in ~/Library/MobileDevice/Provisioning\ Profiles ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles; do
+            mkdir -p "$d" && base64 -d <<<"$PROFILE_BASE64" > "$d/set-app-store.mobileprovision"
+          done
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8")
+          ruby -rxcodeproj -e '
+            p = Xcodeproj::Project.open("apps/mobile/ios/Set.xcodeproj")
+            s = p.targets.find { |t| t.name == "Set" }.build_configuration_list["Release"].build_settings
+            s["CODE_SIGN_STYLE"] = "Manual"
+            s["DEVELOPMENT_TEAM"] = ENV["TEAM_ID"]
+            s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
+            s["PROVISIONING_PROFILE_SPECIFIER"] = ENV["PROFILE_NAME"]
+            p.save'
+
+      - name: Archive
+        run: |
+          xcodebuild -workspace apps/mobile/ios/Set.xcworkspace -scheme Set -configuration Release \
+            -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/Set.xcarchive" \
+            -clonedSourcePackagesDirPath ~/spm archive | xcbeautify --quieter
+
+      # Xcode asks App Store Connect for the next build number, so CI and local uploads never
+      # collide. The internal group "Aki" has access to all builds, so it gets this one once
+      # processing finishes.
+      - name: Upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>destination</key><string>upload</string>
+          <key>teamID</key><string>$TEAM_ID</string>
+          <key>signingStyle</key><string>manual</string>
+          <key>signingCertificate</key><string>Apple Distribution</string>
+          <key>provisioningProfiles</key><dict><key>me.akshath.set</key><string>$PROFILE_NAME</string></dict>
+          <key>manageAppVersionAndBuildNumber</key><true/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Set.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
