@@ -11,7 +11,7 @@ import {
   takeSet,
   TRIAL_MS,
 } from "@set/core";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { startTransition, useEffect, useReducer, useRef, useState } from "react";
 import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";
 import type { BoardMode } from "../modes";
@@ -162,7 +162,10 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
         }
       }
     }
-    rerender();
+    // expo-haptics runs each impact as a task queued on the JS thread, so a touch's synchronous
+    // render would hold this tap's haptic until the new board was drawn and mounted (about 80ms
+    // in a dev build). A transition renders in a task queued after it; `g` is already final.
+    startTransition(rerender);
   };
 
   return {

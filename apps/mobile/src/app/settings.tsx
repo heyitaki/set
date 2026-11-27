@@ -89,44 +89,61 @@ export default function SettingsScreen() {
   return (
     <Screen contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Settings", headerLargeTitle: true }} />
-      <View style={styles.themeSection}>
-        <Text style={[typography.footnote, styles.caption, { color: colors.secondaryLabel }]}>
-          Theme
-        </Text>
-        <View accessibilityRole="radiogroup" style={styles.themes}>
-          {THEMES.map((t) => {
-            const chosen = settings.theme === t.id;
-            return (
-              <Pressable
-                key={t.id}
-                testID={`theme-${t.id}`}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: chosen }}
-                accessibilityLabel={t.name}
-                onPress={() => updateSettings({ theme: t.id })}
-                style={styles.theme}
-              >
-                <View
-                  style={[
-                    styles.preview,
-                    {
-                      backgroundColor: t.page,
-                      borderColor: t.page,
-                      outlineColor: chosen ? accents.text[ACTION_INK] : "transparent",
-                    },
-                  ]}
+      <View style={styles.appearance}>
+        <View style={styles.themeSection}>
+          <Text style={[typography.footnote, styles.caption, { color: colors.secondaryLabel }]}>
+            Theme
+          </Text>
+          <View accessibilityRole="radiogroup" style={styles.themes}>
+            {THEMES.map((t) => {
+              const chosen = settings.theme === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  testID={`theme-${t.id}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: chosen }}
+                  accessibilityLabel={t.name}
+                  onPress={() => updateSettings({ theme: t.id })}
+                  style={styles.theme}
                 >
-                  {PREVIEW.map((id) => (
-                    <Card key={id} id={id} theme={t} width={cardWidth} />
-                  ))}
-                </View>
-                <Text style={[typography.subheadline, styles.themeName, { color: colors.label }]}>
-                  {t.name}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <View
+                    style={[
+                      styles.preview,
+                      {
+                        backgroundColor: t.page,
+                        borderColor: t.page,
+                        outlineColor: chosen ? accents.text[ACTION_INK] : "transparent",
+                      },
+                    ]}
+                  >
+                    {PREVIEW.map((id) => (
+                      <Card key={id} id={id} theme={t} width={cardWidth} />
+                    ))}
+                  </View>
+                  <Text style={[typography.subheadline, styles.themeName, { color: colors.label }]}>
+                    {t.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
+        <ListSection>
+          <ListRow
+            title="Dark mode"
+            icon="moon.fill"
+            tint={accents.fill[2]}
+            accessory={
+              <Switch
+                testID="toggle-dark"
+                accessibilityLabel="Dark mode"
+                value={settings.appearance === "dark"}
+                onValueChange={(dark) => updateSettings({ appearance: dark ? "dark" : "light" })}
+              />
+            }
+          />
+        </ListSection>
       </View>
       <ListSection header="Game">
         {TOGGLES.map(({ key, label, icon, ink }) => (
@@ -252,6 +269,7 @@ const askPassword = () =>
 const styles = StyleSheet.create({
   about: { alignItems: "center", gap: space.xs, marginTop: space.sm },
   account: { gap: space.sm },
+  appearance: { gap: space.lg },
   actionRow: { paddingVertical: space.sm },
   caption: { marginHorizontal: space.lg },
   footer: { marginHorizontal: space.xxl },

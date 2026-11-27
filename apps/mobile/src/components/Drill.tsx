@@ -6,7 +6,7 @@ import {
   replay,
   thirdCardRounds,
 } from "@set/core";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   ReduceMotion,
@@ -48,12 +48,15 @@ function useDrill(
     const r = g.events.length;
     if (r >= DRILL_ROUNDS) return;
     g.events.push({ answer: value, round: r, t: Math.floor(performance.now() - g.t0) });
-    if (isCorrect(r, value)) feedback.set();
-    else {
-      setMissedRound(r);
-      feedback.miss();
-    }
-    if (r + 1 < DRILL_ROUNDS) return setRound(r + 1);
+    const correct = isCorrect(r, value);
+    if (correct) feedback.set();
+    else feedback.miss();
+    // A transition renders after the queued haptic task instead of ahead of it (see useBoardGame).
+    startTransition(() => {
+      if (!correct) setMissedRound(r);
+      if (r + 1 < DRILL_ROUNDS) setRound(r + 1);
+    });
+    if (r + 1 < DRILL_ROUNDS) return;
     const out = replay(mode, seed, g.events);
     if (!out.ok) throw new Error(`drill log rejected: ${out.reason}`);
     const { durationMs, meanMs, misses, score } = out.result;

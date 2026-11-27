@@ -15,6 +15,13 @@ type Props = {
   notice?: ReactNode;
 };
 
+// Both readouts cap Dynamic Type so the stack fits an ear, and shrink rather than wrap.
+const readout = {
+  maxFontSizeMultiplier: 1.3,
+  numberOfLines: 1,
+  adjustsFontSizeToFit: true,
+} as const;
+
 function Clock({ value }: { value?: string }) {
   const colors = useColors();
   const [start] = useState(() => performance.now());
@@ -25,13 +32,7 @@ function Clock({ value }: { value?: string }) {
     return () => clearInterval(timer);
   }, [start, value]);
   return (
-    <Text
-      testID="game-clock"
-      maxFontSizeMultiplier={1.3}
-      numberOfLines={1}
-      adjustsFontSizeToFit
-      style={[typography.headline, numeric, { color: colors.label }]}
-    >
+    <Text testID="game-clock" {...readout} style={[styles.clock, numeric, { color: colors.label }]}>
       {value ?? formatMs(elapsed)}
     </Text>
   );
@@ -47,8 +48,8 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
 
   // The Dynamic Island is about 126 pt wide on every iPhone that has one; each ear gets the rest.
   const earWidth = (width - 126) / 2 - space.sm;
-  // Island phones' screen corner radius roughly equals the top inset (55-62pt). The round close
-  // button and the clock, centered on the island, clear that curve by about 6pt from 0.4 of it.
+  // Island phones' screen corner radius roughly equals the top inset (55-62pt). The close button
+  // and the readouts, centered on the island, clear that curve by about 6pt from 0.4 of it.
   const earEdge = insets.top * 0.4;
   const height = ears ? insets.top : insets.top + space.sm + 44;
   useEffect(preloadFeedback, []);
@@ -59,7 +60,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
         style={[
           styles.row,
           ears
-            ? { height: insets.top }
+            ? { height: insets.top, paddingHorizontal: earEdge }
             : {
                 top: insets.top + space.sm,
                 height: 44,
@@ -68,39 +69,46 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
               },
         ]}
       >
-        <View style={[styles.left, ears && { width: earWidth, paddingLeft: earEdge }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            hitSlop={4}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-            style={({ pressed }) => [
-              styles.close,
-              { backgroundColor: colors.fill, opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <Icon name="xmark" size={15} weight="semibold" maxFontSizeMultiplier={1.3} />
-          </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          hitSlop={(44 - CLOSE) / 2}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+          style={({ pressed }) => [
+            styles.close,
+            { backgroundColor: pressed ? colors.tertiaryLabel : colors.fill },
+          ]}
+        >
+          <Icon
+            name="xmark"
+            size={12}
+            weight="bold"
+            color={colors.secondaryLabel}
+            maxFontSizeMultiplier={1.3}
+          />
+        </Pressable>
+        {/* The clock over the counter, right aligned; without a clock the counter takes its
+            place and style. The stack is taller than the button, so its top corner sits nearer
+            the screen's curve; another 0.1 of the inset keeps the same clearance. */}
+        <View
+          style={[
+            styles.readouts,
+            ears && { maxWidth: earWidth - earEdge * 1.25, marginRight: earEdge * 0.25 },
+          ]}
+        >
+          {clock !== null && <Clock value={clock} />}
           <Text
             testID={statusTestID}
-            maxFontSizeMultiplier={1.3}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.75}
+            {...readout}
+            minimumFontScale={0.8}
             style={[
-              typography.subheadline,
+              clock === null ? styles.clock : styles.status,
               numeric,
-              styles.status,
-              { color: colors.secondaryLabel },
+              { color: clock === null ? colors.label : colors.secondaryLabel },
             ]}
           >
             {status}
           </Text>
-        </View>
-        <View
-          style={ears ? [styles.rightEar, { width: earWidth, paddingRight: earEdge }] : undefined}
-        >
-          {clock !== null && <Clock value={clock} />}
         </View>
       </View>
       {notice && (
@@ -112,15 +120,19 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
   );
 }
 
+/** The close button's diameter: the system close button's size, with hit slop to 44pt. */
+const CLOSE = 30;
+
 const styles = StyleSheet.create({
+  // Tight leading keeps the two-line stack within an island ear's height.
+  clock: { ...typography.headline, lineHeight: 20, textAlign: "right" },
   close: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: CLOSE,
+    height: CLOSE,
+    borderRadius: CLOSE / 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  left: { flexDirection: "row", alignItems: "center", gap: space.xs, flexShrink: 1 },
   notice: {
     position: "absolute",
     left: space.md,
@@ -128,7 +140,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.xs,
   },
-  rightEar: { alignItems: "flex-end" },
+  readouts: { flexShrink: 1, alignItems: "flex-end" },
   row: {
     position: "absolute",
     top: 0,
@@ -138,5 +150,5 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  status: { flexShrink: 1 },
+  status: { ...typography.footnote, lineHeight: 16, fontWeight: "600", textAlign: "right" },
 });

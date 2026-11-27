@@ -85,6 +85,8 @@ export function Board({
   const [miss, setMiss] = useState<Props["lastMiss"]>(null);
   const seenMiss = useRef(lastMiss?.n);
   const opacity = useSharedValue(1);
+  // Only the first deal flips in; cards that replace a take or fill out the board just appear.
+  const [dealt] = useState(() => new Set(cards));
   const lockout = useRef({ until: lockoutUntil, missN: lastMiss?.n, delay: 0 });
   const lockoutDelay = reduce
     ? 0
@@ -185,7 +187,11 @@ export function Board({
         ]}
       >
         {cards.map((id) => (
-          <CardMotion key={id} miss={miss?.cards.includes(id) ? miss.n : 0}>
+          <CardMotion
+            key={id}
+            entering={dealt.has(id)}
+            miss={miss?.cards.includes(id) ? miss.n : 0}
+          >
             <Card
               id={id}
               theme={theme}

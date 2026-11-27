@@ -156,8 +156,9 @@ components:
     backgroundColor: "{colors.fill}"
   hud-close:
     backgroundColor: "{colors.fill}"
+    textColor: "{colors.secondary-label}"
     rounded: "{rounded.control}"
-    size: "36px"
+    size: "30px"
   score-capsule:
     backgroundColor: "{colors.fill}"
     textColor: "{colors.label-ink}"
@@ -189,7 +190,7 @@ The app is a native iOS table dealt in the cards' own three inks. Structure stay
 
 Density is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.
 
-Light and dark mode are both first class; every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.
+The app is light by default whatever the phone's own appearance; dark is a "Dark mode" switch under Theme in Settings (`appearance` in `src/settings.ts`, applied with `Appearance.setColorScheme` so native headers, switches and alerts follow it). Both modes stay first class: every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.
 
 **Key Characteristics:**
 
@@ -281,15 +282,15 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 - **Touch targets.** Minimum 44pt (`min-target`), with an 8pt `hitSlop` on buttons. Buttons and list rows are at least 52pt tall.
 - **Home.** The logo and the large title, round 36pt tinted icon buttons (Stats in green, Settings and Profile in purple) in 44pt targets, an optional streak line with a red flame, the single filled "Play with friends" button, then Daily (its "New" in purple), Solo and Drills as grouped list sections with ink tiles under green and red headers.
 - **Hero tile.** Start, Daily and Play with friends open with a 72pt ink tile of the mode's symbol above the title; the stats empty states use a 64pt tile.
-- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: seven faint cards in the inks (24% opacity light, 22% dark) with their symbol punched out, falling on a loop down the left and right edges from above the top to below the bottom. Each fall takes 16 to 29 seconds while the card turns 22 to 56 degrees; four of the seven make one 3D flip on the way down that briefly shows a plain ink back. Lanes, sizes, speeds and starting points are staggered by hand so the cards never line up. The cards stop where they are under Reduce Motion and while another screen covers their own. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
+- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: seven faint cards in the inks (14% opacity light, 16% dark, low enough that text over them stays readable) with their symbol punched out, falling on a loop from above the top to below the bottom. Every fall takes a fresh random column anywhere across the width (a hash of the card and the fall count, salted per mount), changing only while the card is out of view. Each fall takes 16 to 29 seconds while the card turns 22 to 56 degrees; four of the seven make one 3D flip on the way down that briefly shows a plain ink back. Sizes, speeds and starting points are staggered by hand so the cards never line up. The cards stop where they are under Reduce Motion and while another screen covers their own. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
 - **Board.** 12pt side margins, 10pt gap between cards, cards are portrait at 1:1.55 (width to height). The layout tries 3 to 7 columns, reserves at least four rows, and picks the column count that gives the largest card; a phone with 12 cards lands on 3 by 4. The board centers in the space left by the HUD and any strip below it.
 
 ### Game HUD and Dynamic Island
 
 - Game screens set `statusBarHidden` and hide the navigation header; the HUD replaces both.
-- **Ears mode** applies when the top safe inset is at least 59pt (a Dynamic Island device). The HUD row is exactly the top inset tall. Each ear is `(screen width - 126) / 2 - 8` wide, 126pt being the island's width, so ear content keeps an 8pt margin from the island; the status text shrinks to fit on one line inside it. Ear content sits 0.4 of the top inset in from the screen edge (about 24pt): an island phone's corner radius roughly equals its top inset, and this keeps the close button and clock about 6pt clear of the curve. Off Dynamic Island devices the HUD is a 44pt row aligned to the board's width.
-- **Left ear:** the 36pt round close button (fill background, `xmark` at 15pt semibold, 4pt hit slop) then the status text (Subheadline, secondary label, tabular, one line, shrinks to 75%), with the corner-clearing inset from the edge and 4pt between them.
-- **Right ear:** the clock (Headline, label, tabular, one line), right aligned with the corner-clearing inset. Solo modes pass their clock and drills count from mount; room games show no clock, since a rejoin would restart a local one.
+- **Ears mode** applies when the top safe inset is at least 59pt (a Dynamic Island device). The HUD row is exactly the top inset tall. Each ear is `(screen width - 126) / 2 - 8` wide, 126pt being the island's width, so ear content keeps an 8pt margin from the island; the status text shrinks to fit on one line inside it. Ear content sits 0.4 of the top inset in from the screen edge (about 24pt): an island phone's corner radius roughly equals its top inset, and this keeps the close button about 6pt clear of the curve; the taller readout stack sits another 0.1 of the inset in for the same clearance. Off Dynamic Island devices the HUD is a 44pt row aligned to the board's width.
+- **Left ear:** the 30pt round close button, sized like the system close button: fill background, `xmark` at 12pt bold in secondary label, hit slop to 44pt, a tertiary-label background while pressed.
+- **Right ear:** a right-aligned readout stack centered on the row: the clock (Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, secondary label, tabular, shrinks to 80%). Both cap Dynamic Type at 1.3 and stay on one line. Solo modes pass their clock and drills count from mount; room games show no clock, since a rejoin would restart a local one, and their counter takes the clock's style and place.
 - **No island:** the same row becomes a 44pt bar placed 8pt below the top inset with 16pt side padding.
 - **Below the HUD:** a room puts the Scoreboard capsule row next, then a centered toast slot, then the board. A solo `notice` toast floats 8pt under the HUD with 12pt side insets and passes touches through. Find-all adds the FoundSets strip under the board.
 
@@ -384,7 +385,7 @@ Find-all only: one hairline slot per set to find, sized from the screen width wi
 Motion runs on the UI thread through Reanimated; all values below are in the code.
 
 - **Select:** the selection ring appears instantly; the card does not move.
-- **Deal in:** every card, first deal and replacements alike, flips in at once (`FlipInEasyY`, rotateY 90 to 0 degrees over 200ms, ease-out cubic) and then stays still: no stagger, no spring.
+- **Deal in:** every card of a board's first deal flips in at once (`FlipInEasyY`, rotateY 90 to 0 degrees over 200ms, ease-out cubic) and then stays still: no stagger, no spring. Cards that replace a take or fill out the board appear in place with no motion, under the take's ghosts.
 - **Reflow:** board, cards and score capsules use a 200ms linear layout transition.
 - **Set take (yours):** ghost copies of the three cards sit over the board, staggered 25ms; each springs from 1 to 1.04 (perceptual 40ms, settling in about 60ms, damping ratio 0.7) with the own-take glow, then shrinks to 0.6 over 140ms (ease-in quad) while fading out from 60ms over 140ms. Ghosts are removed after 260ms.
 - **Set take (another player's):** ghosts make the same swell without glow and fade; the player's name rises 12pt in a fill capsule and fades over 600ms.
@@ -398,7 +399,8 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 `src/feedback.ts`; sounds and haptics each sit behind their own setting, both on by default. Sounds preload when a game HUD mounts and restart from zero on each play.
 
 - **Tap:** light impact on a selection tap (solo: the first two taps; rooms: every accepted tap), and for an already-found set in find-all.
-- **Set:** `set.wav` at once, then a rising three-tap: medium impact, heavy at 45ms, heavy at 90ms. Also a correct drill answer.
+- **Set:** `set.wav` at once, then a rising three-tap: medium impact, heavy at 45ms, heavy at 90ms. Also a correct drill answer. Solo fires it on the completing tap; rooms on the server's `claim_result`.
+- **Haptic timing:** expo-haptics runs each impact as a task queued on the JS thread, so a synchronous render in the same touch would run (and mount) first. A tap or drill answer that fires feedback renders in `startTransition`, which queues the render behind the haptic. Room messages already render in a later task.
 - **Miss:** error notification haptic plus `miss.wav`. Also a wrong drill answer.
 - **Too slow:** a toast only; never the miss feedback.
 
@@ -417,7 +419,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 ### Don't:
 
 - **Don't** add a hue outside the three inks and `destructive`: no separate brand tint, no gradients.
-- **Don't** put the falling backdrop on a game screen or a dense list screen, and keep floaters away from a screen's centered content.
+- **Don't** put the falling backdrop on a game screen or a dense list screen, or raise its opacity to where text over a card loses contrast.
 - **Don't** put shadows on chrome; the only glow is the own-take glow.
 - **Don't** add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears or the strip under the HUD.
 - **Don't** add hints, an on-board set count, or a "no set" button.

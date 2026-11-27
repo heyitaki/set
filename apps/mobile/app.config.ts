@@ -21,7 +21,8 @@ const config: ExpoConfig = {
   version: "1.1.0",
   icon: "./assets/icon.png",
   orientation: "portrait",
-  userInterfaceStyle: "automatic",
+  // Launch in light; JS then applies the appearance setting (src/settings.ts).
+  userInterfaceStyle: "light",
   ios: {
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: true,

@@ -7,7 +7,10 @@ import { startAccount, useAccount } from "../account";
 import { track } from "../analytics";
 import { APP_NAME, HOT_UPDATER_API_KEY, HOT_UPDATER_URL } from "../config";
 import { startNotifications } from "../notifications";
+import { applyAppearance } from "../settings";
 import { ACTION_INK, DARK, useAccents, useColors } from "../ui";
+
+applyAppearance();
 
 function RootLayout() {
   const colors = useColors();

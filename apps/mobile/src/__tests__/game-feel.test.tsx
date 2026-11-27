@@ -2,6 +2,7 @@ import { setsOn, startDeal, takeSet, thirdCard } from "@set/core";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import * as Audio from "expo-audio";
 import * as Haptics from "expo-haptics";
+import React from "react";
 import RoomScreen from "../app/r/[code]";
 import { Board, boardLayout } from "../components/Board";
 import { feedback, preloadFeedback } from "../feedback";
@@ -126,6 +127,24 @@ test("a solo completing tap gives only the set impacts and replaces the board im
   ]);
 });
 
+test("a solo take queues its render after the set haptic instead of ahead of it", async () => {
+  // expo-haptics runs an impact as a later JS-thread task, so a synchronous render would run first.
+  const transition = jest.spyOn(React, "startTransition");
+  const { result } = await renderHook(() => useBoardGame("full", seed, jest.fn()));
+  await advance(500);
+  const cards = setsOn(result.current.board)[0];
+  await act(() => result.current.tap(cards[0]));
+  await act(() => result.current.tap(cards[1]));
+  transition.mockClear();
+  jest.mocked(Haptics.impactAsync).mockClear();
+  await act(() => result.current.tap(cards[2]));
+  expect(transition).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(Haptics.impactAsync).mock.invocationCallOrder[0]).toBeLessThan(
+    transition.mock.invocationCallOrder[0],
+  );
+  transition.mockRestore();
+});
+
 test("a solo miss replaces the third tap haptic and preserves the claimed cards for shaking", async () => {
   const { result } = await renderHook(() => useBoardGame("full", seed, jest.fn()));
   const [a, b] = result.current.board;
@@ -207,6 +226,22 @@ test("replacement cards accept press-in while taken ghosts are still visible", a
   expect(tap).toHaveBeenCalledWith(replacement);
   await advance(350);
   expect(screen.queryByTestId(`take-card-${cards[0]}`, { includeHiddenElements: true })).toBeNull();
+});
+
+test("only the first deal flips in; replacement cards appear without a flip", async () => {
+  const deal = startDeal(seed).state;
+  const cards = setsOn(deal.board)[0];
+  const next = takeSet(deal, cards).state;
+  const view = await render(<Board cards={deal.board} />);
+  await view.rerender(<Board cards={next.board} lastTake={{ cards, n: 1 }} />);
+  // The card's CardMotion wrapper is the nearest ancestor holding an `entering` prop.
+  const entering = (id: number) => {
+    let node = screen.getByTestId(`card-${id}`).parent;
+    while (node && !("entering" in node.props)) node = node.parent;
+    return node?.props.entering !== undefined;
+  };
+  for (const id of next.board) expect(entering(id)).toBe(deal.board.includes(id));
+  expect(next.board.filter((id) => !entering(id))).toHaveLength(3);
 });
 
 test("a 378 by 700 area keeps twelve cards in three columns with 10 pt gaps", () => {
