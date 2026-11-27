@@ -16,7 +16,9 @@ const config: ExpoConfig = {
   name: APP_NAME,
   slug: "set",
   scheme: SCHEME,
-  version: "1.0.0",
+  // OTA bundles target this exact version (updateStrategy "appVersion"), so bump it with every
+  // native change; Xcode export assigns the build number.
+  version: "1.1.0",
   icon: "./assets/icon.png",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
