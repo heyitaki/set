@@ -343,7 +343,7 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The one filled capsule in the action ink (purple; blue in Bold) for a screen's main action.",
+      "description": "The one filled capsule for a screen's main action, in its family's ink: purple (blue in Bold) for friends and the daily, green for solo, red for drills.",
       "html": "<button class=\"ds-btn-primary\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"9\" cy=\"8\" r=\"3.5\"/><circle cx=\"16.5\" cy=\"9\" r=\"2.8\"/><path d=\"M2.5 19c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6z\"/><path d=\"M15.5 13.2c3.3-.4 6 1.7 6 5.8h-4.5c0-2.3-.6-4.2-1.5-5.8z\"/></svg>Play with friends</button>",
       "css": ".ds-btn-primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 12px 20px; border: none; border-radius: 9999px; background: #6b2aa0; color: #FFFFFF; font: 600 17px/22px -apple-system, system-ui, sans-serif; cursor: pointer; } .ds-btn-primary:active { opacity: 0.6; } .ds-btn-primary:focus-visible { outline: 2px solid #6b2aa0; outline-offset: 3px; } .ds-btn-primary:disabled { opacity: 0.35; } @media (prefers-color-scheme: dark) { .ds-btn-primary { background: #6b2aa0; color: #FFFFFF; } .ds-btn-primary:focus-visible { outline-color: #9f75c1; } }"
     },
@@ -351,7 +351,7 @@
       "name": "Secondary Button",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "A tinted capsule (the action ink washed solid into the background) for a secondary action.",
+      "description": "A tinted capsule (an ink washed solid into the background, purple by default) for a secondary action.",
       "html": "<button class=\"ds-btn-secondary\">Invite friends</button>",
       "css": ".ds-btn-secondary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; padding: 12px 20px; border: none; border-radius: 9999px; background: #dccfe6; color: #6b2aa0; font: 600 17px/22px -apple-system, system-ui, sans-serif; cursor: pointer; } .ds-btn-secondary:active { opacity: 0.6; } .ds-btn-secondary:focus-visible { outline: 2px solid #000000; outline-offset: 3px; } @media (prefers-color-scheme: dark) { .ds-btn-secondary { background: #26132e; color: #9f75c1; } }"
     },
@@ -391,7 +391,7 @@
       "name": "Scoreboard",
       "kind": "chip",
       "refersTo": "score-capsule",
-      "description": "Room scores as fill capsules sorted by score; a rising score flashes to the action ink and fades back over 700ms.",
+      "description": "Room scores as fill capsules sorted by score; a rising score flashes to that player's lobby ink and fades back over 700ms.",
       "html": "<div class=\"ds-scores\"><span class=\"ds-score ds-score-flash\">You 4</span><span class=\"ds-score\">maya 3</span><span class=\"ds-score\">theo 1</span></div>",
       "css": ".ds-scores { display: flex; justify-content: center; gap: 8px; padding: 4px 12px; } .ds-score { padding: 4px 12px; border-radius: 9999px; background: rgba(120, 120, 128, 0.16); color: #000000; font: 600 13px/18px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; transition: background 700ms cubic-bezier(0.5, 1, 0.89, 1), color 700ms cubic-bezier(0.5, 1, 0.89, 1); } .ds-score-flash { background: #6b2aa0; color: #FFFFFF; } .ds-score:hover { background: #6b2aa0; color: #FFFFFF; transition-duration: 0ms; } @media (prefers-color-scheme: dark) { .ds-score { background: rgba(120, 120, 128, 0.32); color: #FFFFFF; } .ds-score-flash, .ds-score:hover { background: #6b2aa0; color: #FFFFFF; } }"
     },
@@ -415,7 +415,7 @@
   "narrative": {
     "northStar": "The Table, Dealt In",
     "overview": "The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards drift behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.\n\nDensity is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.\n\nLight and dark mode are both first class; every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.",
-    "keyCharacteristics": ["Neutral iOS surfaces and text; the three card inks are the only accent hues.", "The primary action is a filled capsule in the purple ink (blue in Bold), white label.", "The logo is a valid set: three cards, one solid symbol each, every shape and ink different.", "SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.", "Grouped inset lists for anything settings shaped, with 26pt continuous corners.", "A full-bleed game surface with the HUD tucked into the Dynamic Island ears.", "Snappy motion on the UI thread that never delays game state."],
+    "keyCharacteristics": ["Neutral iOS surfaces and text; the three card inks are the only accent hues.", "Each ink owns a family: purple for friends and the daily, green for solo play and progress, red for drills and practice. A screen's filled button wears its family's ink.", "The logo is a valid set: three cards, one solid symbol each, every shape and ink different.", "SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.", "Grouped inset lists for anything settings shaped, with 26pt continuous corners.", "A full-bleed game surface with the HUD tucked into the Dynamic Island ears.", "Snappy motion on the UI thread that never delays game state."],
     "rules": [
       {
         "name": "The Three Inks Rule",

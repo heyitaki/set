@@ -1,4 +1,4 @@
-export { ACTION_INK, useAccents, type Accents, type Ink } from "./accents";
+export { ACTION_INK, DRILL_INK, SOLO_INK, useAccents, type Accents, type Ink } from "./accents";
 export { Button, type ButtonProps } from "./Button";
 export { DARK, LIGHT, useColors, type Colors } from "./colors";
 export { Icon, type IconProps } from "./Icon";

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, type PressableProps } from "react-native";
-import { ACTION_INK, useAccents } from "./accents";
+import { ACTION_INK, type Ink, useAccents } from "./accents";
 import { useColors } from "./colors";
 import { Icon, type IconProps } from "./Icon";
 import { hitSlop, minTarget, radius, space } from "./spacing";
@@ -15,6 +15,8 @@ export type ButtonProps = {
   testID?: string;
   accessibilityLabel?: string;
   inline?: boolean;
+  /** The card ink for primary, secondary and plain; defaults to the action ink. */
+  ink?: Ink;
 };
 
 export function Button({
@@ -27,18 +29,22 @@ export function Button({
   testID,
   accessibilityLabel,
   inline = false,
+  ink = ACTION_INK,
 }: ButtonProps) {
   const colors = useColors();
   const accents = useAccents();
-  // Primary is the action ink filled; secondary the same ink tinted, as iOS's tinted button.
-  const ink = accents.text[ACTION_INK];
+  // Primary is the ink filled; secondary the same ink tinted, as iOS's tinted button.
   const color =
-    variant === "primary" ? "#FFFFFF" : variant === "destructive" ? colors.destructive : ink;
+    variant === "primary"
+      ? "#FFFFFF"
+      : variant === "destructive"
+        ? colors.destructive
+        : accents.text[ink];
   const backgroundColor =
     variant === "primary"
-      ? accents.fill[ACTION_INK]
+      ? accents.fill[ink]
       : variant === "secondary"
-        ? accents.tinted
+        ? accents.tint[ink]
         : "transparent";
 
   return (

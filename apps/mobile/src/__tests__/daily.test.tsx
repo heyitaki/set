@@ -11,6 +11,7 @@ jest.mock("expo-router", () => {
     ),
     Stack: { Screen: () => null },
     router: { push: jest.fn() },
+    useIsFocused: () => true,
     // Focus once on mount, like a freshly opened screen.
     useFocusEffect: (cb: () => void) => useEffect(cb, [cb]),
   };

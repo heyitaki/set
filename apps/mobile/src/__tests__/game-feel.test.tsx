@@ -18,6 +18,7 @@ jest.mock("expo-router", () => ({
     },
   },
   router: { back: jest.fn() },
+  useIsFocused: () => true,
   useLocalSearchParams: () => ({ code: "QX7K" }),
 }));
 jest.mock("../account", () => ({ useAccount: () => ({ uid: "me", username: "me" }) }));

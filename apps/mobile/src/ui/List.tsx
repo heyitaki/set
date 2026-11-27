@@ -21,6 +21,8 @@ const tileSize = 30;
 
 export type ListSectionProps = {
   header?: string;
+  /** Sets the header in this ink, semibold, for a section that belongs to one ink's family. */
+  headerColor?: string;
   footer?: string;
   children: ReactNode;
 };
@@ -32,13 +34,14 @@ export type ListRowProps = Omit<PressableProps, "children" | "style"> & {
   title: string;
   subtitle?: string;
   value?: string;
+  valueColor?: string;
   accessory?: ReactNode;
   chevron?: boolean;
   destructive?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
-export function ListSection({ header, footer, children }: ListSectionProps) {
+export function ListSection({ header, headerColor, footer, children }: ListSectionProps) {
   const colors = useColors();
   const { fontScale } = useWindowDimensions();
   const rows = Children.toArray(children);
@@ -46,7 +49,18 @@ export function ListSection({ header, footer, children }: ListSectionProps) {
 
   return (
     <View style={styles.section}>
-      {header && <Text style={captionStyle}>{header}</Text>}
+      {header && (
+        <Text
+          style={[
+            captionStyle,
+            headerColor
+              ? [typography.subheadline, { color: headerColor, fontWeight: "600" }]
+              : null,
+          ]}
+        >
+          {header}
+        </Text>
+      )}
       <View style={[styles.cells, { backgroundColor: colors.groupedCell }]}>
         {rows.map((row, index) => (
           <Fragment key={isValidElement(row) ? row.key : index}>
@@ -81,6 +95,7 @@ export function ListRow({
   title,
   subtitle,
   value,
+  valueColor,
   accessory,
   chevron = false,
   onPress,
@@ -119,7 +134,9 @@ export function ListRow({
         </View>
       </View>
       {value && (
-        <Text style={[typography.body, styles.value, { color: colors.secondaryLabel }]}>
+        <Text
+          style={[typography.body, styles.value, { color: valueColor ?? colors.secondaryLabel }]}
+        >
           {value}
         </Text>
       )}

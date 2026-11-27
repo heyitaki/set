@@ -26,7 +26,6 @@ import {
   typography,
   useColors,
   useAccents,
-  ACTION_INK,
 } from "../../ui";
 
 /** A room by code or link (req 17). Multiplayer requires sign-in. */
@@ -182,11 +181,13 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
         )
       }
     >
-      <Text
-        testID="room-code"
-        style={[typography.largeTitle, numeric, styles.code, { color: accents.text[ACTION_INK] }]}
-      >
-        {code}
+      <Text testID="room-code" style={[typography.largeTitle, numeric, styles.code]}>
+        {/* The code is dealt across the three inks, one letter each in turn. */}
+        {[...code].map((ch, i) => (
+          <Text key={i} style={{ color: accents.text[i % 3] }}>
+            {ch}
+          </Text>
+        ))}
       </Text>
       <View style={styles.actions}>
         <Button
@@ -229,6 +230,8 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
         <ListSection key={i}>
           <ListRow
             title={`Team ${i + 1}`}
+            icon="person.3.fill"
+            tint={accents.fill[i % 3]}
             testID={`team-${i}`}
             accessibilityRole="button"
             accessibilityLabel={moving ? `Move to Team ${i + 1}` : `Join Team ${i + 1}`}

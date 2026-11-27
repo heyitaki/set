@@ -27,6 +27,9 @@ colors:
   ink-red: "#e0262f"
   ink-green: "#14964a"
   ink-purple: "#6b2aa0"
+  ink-green-fill: "#128441"
+  ink-red-light-text: "#d7242d"
+  ink-green-light-text: "#117e3e"
   ink-red-dark-text: "#eb7278"
   ink-green-dark-text: "#66bb89"
   ink-purple-dark-text: "#9f75c1"
@@ -114,7 +117,7 @@ components:
     backgroundColor: "{colors.ink-purple}"
     textColor: "#FFFFFF"
   button-secondary:
-    backgroundColor: "14% ink-purple over grouped-background (24% in dark)"
+    backgroundColor: "14% of the button's ink over grouped-background (24% in dark)"
     textColor: "{colors.ink-purple}"
     typography: "{typography.headline}"
     rounded: "{rounded.control}"
@@ -162,7 +165,7 @@ components:
     rounded: "{rounded.control}"
     padding: "4px 12px"
   score-capsule-flash:
-    backgroundColor: "{colors.ink-purple}"
+    backgroundColor: "the player's lobby ink"
     textColor: "#FFFFFF"
   game-toast:
     backgroundColor: "{colors.fill}"
@@ -191,7 +194,7 @@ Light and dark mode are both first class; every chrome color has a light and a d
 **Key Characteristics:**
 
 - Neutral iOS surfaces and text; the three card inks are the only accent hues.
-- The primary action is a filled capsule in the purple ink (blue in Bold), white label.
+- Each ink owns a family: purple for friends and the daily, green for solo play and progress, red for drills and practice. A screen's filled button wears its family's ink.
 - The logo is a valid set: three cards, one solid symbol each, every shape and ink different.
 - SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.
 - Grouped inset lists for anything settings shaped, with 26pt continuous corners.
@@ -204,11 +207,14 @@ A system-neutral palette in two schemes, accented by the chosen card theme's thr
 
 ### Inks (accent)
 
-- **Purple ink** (`ink-purple`; blue `#2f5bff` in Bold): the action ink. Filled primary buttons, tinted secondary buttons, plain buttons, the nav back chevron, the selected segment, the selected theme frame, the score capsule flash, the room code, multiplayer and the daily.
-- **Green ink** (`ink-green`): solo modes, progress and success. Solo row tiles, filled found-set slots, the activity heatmap, the stats empty state, drill "Yes".
-- **Red ink** (`ink-red`): drills, the streak flame and misses. Drill row tiles, the lockout ring and countdown, drill "No", the sounds and reminder tiles.
-- `useAccents().fill` holds the inks as the theme defines them, for fills under white glyphs. `.text` is the same in light mode and lifted 35% toward white in dark mode, for text, icons and strokes on the background. `.tinted` is the action ink washed solid into the grouped background (14% light, 24% dark) for tinted buttons and round icon buttons; it is opaque so drifting cards never show through.
-- Mode families map to inks in `MODE_INK` (`src/modes.ts`): solo green, drills red, daily purple. Lobby seats take an ink by join order.
+Each ink owns a part of the app, and a screen that belongs to one family wears that ink on its biggest surfaces (hero tile, filled button, score, headers). A screen shows purple only where friends or account actions sit on it.
+
+- **Purple ink** (`ink-purple`, `ACTION_INK`; blue `#2f5bff` in Bold): friends, the daily, account and generic actions. "Play with friends", the daily screen and its leaderboard, sign-in, Challenge and Share buttons, the nav back chevron, the selected theme frame, the multiplayer stats tab.
+- **Green ink** (`ink-green`, `SOLO_INK`): solo play, progress and success. The Solo header and tiles, the Play and Play again buttons of solo modes, solo scores, the whole stats screen (its Stats button on home, sign-in prompt, Trends and Activity tabs, heatmap), filled found-set slots, drill "Yes".
+- **Red ink** (`ink-red`, `DRILL_INK`): drills, practice and misses. The Drills and practice headers and tiles, the Play buttons and scores of drills, the Weakness tab and overall take rate, the streak flame, the lockout ring and countdown, drill "No".
+- **All three, in turn:** the room code letters, lobby seats by join order, teams by number, and each player's score capsule flash (the same ink as their seat).
+- `useAccents()` (`accentsFor` in `src/ui/accents.ts`) derives three versions of each ink. `.fill` is for surfaces under white text: the theme's ink, darkened in 4% steps toward black until white reaches 4.5:1 (Classic green becomes `#128441`; red and purple already pass). `.text` is for text, icons and strokes: darkened until it reaches 4.5:1 on both the page and a list cell in light mode, and lifted at least 35% toward white in dark mode. `.tint[ink]` is that ink washed solid into the grouped background (14% light, 24% dark) for tinted buttons and round icon buttons; it is opaque so drifting cards never show through. `src/__tests__/accents.test.ts` holds every theme and scheme to these ratios.
+- Mode families map to inks in `MODE_INK` (`src/modes.ts`): solo green, drills red, daily purple.
 
 ### Primary
 
@@ -273,9 +279,9 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 - **Screens.** `Screen` scrolls on the grouped background with a 16pt gap between blocks; home and settings widen the gap to 20 and add 16 on top. Sections and standalone buttons sit 16pt in from the screen edges. A sticky footer (`Screen footer`) pads 16 and respects the bottom safe area.
 - **iPad.** Content is capped at a readable width of 640pt and centered; the game board is not capped.
 - **Touch targets.** Minimum 44pt (`min-target`), with an 8pt `hitSlop` on buttons. Buttons and list rows are at least 52pt tall.
-- **Home.** The logo and the large title, round 36pt tinted icon buttons (Stats, Settings, Profile) in 44pt targets, an optional streak line with a red flame, the single filled "Play with friends" button, then Daily, Solo and Drills as grouped list sections with ink tiles.
+- **Home.** The logo and the large title, round 36pt tinted icon buttons (Stats in green, Settings and Profile in purple) in 44pt targets, an optional streak line with a red flame, the single filled "Play with friends" button, then Daily (its "New" in purple), Solo and Drills as grouped list sections with ink tiles under green and red headers.
 - **Hero tile.** Start, Daily and Play with friends open with a 72pt ink tile of the mode's symbol above the title; the stats empty states use a 64pt tile.
-- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: seven faint cards in the inks (13% opacity light, 20% dark) with their symbol punched out, drifting up to about 25pt and turning up to 9 degrees over 21 to 33 seconds. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
+- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: seven faint cards in the inks (24% opacity light, 22% dark) with their symbol punched out, drifting up to about 25pt and turning up to 9 degrees over 21 to 33 seconds. The drift stops under Reduce Motion and while another screen covers its own. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
 - **Board.** 12pt side margins, 10pt gap between cards, cards are portrait at 1:1.55 (width to height). The layout tries 3 to 7 columns, reserves at least four rows, and picks the column count that gives the largest card; a phone with 12 cards lands on 3 by 4. The board centers in the space left by the HUD and any strip below it.
 
 ### Game HUD and Dynamic Island
@@ -321,15 +327,15 @@ The chrome is flat. Depth comes from tonal layering (grouped cells on the groupe
 Quiet and native, with one ink capsule as the voice of the screen.
 
 - **Shape:** capsule (9999), minimum height 52, padding 12 by 20, 8pt gap between icon and label.
-- **Primary:** action ink fill, white text, Headline label, optional leading SF Symbol in the text color.
-- **Secondary:** `tinted` background, action-ink text (the iOS tinted button). **Plain:** no background, action-ink text (used for "Sign in" on home). **Destructive:** no background, destructive text.
+- **Primary:** ink fill (the `ink` prop, purple by default; the mode's ink for Play and Play again), white text, Headline label, optional leading SF Symbol in the text color.
+- **Secondary:** that ink's `tint` background and ink text (the iOS tinted button). **Plain:** no background, ink text (used for "Sign in" on home). **Destructive:** no background, destructive text.
 - **Small:** minimum height 32, padding 4 by 14, Subheadline at weight 600.
 - **States:** pressed drops opacity to 0.6; disabled to 0.35. Buttons stretch to the container width unless `inline`.
 
 ### Lists
 
-- **ListSection:** optional Footnote header and footer in secondary label, inset 16 from the section edge; rows on a grouped cell with 26pt corners and hairline separators between rows.
-- **ListRow:** 52pt minimum, padding 12 by 16, 12pt gaps. Optional 20pt SF Symbol in secondary label, or with `tint` a white symbol on a 30pt ink tile (`IconTile`, 27% continuous corners) as in iOS Settings, Body title (destructive rows use the destructive color), Subheadline subtitle, right-aligned Body value in secondary label, an accessory slot (native Switch), and a 14pt chevron in tertiary label. Pressed rows fill with tertiary fill.
+- **ListSection:** optional Footnote header and footer in secondary label (with `headerColor`, the header is Subheadline 600 in that ink, for a section that belongs to one family), inset 16 from the section edge; rows on a grouped cell with 26pt corners and hairline separators between rows.
+- **ListRow:** 52pt minimum, padding 12 by 16, 12pt gaps. Optional 20pt SF Symbol in secondary label, or with `tint` a white symbol on a 30pt ink tile (`IconTile`, 27% continuous corners) as in iOS Settings, Body title (destructive rows use the destructive color), Subheadline subtitle, right-aligned Body value in secondary label (or `valueColor`), an accessory slot (native Switch), and a 14pt chevron in tertiary label. Pressed rows fill with tertiary fill.
 - Use a list for anything settings shaped or for choosing a mode; use a Button only for the screen's main action.
 
 ### Inputs / Fields
@@ -355,7 +361,7 @@ See Layout. The close button returns to the previous screen, or to home when the
 
 ### Scoreboard
 
-A centered, horizontally scrolling row of fill capsules (Footnote 600, tabular, "Name score"), sorted by score. When a score rises, that capsule flashes to the action ink with white text and fades back over 700ms; reordering animates.
+A centered, horizontally scrolling row of fill capsules (Footnote 600, tabular, "Name score"), sorted by score. When a score rises, that capsule flashes to its player's or team's lobby ink with white text and fades back over 700ms; reordering animates.
 
 ### Game Toast
 

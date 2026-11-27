@@ -10,13 +10,13 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { ACTION_INK, numeric, radius, space, typography, useAccents, useColors } from "../ui";
+import { type Ink, numeric, radius, space, typography, useAccents, useColors } from "../ui";
 
 type Score = { key: string; label: string; score: number };
 
-function Capsule({ row }: { row: Score }) {
+function Capsule({ row, ink }: { row: Score; ink: Ink }) {
   const colors = useColors();
-  const flashInk = useAccents().fill[ACTION_INK];
+  const flashInk = useAccents().fill[ink];
   const reduce = useReducedMotion();
   const previous = useRef(row.score);
   const flash = useSharedValue(0);
@@ -61,10 +61,12 @@ export function Scoreboard({ rows }: { rows: Score[] }) {
       style={styles.scroll}
       contentContainerStyle={styles.row}
     >
-      {[...rows]
-        .sort((a, b) => b.score - a.score)
-        .map((row) => (
-          <Capsule key={row.key} row={row} />
+      {/* Each capsule flashes in its player's or team's lobby ink, fixed by join order. */}
+      {rows
+        .map((row, i) => ({ ink: (i % 3) as Ink, row }))
+        .sort((a, b) => b.row.score - a.row.score)
+        .map(({ ink, row }) => (
+          <Capsule key={row.key} row={row} ink={ink} />
         ))}
     </ScrollView>
   );

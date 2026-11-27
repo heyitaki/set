@@ -1,3 +1,4 @@
+import { useIsFocused } from "expo-router";
 import { useEffect } from "react";
 import { StyleSheet, View, type DimensionValue } from "react-native";
 import Animated, {
@@ -7,6 +8,7 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withRepeat,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -40,28 +42,28 @@ type Floater = (typeof FLOATERS)[number];
 
 /**
  * Faint cards in the theme's inks drifting behind a screen's content. The motion is a
- * Reanimated timing loop on the UI thread (no JS work per frame); it is still under Reduce Motion.
- * ponytail: it keeps ticking on a screen covered by a pushed route (seven transform updates a
- * frame, no JS); pause on blur with useIsFocused if that ever shows up in a profile. The screen
- * tests render outside a navigator, so a focus hook here would need every test's router mock.
+ * Reanimated timing loop on the UI thread (no JS work per frame); it is still under Reduce Motion
+ * and while another screen covers this one.
  */
 export function CardDrift() {
   const colors = useColors();
   const theme = themeById(useSettings().theme);
   const reduce = useReducedMotion();
+  // A screen under a pushed route stays mounted; its cards hold still until it is back on top.
+  const focused = useIsFocused();
 
   return (
     <View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[StyleSheet.absoluteFill, { opacity: colors === DARK ? 0.2 : 0.13 }]}
+      style={[StyleSheet.absoluteFill, { opacity: colors === DARK ? 0.22 : 0.24 }]}
     >
       {FLOATERS.map((f, i) => (
         <DriftingCard
           key={i}
           f={f}
-          moving={!reduce}
+          moving={focused && !reduce}
           ink={theme.colors[f.ink]}
           shape={theme.shapes[i % 3]}
           cutout={colors.groupedBackground}
@@ -87,10 +89,12 @@ function DriftingCard({
   const p = useSharedValue(0);
   useEffect(() => {
     if (!moving) return;
-    p.value = withRepeat(
-      withTiming(1, { duration: f.ms, easing: Easing.inOut(Easing.sin) }),
-      -1,
-      true,
+    const easing = Easing.inOut(Easing.sin);
+    // withRepeat reverses between the value it starts from and 1, so resuming mid-swing would
+    // narrow the swing for good: glide back to the start first, then loop the full range.
+    p.value = withSequence(
+      withTiming(0, { duration: f.ms * p.value, easing }),
+      withRepeat(withTiming(1, { duration: f.ms, easing }), -1, true),
     );
     return () => cancelAnimation(p);
   }, [moving, f.ms, p]);

@@ -17,6 +17,7 @@ import { useStats } from "../stats";
 import {
   ACTION_INK,
   Button,
+  DRILL_INK,
   Icon,
   type IconProps,
   ListRow,
@@ -25,7 +26,9 @@ import {
   minTarget,
   radius,
   Screen,
+  SOLO_INK,
   space,
+  type Ink,
   typography,
   useAccents,
   useColors,
@@ -50,14 +53,21 @@ export default function Home() {
         <Text style={[typography.largeTitle, styles.title, { color: colors.label }]}>
           {APP_NAME}
         </Text>
-        <HeaderButton label="Stats" icon="chart.bar" testID="stats" href="/stats" />
-        <HeaderButton label="Settings" icon="gearshape" testID="settings" href="/settings" />
+        <HeaderButton label="Stats" icon="chart.bar" testID="stats" href="/stats" ink={SOLO_INK} />
+        <HeaderButton
+          label="Settings"
+          icon="gearshape"
+          testID="settings"
+          href="/settings"
+          ink={ACTION_INK}
+        />
         {account ? (
           <HeaderButton
             label="Profile"
             icon="person.crop.circle"
             testID="friends"
             href="/friends"
+            ink={ACTION_INK}
           />
         ) : (
           <Button
@@ -95,12 +105,13 @@ export default function Home() {
           icon={MODE_ICONS.daily}
           tint={accents.fill[MODE_INK.daily]}
           value={dailyDone ? "Done" : "New"}
+          valueColor={dailyDone ? undefined : accents.text[MODE_INK.daily]}
           chevron
           onPress={() => router.push("/daily")}
         />
       </ListSection>
-      <Group title="Solo" entries={SOLO_BOARD_MODES} />
-      <Group title="Drills" entries={DRILL_MODES} />
+      <Group title="Solo" entries={SOLO_BOARD_MODES} ink={SOLO_INK} />
+      <Group title="Drills" entries={DRILL_MODES} ink={DRILL_INK} />
       {practice !== undefined && (
         <PracticeCard mask={practice} title="Practice your weakest type" />
       )}
@@ -113,14 +124,15 @@ function HeaderButton({
   icon,
   testID,
   href,
+  ink,
 }: {
   label: string;
   icon: IconProps["name"];
   testID: string;
   href: "/stats" | "/settings" | "/friends";
+  ink: Ink;
 }) {
   const accents = useAccents();
-  const ink = accents.text[ACTION_INK];
   return (
     <Pressable
       testID={testID}
@@ -129,8 +141,8 @@ function HeaderButton({
       onPress={() => router.push(href)}
       style={({ pressed }) => [styles.headerButton, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <View style={[styles.circle, { backgroundColor: accents.tinted }]}>
-        <Icon name={icon} color={ink} />
+      <View style={[styles.circle, { backgroundColor: accents.tint[ink] }]}>
+        <Icon name={icon} color={accents.text[ink]} />
       </View>
     </Pressable>
   );
@@ -139,13 +151,15 @@ function HeaderButton({
 function Group({
   entries,
   title,
+  ink,
 }: {
   entries: readonly (keyof typeof MODE_SUBTITLES)[];
   title: string;
+  ink: Ink;
 }) {
   const accents = useAccents();
   return (
-    <ListSection header={title}>
+    <ListSection header={title} headerColor={accents.text[ink]}>
       {entries.map((mode) => (
         <ListRow
           key={mode}

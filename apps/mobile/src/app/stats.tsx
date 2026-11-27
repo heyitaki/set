@@ -12,13 +12,16 @@ import { type Stats, type TrendRow, useStats } from "../stats";
 import {
   ACTION_INK,
   Button,
+  DRILL_INK,
   IconTile,
+  type Ink,
   ListRow,
   ListSection,
   minTarget,
   numeric,
   radius,
   Screen,
+  SOLO_INK,
   space,
   typography,
   useAccents,
@@ -27,6 +30,13 @@ import {
 
 const TABS = ["Trends", "Weakness", "Multiplayer", "Activity"] as const;
 type Tab = (typeof TABS)[number];
+// Progress is green, weakness belongs to the red drills, multiplayer to purple friends.
+const TAB_INK: Record<Tab, Ink> = {
+  Activity: SOLO_INK,
+  Multiplayer: ACTION_INK,
+  Trends: SOLO_INK,
+  Weakness: DRILL_INK,
+};
 
 const EMPTY = "Play a game to start tracking";
 
@@ -42,11 +52,16 @@ export default function StatsScreen() {
   if (!account) {
     body = (
       <View testID="stats-teaser" style={styles.center}>
-        <IconTile name="chart.bar.fill" color={accents.fill[ACTION_INK]} size={64} />
+        <IconTile name="chart.bar.fill" color={accents.fill[SOLO_INK]} size={64} />
         <Text style={[typography.body, styles.note, { color: colors.secondaryLabel }]}>
           Sign in to see your stats
         </Text>
-        <Button testID="stats-sign-in" title="Sign in" onPress={() => router.push("/sign-in")} />
+        <Button
+          testID="stats-sign-in"
+          title="Sign in"
+          ink={SOLO_INK}
+          onPress={() => router.push("/sign-in")}
+        />
       </View>
     );
   } else if (!stats) {
@@ -77,7 +92,7 @@ export default function StatsScreen() {
               style={({ pressed }) => [
                 styles.tab,
                 { opacity: pressed ? 0.6 : 1 },
-                tab === t && { backgroundColor: accents.fill[ACTION_INK] },
+                tab === t && { backgroundColor: accents.fill[TAB_INK[t]] },
               ]}
             >
               <Text
@@ -100,12 +115,12 @@ export default function StatsScreen() {
   );
 }
 
-function Empty() {
+function Empty({ ink }: { ink: Ink }) {
   const colors = useColors();
   const accents = useAccents();
   return (
     <View style={styles.center}>
-      <IconTile name="chart.line.uptrend.xyaxis" color={accents.fill[1]} size={64} />
+      <IconTile name="chart.line.uptrend.xyaxis" color={accents.fill[ink]} size={64} />
       <Text
         testID="stats-empty"
         style={[typography.body, styles.note, { color: colors.secondaryLabel }]}
@@ -174,7 +189,7 @@ function Trends({ stats }: { stats: Stats }) {
     ...t,
     rows: stats.trends.filter((r) => r.mode === t.mode),
   })).filter((t) => t.rows.length > 0);
-  if (shown.length === 0) return <Empty />;
+  if (shown.length === 0) return <Empty ink={TAB_INK.Trends} />;
   return (
     <View testID="stats-trends" style={styles.section}>
       <Text style={[typography.footnote, styles.inset, { color: colors.secondaryLabel }]}>
@@ -186,13 +201,17 @@ function Trends({ stats }: { stats: Stats }) {
           const avg = t.rows.map(m.avg);
           const lastBest = best.at(-1);
           const lastAvg = avg.at(-1);
+          const ink =
+            accents.text[t.mode === "multiplayer" ? ACTION_INK : MODE_INK[t.mode as Mode]];
           return (
-            <ListSection key={`${t.mode}-${m.label}`} header={`${t.title}, ${m.label}`}>
+            <ListSection
+              key={`${t.mode}-${m.label}`}
+              header={`${t.title}, ${m.label}`}
+              headerColor={ink}
+            >
               <View testID={`trend-${t.mode}-${m.label}`} style={styles.chart}>
                 <LineChart
-                  color={
-                    accents.text[t.mode === "multiplayer" ? ACTION_INK : MODE_INK[t.mode as Mode]]
-                  }
+                  color={ink}
                   series={[{ values: best }, { dashed: true, values: avg }]}
                   format={m.format}
                 />
@@ -214,17 +233,17 @@ const secs = (n: number | null) => (n === null ? "-" : `${(n / 1000).toFixed(1)}
 
 /** Req 32: per-type take rates, weak flags, drill stats, and "Practice this". */
 function Weakness({ stats }: { stats: Stats }) {
-  const colors = useColors();
+  const accents = useAccents();
   const { overallRate, practice, rows } = stats.weakness;
   const shown = rows.filter((r) => r.opportunities > 0 || r.drillAccuracy !== null);
-  if (shown.length === 0) return <Empty />;
+  if (shown.length === 0) return <Empty ink={TAB_INK.Weakness} />;
   return (
     <View testID="stats-weakness" style={styles.section}>
       <ListSection>
         <ListRow
           title="Overall take rate"
           accessory={
-            <Text style={[typography.body, numeric, { color: colors.secondaryLabel }]}>
+            <Text style={[typography.headline, numeric, { color: accents.text[TAB_INK.Weakness] }]}>
               {pct(overallRate)}
             </Text>
           }
@@ -272,7 +291,7 @@ function StatRow({ children, testID }: { children: string; testID?: string }) {
 function Multiplayer({ stats }: { stats: Stats }) {
   const accents = useAccents();
   const m = stats.multiplayer;
-  if (m.games === 0) return <Empty />;
+  if (m.games === 0) return <Empty ink={TAB_INK.Multiplayer} />;
   return (
     <View testID="stats-multiplayer" style={styles.section}>
       <ListSection>
@@ -313,7 +332,7 @@ function Activity({ stats }: { stats: Stats }) {
   const days = Math.round((today - start) / DAY_MS) + 1;
   let total = 0;
   for (let i = 0; i < days; i++) total += byDate.get(day(i)) ?? 0;
-  if (total === 0) return <Empty />;
+  if (total === 0) return <Empty ink={TAB_INK.Activity} />;
   return (
     <View testID="stats-activity" style={styles.section}>
       <ListSection>
@@ -334,7 +353,7 @@ function Activity({ stats }: { stats: Stats }) {
                   y={(i % 7) * CELL}
                   width={CELL - 2}
                   height={CELL - 2}
-                  fill={games === 0 ? colors.fill : accents.text[1]}
+                  fill={games === 0 ? colors.fill : accents.text[TAB_INK.Activity]}
                   fillOpacity={games === 0 ? 1 : Math.min(games, 4) / 4}
                 />
               );

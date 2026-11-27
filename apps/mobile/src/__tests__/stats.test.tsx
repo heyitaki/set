@@ -14,6 +14,7 @@ jest.mock("expo-router", () => ({
   ),
   Stack: { Screen: () => null },
   router: { push: jest.fn() },
+  useIsFocused: () => true,
 }));
 
 const { mockAuthState } =

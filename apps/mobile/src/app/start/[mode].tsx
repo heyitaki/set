@@ -44,6 +44,7 @@ export default function StartScreen() {
           <Button
             testID="start-play"
             title="Play"
+            ink={MODE_INK[mode]}
             onPress={() => router.replace(playHref(mode, targetMask))}
           />
           <Button

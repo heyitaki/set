@@ -76,6 +76,7 @@ export default function ResultsScreen() {
           <Button
             testID="play-again"
             title="Play again"
+            ink={MODE_INK[r.mode]}
             onPress={() => router.replace(playHref(r.mode, parseSeed(r.seed)?.targetMask))}
           />
           {r.mode !== "daily" && (
