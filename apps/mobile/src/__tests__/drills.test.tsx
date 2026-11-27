@@ -101,7 +101,7 @@ test("is-it-a-set records 20 answers with accuracy and mean ms the replay agrees
     await advance(700);
     // Round 0 answered wrong; drills have no lockout, so the next round follows at once.
     const yes = i === 0 ? !round.isSet : round.isSet;
-    await fireEvent(screen.getByTestId(yes ? "answer-yes" : "answer-no"), "pressIn");
+    await fireEvent(screen.getByTestId(yes ? "answer-yes" : "answer-no"), "touchStart");
   }
   const r = finished();
   expect(r).toMatchObject({ durationMs: 14_000, meanMs: 700, misses: 1, mode: "isset", score: 19 });

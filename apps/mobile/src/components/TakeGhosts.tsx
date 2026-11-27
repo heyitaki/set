@@ -35,7 +35,7 @@ function Ghost({
   theme: Theme;
 }) {
   const reduce = useReducedMotion();
-  const scale = useSharedValue(reduce ? 1 : 0.95);
+  const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
   useEffect(() => {
     if (reduce) {
@@ -45,17 +45,17 @@ function Ghost({
     const delay = index * 25;
 
     // Reanimated's perceptual spring duration is two thirds of its settling time.
-    const popDuration = 90;
+    const popDuration = 60;
     scale.value = withDelay(
       delay,
       withSequence(
-        withSpring(1.08, { duration: popDuration / 1.5, dampingRatio: 0.7 }),
-        withTiming(0.6, { duration: 160, easing: Easing.in(Easing.quad) }),
+        withSpring(1.04, { duration: popDuration / 1.5, dampingRatio: 0.7 }),
+        withTiming(0.6, { duration: 140, easing: Easing.in(Easing.quad) }),
       ),
     );
     opacity.value = withDelay(
       delay + popDuration,
-      withTiming(0, { duration: 160, easing: Easing.in(Easing.quad) }),
+      withTiming(0, { duration: 140, easing: Easing.in(Easing.quad) }),
     );
   }, [index, opacity, reduce, scale]);
   const style = useAnimatedStyle(() => ({
@@ -71,7 +71,8 @@ function Ghost({
           left: slot.x,
           top: slot.y,
           borderRadius: slot.width * CARD_RATIO * 0.072,
-          boxShadow: own ? `0 0 18px 2px ${theme.selRing}` : undefined,
+          // selRing at 50% alpha: a soft halo, not a flare.
+          boxShadow: own ? `0 0 8px 0px ${theme.selRing}80` : undefined,
         },
         style,
       ]}
@@ -136,7 +137,7 @@ export function TakeGhosts({
 }) {
   const reduce = useReducedMotion();
   useEffect(() => {
-    const timer = setTimeout(() => onDone(take.n), reduce ? 120 : take.own ? 300 : 600);
+    const timer = setTimeout(() => onDone(take.n), reduce ? 120 : take.own ? 260 : 600);
     return () => clearTimeout(timer);
   }, [onDone, reduce, take.n, take.own]);
 

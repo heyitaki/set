@@ -184,27 +184,17 @@ export function Board({
           dim,
         ]}
       >
-        {cards.map((id, index) => {
-          const prev = previous.current;
-          const takenSlot = lastTake?.cards.indexOf(prev.cards[index]) ?? -1;
-          const replacing = lastTake && lastTake.n !== prev.n && !prev.cards.includes(id);
-          return (
-            <CardMotion
-              key={id}
+        {cards.map((id) => (
+          <CardMotion key={id} miss={miss?.cards.includes(id) ? miss.n : 0}>
+            <Card
+              id={id}
+              theme={theme}
+              width={cardW}
               selected={selected.includes(id)}
-              miss={miss?.cards.includes(id) ? miss.n : 0}
-              delay={replacing ? 80 + Math.max(0, takenSlot) * 35 : index * 18}
-            >
-              <Card
-                id={id}
-                theme={theme}
-                width={cardW}
-                selected={selected.includes(id)}
-                onPressIn={onPressIn && (() => onPressIn(id))}
-              />
-            </CardMotion>
-          );
-        })}
+              onPressIn={onPressIn && (() => onPressIn(id))}
+            />
+          </CardMotion>
+        ))}
       </Animated.View>
       {/* Visual copies never hold removed cards in the interactive board. */}
       {ghosts.map((take) => (

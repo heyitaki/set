@@ -74,11 +74,11 @@ afterEach(() => {
 test("set impacts follow the chime at 0, 45 and 90 ms and respect the haptics toggle", async () => {
   feedback.set();
   expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
-  expect(Haptics.impactAsync).toHaveBeenNthCalledWith(1, Haptics.ImpactFeedbackStyle.Light);
+  expect(Haptics.impactAsync).toHaveBeenNthCalledWith(1, Haptics.ImpactFeedbackStyle.Medium);
   await advance(44);
   expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
   await advance(1);
-  expect(Haptics.impactAsync).toHaveBeenNthCalledWith(2, Haptics.ImpactFeedbackStyle.Medium);
+  expect(Haptics.impactAsync).toHaveBeenNthCalledWith(2, Haptics.ImpactFeedbackStyle.Heavy);
   await advance(45);
   expect(Haptics.impactAsync).toHaveBeenNthCalledWith(3, Haptics.ImpactFeedbackStyle.Heavy);
   expect(Haptics.notificationAsync).not.toHaveBeenCalled();
@@ -120,8 +120,8 @@ test("a solo completing tap gives only the set impacts and replaces the board im
   expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
   await advance(90);
   expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([
-    [Haptics.ImpactFeedbackStyle.Light],
     [Haptics.ImpactFeedbackStyle.Medium],
+    [Haptics.ImpactFeedbackStyle.Heavy],
     [Haptics.ImpactFeedbackStyle.Heavy],
   ]);
 });

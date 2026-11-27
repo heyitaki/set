@@ -1,5 +1,5 @@
 import { attrsOf } from "@set/core";
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import { processColor } from "react-native";
 import { boardLayout } from "../components/Board";
 import { CARD_RATIO, Card } from "../components/Card";
@@ -50,4 +50,20 @@ test("board lays portrait cards 3x4 and widens the grid to fit", () => {
   expect(rows * cardW * CARD_RATIO + (rows - 1) * 10).toBeLessThanOrEqual(560.0001);
   // iPad scales up.
   expect(boardLayout(800, 1400, 12).cardW).toBeGreaterThan(200);
+});
+
+test("a card registers on raw touch-down without claiming the single JS touch responder", async () => {
+  // React Native gives one view the touch responder at a time: while one finger is still down on
+  // a card, a second finger on another card never reaches a Pressable's onPressIn. Raw touch
+  // events reach every card, so overlapping two-thumb taps each count.
+  const onPressIn = jest.fn();
+  await render(<Card id={0} theme={classic} width={120} onPressIn={onPressIn} />);
+  const card = screen.getByTestId("card-0");
+  expect(card.props.onStartShouldSetResponder).toBeUndefined();
+  await fireEvent(card, "touchStart");
+  expect(onPressIn).toHaveBeenCalledTimes(1);
+  // VoiceOver activation selects the card without a synthesized touch.
+  expect(card.props.accessible).toBe(true);
+  await fireEvent(card, "accessibilityTap");
+  expect(onPressIn).toHaveBeenCalledTimes(2);
 });

@@ -141,8 +141,8 @@ function DrillBoard({
       : Array.from({ length: Math.ceil(cards.shown.length / cols) }, (_, i) =>
           cards.shown.slice(i * cols, (i + 1) * cols),
         );
-    const card = (id: number, index: number, answerable = false) => (
-      <CardMotion key={id} delay={index * 18} entering={!displayOnly}>
+    const card = (id: number, answerable = false) => (
+      <CardMotion key={id} entering={!displayOnly}>
         <Card
           id={id}
           width={width}
@@ -160,7 +160,7 @@ function DrillBoard({
         >
           {rows.map((row, index) => (
             <View key={index} style={styles.row}>
-              {row.map((id, i) => card(id, index * cols + i))}
+              {row.map((id) => card(id))}
             </View>
           ))}
         </View>
@@ -169,7 +169,7 @@ function DrillBoard({
             testID={displayOnly ? undefined : "drill-options"}
             style={[styles.options, { width: cols * width + (cols - 1) * 10 }]}
           >
-            {cards.options.map((id, index) => card(id, index + cards.shown.length, true))}
+            {cards.options.map((id) => card(id, true))}
           </View>
         )}
       </View>
@@ -237,7 +237,9 @@ export function IsSetDrill({ seed, onFinish }: Props) {
             testID={v ? "answer-yes" : "answer-no"}
             accessibilityRole="button"
             hitSlop={hitSlop}
-            onPressIn={() => answer(v)}
+            // A raw touch start, like Card: a Pressable's onPressIn misses a second thumb that
+            // lands while the first is still down.
+            onTouchStart={() => answer(v)}
             style={({ pressed }) => [
               styles.button,
               // Yes and No wear the green and red inks; the label still carries the answer.

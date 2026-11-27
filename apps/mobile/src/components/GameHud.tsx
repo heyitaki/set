@@ -46,7 +46,10 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
   const ears = insets.top >= 59;
 
   // The Dynamic Island is about 126 pt wide on every iPhone that has one; each ear gets the rest.
-  const earWidth = (width - 126) / 2 - space.md;
+  const earWidth = (width - 126) / 2 - space.sm;
+  // Island phones' screen corner radius roughly equals the top inset (55-62pt). The round close
+  // button and the clock, centered on the island, clear that curve by about 6pt from 0.4 of it.
+  const earEdge = insets.top * 0.4;
   const height = ears ? insets.top : insets.top + space.sm + 44;
   useEffect(preloadFeedback, []);
 
@@ -65,7 +68,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
               },
         ]}
       >
-        <View style={[styles.left, ears && [styles.leftEar, { width: earWidth }]]}>
+        <View style={[styles.left, ears && { width: earWidth, paddingLeft: earEdge }]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close"
@@ -94,7 +97,9 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
             {status}
           </Text>
         </View>
-        <View style={ears ? [styles.rightEar, { width: earWidth }] : undefined}>
+        <View
+          style={ears ? [styles.rightEar, { width: earWidth, paddingRight: earEdge }] : undefined}
+        >
           {clock !== null && <Clock value={clock} />}
         </View>
       </View>
@@ -116,7 +121,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   left: { flexDirection: "row", alignItems: "center", gap: space.xs, flexShrink: 1 },
-  leftEar: { paddingLeft: space.md },
   notice: {
     position: "absolute",
     left: space.md,
@@ -124,7 +128,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.xs,
   },
-  rightEar: { paddingRight: space.md, alignItems: "flex-end" },
+  rightEar: { alignItems: "flex-end" },
   row: {
     position: "absolute",
     top: 0,

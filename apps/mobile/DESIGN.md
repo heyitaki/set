@@ -287,9 +287,9 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 ### Game HUD and Dynamic Island
 
 - Game screens set `statusBarHidden` and hide the navigation header; the HUD replaces both.
-- **Ears mode** applies when the top safe inset is at least 59pt (a Dynamic Island device). The HUD row is exactly the top inset tall. Each ear is `(screen width - 126) / 2 - 12` wide, 126pt being the island's width, so ear content keeps a 12pt margin from the island; the status text shrinks to fit on one line inside it. Off Dynamic Island devices the HUD is a 44pt row aligned to the board's width.
-- **Left ear:** the 36pt round close button (fill background, `xmark` at 15pt semibold, 4pt hit slop) then the status text (Subheadline, secondary label, tabular, one line, shrinks to 75%), with 12pt inset from the edge and 4pt between them.
-- **Right ear:** the clock (Headline, label, tabular, one line), right aligned with a 12pt inset. Solo modes pass their clock and drills count from mount; room games show no clock, since a rejoin would restart a local one.
+- **Ears mode** applies when the top safe inset is at least 59pt (a Dynamic Island device). The HUD row is exactly the top inset tall. Each ear is `(screen width - 126) / 2 - 8` wide, 126pt being the island's width, so ear content keeps an 8pt margin from the island; the status text shrinks to fit on one line inside it. Ear content sits 0.4 of the top inset in from the screen edge (about 24pt): an island phone's corner radius roughly equals its top inset, and this keeps the close button and clock about 6pt clear of the curve. Off Dynamic Island devices the HUD is a 44pt row aligned to the board's width.
+- **Left ear:** the 36pt round close button (fill background, `xmark` at 15pt semibold, 4pt hit slop) then the status text (Subheadline, secondary label, tabular, one line, shrinks to 75%), with the corner-clearing inset from the edge and 4pt between them.
+- **Right ear:** the clock (Headline, label, tabular, one line), right aligned with the corner-clearing inset. Solo modes pass their clock and drills count from mount; room games show no clock, since a rejoin would restart a local one.
 - **No island:** the same row becomes a 44pt bar placed 8pt below the top inset with 16pt side padding.
 - **Below the HUD:** a room puts the Scoreboard capsule row next, then a centered toast slot, then the board. A solo `notice` toast floats 8pt under the HUD with 12pt side insets and passes touches through. Find-all adds the FoundSets strip under the board.
 
@@ -305,7 +305,7 @@ The chrome is flat. Depth comes from tonal layering (grouped cells on the groupe
 
 - **Card shadow** (from the theme's `cardShadow`): content, drawn on every card.
 - **Selection ring** (`0 0 0 3px` in the theme's `selRing`, layered over the card shadow): a selected card.
-- **Own-take glow** (`0 0 18px 2px` in the theme's `selRing`): only on the ghost copies of a set you just took.
+- **Own-take glow** (`0 0 8px 0px` in the theme's `selRing` at 50% alpha): only on the ghost copies of a set you just took.
 
 ### Named Rules
 
@@ -377,19 +377,19 @@ Find-all only: one hairline slot per set to find, sized from the screen width wi
 
 ### Cards (content)
 
-`Card` draws a theme's shapes, counts, fills and stripes (stripes run across the symbol's short axis and are masked to stay clear of its outline); registers on touch-down (`onPressIn`). Its look belongs to the theme files.
+`Card` draws a theme's shapes, counts, fills and stripes (stripes run across the symbol's short axis and are masked to stay clear of its outline); registers on touch-down through a raw `onTouchStart`, not a Pressable: React Native's JS responder serves one touch at a time, so a Pressable misses a second thumb that lands while the first is still down. Its look belongs to the theme files.
 
 ### Motion
 
 Motion runs on the UI thread through Reanimated; all values below are in the code.
 
-- **Select:** spring to 0.95 scale (damping 18, stiffness 420) plus the instant selection ring.
-- **Deal in:** opacity 0 to 1 over 160ms, scale 0.88 to 1 and rise 6pt on a spring (damping 18, stiffness 300). First deal staggers 18ms per card; replacements wait 80ms plus 35ms per taken slot.
+- **Select:** the selection ring appears instantly; the card does not move.
+- **Deal in:** every card, first deal and replacements alike, flips in at once (`FlipInEasyY`, rotateY 90 to 0 degrees over 200ms, ease-out cubic) and then stays still: no stagger, no spring.
 - **Reflow:** board, cards and score capsules use a 200ms linear layout transition.
-- **Set take (yours):** ghost copies of the three cards sit over the board, staggered 25ms; each starts at the selected scale 0.95 and springs to 1.08 (perceptual 60ms, settling in about 90ms, damping ratio 0.7) with the own-take glow, then shrinks to 0.6 over 160ms (ease-in quad) while fading out from 90ms over 160ms. Ghosts are removed after 300ms.
-- **Set take (another player's):** ghosts swell to 1.03 without glow and fade; the player's name rises 12pt in a fill capsule and fades over 600ms.
+- **Set take (yours):** ghost copies of the three cards sit over the board, staggered 25ms; each springs from 1 to 1.04 (perceptual 40ms, settling in about 60ms, damping ratio 0.7) with the own-take glow, then shrinks to 0.6 over 140ms (ease-in quad) while fading out from 60ms over 140ms. Ghosts are removed after 260ms.
+- **Set take (another player's):** ghosts make the same swell without glow and fade; the player's name rises 12pt in a fill capsule and fades over 600ms.
 - **Miss:** the three cards shake horizontally (7, 7, 5, 5, 2pt, about 260ms), then the board dims to 35% over 120ms and returns at the lockout deadline.
-- **Reduce Motion:** every movement (scale, shake, slide, layout transitions) is removed; each event is still shown as a 120ms opacity change. Selection dims the card to 85%, a miss flashes the cards to 35%, takes and toasts fade, the name label fades in 120ms. These opacity fallbacks opt out of Reanimated's own reduce-motion handling so they always run.
+- **Reduce Motion:** every movement (flip, scale, shake, slide, layout transitions) is removed; each event is still shown as a 120ms opacity change. Cards fade in, a miss flashes the cards to 35%, takes and toasts fade, the name label fades in 120ms. These opacity fallbacks opt out of Reanimated's own reduce-motion handling so they always run.
 
 **The Fairness Rule.** Game state never waits on animation. Taps register on touch-down; the interactive board already holds the replacement cards when the take plays, because the taken cards are drawn as non-interactive ghost copies above it (hidden from VoiceOver); the lockout ends at a fixed `performance.now()` deadline whatever the overlay's fade is doing.
 
@@ -398,7 +398,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 `src/feedback.ts`; sounds and haptics each sit behind their own setting, both on by default. Sounds preload when a game HUD mounts and restart from zero on each play.
 
 - **Tap:** light impact on a selection tap (solo: the first two taps; rooms: every accepted tap), and for an already-found set in find-all.
-- **Set:** `set.wav` at once, then a rising three-tap: light impact, medium at 45ms, heavy at 90ms. Also a correct drill answer.
+- **Set:** `set.wav` at once, then a rising three-tap: medium impact, heavy at 45ms, heavy at 90ms. Also a correct drill answer.
 - **Miss:** error notification haptic plus `miss.wav`. Also a wrong drill answer.
 - **Too slow:** a toast only; never the miss feedback.
 

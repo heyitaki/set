@@ -1,46 +1,32 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import Animated, {
+  Easing,
   FadeIn,
+  FlipInEasyY,
   LinearTransition,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
   withSequence,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
 type Props = {
   children: ReactNode;
-  selected?: boolean;
   miss?: number;
-  delay?: number;
   entering?: boolean;
 };
 
-export function CardMotion({
-  children,
-  selected = false,
-  miss = 0,
-  delay = 0,
-  entering = true,
-}: Props) {
+// Every card flips in at once and stops dead: no stagger, no spring, so the whole board is
+// readable in 200ms.
+const dealIn = FlipInEasyY.duration(200).easing(Easing.out(Easing.cubic));
+const fadeIn = FadeIn.duration(120).reduceMotion(ReduceMotion.Never);
+
+export function CardMotion({ children, miss = 0, entering = true }: Props) {
   const reduce = useReducedMotion();
-  const [entryDelay] = useState(delay);
   const shake = useSharedValue(0);
   const opacity = useSharedValue(1);
-  const selectionDim = useSharedValue(1);
-  const selectionScale = useSharedValue(1);
-  useEffect(() => {
-    selectionDim.value = reduce
-      ? withTiming(selected ? 0.85 : 1, { duration: 120, reduceMotion: ReduceMotion.Never })
-      : 1;
-    selectionScale.value = reduce
-      ? 1
-      : withSpring(selected ? 0.95 : 1, { damping: 18, stiffness: 420 });
-  }, [reduce, selected, selectionDim, selectionScale]);
 
   useEffect(() => {
     if (!miss) return;
@@ -59,32 +45,13 @@ export function CardMotion({
     }
   }, [miss, opacity, reduce, shake]);
   const style = useAnimatedStyle(() => ({
-    opacity: opacity.value * selectionDim.value,
-    transform: [{ scale: selectionScale.value }, { translateX: shake.value }],
+    opacity: opacity.value,
+    transform: [{ translateX: shake.value }],
   }));
-  const dealIn = () => {
-    "worklet";
-    return {
-      initialValues: { opacity: 0, transform: [{ scale: 0.88 }, { translateY: 6 }] },
-      animations: {
-        opacity: withDelay(entryDelay, withTiming(1, { duration: 160 })),
-        transform: [
-          { scale: withDelay(entryDelay, withSpring(1, { damping: 18, stiffness: 300 })) },
-          { translateY: withDelay(entryDelay, withSpring(0, { damping: 18, stiffness: 300 })) },
-        ],
-      },
-    };
-  };
 
   return (
     <Animated.View
-      entering={
-        entering
-          ? reduce
-            ? FadeIn.duration(120).reduceMotion(ReduceMotion.Never)
-            : dealIn
-          : undefined
-      }
+      entering={entering ? (reduce ? fadeIn : dealIn) : undefined}
       layout={reduce ? undefined : LinearTransition.duration(200)}
     >
       <Animated.View style={style}>{children}</Animated.View>

@@ -53,9 +53,9 @@ export const feedback = {
   set(): void {
     play("set");
     if (!getSettings().haptics) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setTimeout(() => {
-      if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     }, 45);
     setTimeout(() => {
       if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);

@@ -1,6 +1,6 @@
 import { attrsOf } from "@set/core";
 import { useId } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Svg, { Defs, G, Mask, Path } from "react-native-svg";
 import type { Theme } from "../themes";
 import { CLASSIC_SHAPE_NAMES } from "../themes/shapes";
@@ -14,6 +14,7 @@ type Props = {
   /** Card width in points; height is `width * CARD_RATIO` (portrait). */
   width: number;
   selected?: boolean;
+  /** Fires on touch-down. */
   onPressIn?: () => void;
   /** Defaults to `card-<id>`, which e2e flows tap; set it for display-only copies. */
   testID?: string;
@@ -35,13 +36,17 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
   const label = `${n + 1} ${FILL_NAMES[f]} ${theme.names[c].toLowerCase()} ${CLASSIC_SHAPE_NAMES[s]}${n ? "s" : ""}`;
 
   return (
-    <Pressable
+    // A raw touch start rather than a Pressable: React Native's JS responder system serves one
+    // touch at a time, so a second finger landing on another card while the first is still down
+    // never reached that card's onPressIn. Every new touch gets its own touchstart.
+    <View
       testID={testID ?? `card-${id}`}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: !!selected }}
-      disabled={!onPressIn}
-      onPressIn={onPressIn}
+      accessible
+      accessibilityState={{ selected: !!selected, disabled: !onPressIn }}
+      onTouchStart={onPressIn}
+      onAccessibilityTap={onPressIn}
       style={[
         styles.card,
         {
@@ -108,7 +113,7 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
           </G>
         </Svg>
       ))}
-    </Pressable>
+    </View>
   );
 }
 
