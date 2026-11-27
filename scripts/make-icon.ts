@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { CLASSIC_SHAPES } from "../apps/mobile/src/themes/shapes";
 import { logoSvg } from "../apps/mobile/src/ui/logoMark";
 
-// Read the inks from the theme file rather than copying them, since themes are never edited here.
+// Read the inks from the theme file rather than copying them, so the icon follows the theme.
 const theme = readFileSync(
   new URL("../apps/mobile/src/themes/classic.ts", import.meta.url),
   "utf8",

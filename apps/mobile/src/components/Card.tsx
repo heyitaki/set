@@ -67,8 +67,8 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
           <G transform={`translate(${vbH} 0) rotate(90)`}>
             {f === 1 && (
               <>
-                {/* Stripes are drawn in the shape's own frame and masked to the shape inset by
-                    the outline plus a clear band, so no stripe touches or thickens the outline. */}
+                {/* Stripes are drawn in the shape's own frame and masked to the shape; the
+                    outline drawn after covers their ends. */}
                 <Defs>
                   <Mask
                     id={`${pid}_${i}`}
@@ -78,13 +78,7 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
                     width={vbW}
                     height={vbH}
                   >
-                    <Path
-                      d={shape.d}
-                      fill="white"
-                      stroke="black"
-                      strokeWidth={theme.stroke + 2 * st.w * STRIPE_CLEAR}
-                      strokeLinejoin="round"
-                    />
+                    <Path d={shape.d} fill="white" />
                   </Mask>
                 </Defs>
                 <Path
@@ -111,19 +105,18 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
   );
 }
 
-/** Clear band between the outline's inner edge and the stripes, in stripe widths. */
-const STRIPE_CLEAR = 1.2;
-
 /**
- * Stripe lines across the upright shape's short axis (or diagonals for "d"), spaced from the
- * middle so the set sits symmetrically. Explicit lines rather than a <Pattern>: react-native-svg
- * lays a userSpaceOnUse pattern out ignoring the symbol's rotation, which turned the stripes
- * lengthwise.
+ * Stripe lines along the upright shape's long axis, so they run across the card once the shape
+ * lies flat (or diagonals for "d"), spaced from the middle so the set sits symmetrically.
+ * Explicit lines rather than a <Pattern>: react-native-svg lays a userSpaceOnUse pattern out
+ * ignoring the symbol's rotation.
  */
 function stripeLines(st: Theme["stripe"], vbW: number, vbH: number): string {
-  const rise = st.dir === "d" ? vbW : 0;
   let d = "";
-  for (let y = (vbH / 2) % st.gap; y < vbH + rise; y += st.gap) d += `M0 ${y} L${vbW} ${y - rise}`;
+  if (st.dir === "h")
+    for (let x = (vbW / 2) % st.gap; x < vbW; x += st.gap) d += `M${x} 0 L${x} ${vbH}`;
+  else
+    for (let y = (vbH / 2) % st.gap; y < vbH + vbW; y += st.gap) d += `M0 ${y} L${vbW} ${y - vbW}`;
   return d;
 }
 

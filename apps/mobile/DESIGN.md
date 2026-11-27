@@ -238,7 +238,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 
 ### Card art (content, not system)
 
-The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, stripes, the card shadow, and the selection ring color (`selRing`). They are copied from the card-theme source and never edited by hand, except the wave path, which was redrawn on request as a chunky S. Chrome borrows the theme's three `colors` as its accents and nothing else from the theme (the card face, shadow, `page` and `selRing` stay on cards, the theme previews and the own-take glow). Choosing Bold in Settings recolors the chrome with Bold's inks.
+The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, stripes, the card shadow, and the selection ring color (`selRing`). Chrome borrows the theme's three `colors` as its accents and nothing else from the theme (the card face, shadow, `page` and `selRing` stay on cards, the theme previews and the own-take glow). Choosing Bold in Settings recolors the chrome with Bold's inks.
 
 ### Named Rules
 
@@ -422,5 +422,4 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 - **Don't** add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears or the strip under the HUD.
 - **Don't** add hints, an on-board set count, or a "no set" button.
 - **Don't** gate game state, input, or the lockout deadline on an animation callback.
-- **Don't** edit values in `src/themes/*`; card art changes only by copying from the card-theme source.
 - **Don't** tint native controls to fake an accent; leave the Switch in its system state colors.

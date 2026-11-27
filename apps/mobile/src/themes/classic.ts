@@ -4,7 +4,7 @@ import { CLASSIC_SHAPES, type Theme } from "./shapes";
 export const classic: Theme = {
   id: "classic",
   name: "Classic table",
-  desc: "White rounded cards and bold saturated inks, like the physical card-game genre. Diamond, capsule, and an S-bend wave.",
+  desc: "White rounded cards and bold saturated inks, like the physical card-game genre. Diamond, capsule, and a squiggle.",
   page: "#e9ebf0",
   card: "#ffffff",
   cardShadow: "0 1px 2px rgba(0,0,0,.18), 0 2px 6px rgba(0,0,0,.08)",
