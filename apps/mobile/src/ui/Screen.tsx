@@ -15,7 +15,7 @@ export type ScreenProps = {
   testID?: string;
   contentContainerStyle?: StyleProp<ViewStyle>;
   footer?: ReactNode;
-  /** Faint drifting cards behind the content, for the app's open, low-density screens. */
+  /** Faint falling cards behind the content, for the app's open, low-density screens. */
   backdrop?: boolean;
 };
 

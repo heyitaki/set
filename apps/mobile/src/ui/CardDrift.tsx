@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { useEffect } from "react";
-import { StyleSheet, View, type DimensionValue } from "react-native";
+import { StyleSheet, useWindowDimensions, View, type DimensionValue } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -16,34 +16,40 @@ import { useSettings } from "../settings";
 import { themeById } from "../themes";
 import { DARK, useColors } from "./colors";
 
-// Hand-placed so the cards sit around the edges and rarely under a screen's middle column.
-// x/y are the card's top-left as a share of the screen; dx/dy/turn are the drift at the far end.
-const FLOATERS = [
-  { x: "-5%", y: "17%", w: 52, ink: 0, rot: -16, dx: 18, dy: 26, turn: 7, ms: 23000 },
-  { x: "86%", y: "12%", w: 40, ink: 1, rot: 12, dx: -14, dy: 20, turn: -6, ms: 27000 },
-  { x: "84%", y: "30%", w: 58, ink: 2, rot: -8, dx: -20, dy: -16, turn: 8, ms: 31000 },
-  { x: "-6%", y: "47%", w: 44, ink: 1, rot: 20, dx: 16, dy: -22, turn: -9, ms: 25000 },
-  { x: "84%", y: "63%", w: 46, ink: 0, rot: -22, dx: -12, dy: 24, turn: 6, ms: 29000 },
-  { x: "10%", y: "79%", w: 50, ink: 2, rot: 9, dx: 20, dy: -18, turn: -7, ms: 33000 },
-  { x: "62%", y: "88%", w: 38, ink: 1, rot: -12, dx: -16, dy: -14, turn: 9, ms: 21000 },
+// Cards fall down the left and right edges, so they rarely pass under a screen's middle column.
+// x is the card's left edge as a share of the screen; ms is one fall from above the top edge to
+// below the bottom; phase is where in that fall it starts (and rests under Reduce Motion). rot is
+// the starting tilt and spin the degrees it turns over one fall; flipAt is the point in the fall
+// where it makes one 3D flip, briefly showing its back. Lanes, sizes, speeds and phases are
+// staggered by hand so the cards never line up into a row or a wave.
+const FALLERS = [
+  { x: "-6%", w: 52, ink: 0, ms: 26000, phase: 0.2, rot: -16, spin: 34, flipAt: 0.55 },
+  { x: "2%", w: 38, ink: 2, ms: 17000, phase: 0.52, rot: 9, spin: -48, flipAt: null },
+  { x: "-4%", w: 44, ink: 1, ms: 22000, phase: 0.86, rot: 20, spin: -26, flipAt: 0.15 },
+  { x: "87%", w: 40, ink: 1, ms: 20000, phase: 0.1, rot: 12, spin: -30, flipAt: null },
+  { x: "83%", w: 58, ink: 2, ms: 29000, phase: 0.4, rot: -8, spin: 22, flipAt: 0.7 },
+  { x: "88%", w: 46, ink: 0, ms: 24000, phase: 0.66, rot: -22, spin: 40, flipAt: null },
+  { x: "85%", w: 36, ink: 1, ms: 16000, phase: 0.93, rot: -12, spin: 56, flipAt: 0.35 },
 ] as const satisfies readonly {
   x: DimensionValue;
-  y: DimensionValue;
   w: number;
   ink: 0 | 1 | 2;
-  rot: number;
-  dx: number;
-  dy: number;
-  turn: number;
   ms: number;
+  phase: number;
+  rot: number;
+  spin: number;
+  flipAt: number | null;
 }[];
 
-type Floater = (typeof FLOATERS)[number];
+type Faller = (typeof FALLERS)[number];
+
+/** Share of a fall one flip takes. */
+const FLIP_SPAN = 0.25;
 
 /**
- * Faint cards in the theme's inks drifting behind a screen's content. The motion is a
- * Reanimated timing loop on the UI thread (no JS work per frame); it is still under Reduce Motion
- * and while another screen covers this one.
+ * Faint cards in the theme's inks falling slowly behind a screen's content, on a loop. The
+ * motion is a Reanimated timing loop on the UI thread (no JS work per frame); it is still under
+ * Reduce Motion and while another screen covers this one, and iOS stops it in the background.
  */
 export function CardDrift() {
   const colors = useColors();
@@ -51,6 +57,7 @@ export function CardDrift() {
   const reduce = useReducedMotion();
   // A screen under a pushed route stays mounted; its cards hold still until it is back on top.
   const focused = useIsFocused();
+  const { height } = useWindowDimensions();
 
   return (
     <View
@@ -59,10 +66,11 @@ export function CardDrift() {
       importantForAccessibility="no-hide-descendants"
       style={[StyleSheet.absoluteFill, { opacity: colors === DARK ? 0.22 : 0.24 }]}
     >
-      {FLOATERS.map((f, i) => (
-        <DriftingCard
+      {FALLERS.map((f, i) => (
+        <FallingCard
           key={i}
           f={f}
+          height={height}
           moving={focused && !reduce}
           ink={theme.colors[f.ink]}
           shape={theme.shapes[i % 3]}
@@ -73,45 +81,62 @@ export function CardDrift() {
   );
 }
 
-function DriftingCard({
+function FallingCard({
   f,
+  height,
   moving,
   ink,
   shape,
   cutout,
 }: {
-  f: Floater;
+  f: Faller;
+  height: number;
   moving: boolean;
   ink: string;
   shape: { vb: string; d: string };
   cutout: string;
 }) {
-  const p = useSharedValue(0);
+  const p = useSharedValue<number>(f.phase);
   useEffect(() => {
     if (!moving) return;
-    const easing = Easing.inOut(Easing.sin);
-    // withRepeat reverses between the value it starts from and 1, so resuming mid-swing would
-    // narrow the swing for good: glide back to the start first, then loop the full range.
+    const linear = { easing: Easing.linear };
+    // Finish the fall in progress, then loop whole falls from the top.
     p.value = withSequence(
-      withTiming(0, { duration: f.ms * p.value, easing }),
-      withRepeat(withTiming(1, { duration: f.ms, easing }), -1, true),
+      withTiming(1, { duration: f.ms * (1 - p.value), ...linear }),
+      withTiming(0, { duration: 0 }),
+      withRepeat(withTiming(1, { duration: f.ms, ...linear }), -1),
     );
     return () => cancelAnimation(p);
   }, [moving, f.ms, p]);
-  const style = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: f.dx * p.value },
-      { translateY: f.dy * p.value },
-      { rotate: `${f.rot + f.turn * p.value}deg` },
-    ],
-  }));
 
   const h = f.w * 1.55;
+  // Start and end a full diagonal past the edges so a tilted card is never clipped in view.
+  const margin = Math.hypot(f.w, h);
+  const style = useAnimatedStyle(() => {
+    let flip = 0;
+    if (f.flipAt !== null) {
+      const t = Math.min(1, Math.max(0, (p.value - f.flipAt) / FLIP_SPAN));
+      flip = 360 * t * t * (3 - 2 * t);
+    }
+    return {
+      transform: [
+        { perspective: 600 },
+        { translateY: -margin + p.value * (height + 2 * margin) },
+        { rotate: `${f.rot + f.spin * p.value}deg` },
+        { rotateY: `${flip}deg` },
+      ],
+    };
+  });
+
   const [, , vbW, vbH] = shape.vb.split(" ").map(Number);
   const k = (f.w * 0.76) / vbH;
   return (
-    <Animated.View style={[styles.card, { left: f.x, top: f.y }, style]}>
-      <Svg width={f.w} height={h}>
+    <Animated.View style={[styles.card, { left: f.x, width: f.w, height: h }, style]}>
+      {/* The back: plain ink, shown only while a flip has the card turned over. */}
+      <Svg width={f.w} height={h} style={[styles.face, styles.back]}>
+        <Rect width={f.w} height={h} rx={h * 0.072} fill={ink} />
+      </Svg>
+      <Svg width={f.w} height={h} style={styles.face}>
         <Rect width={f.w} height={h} rx={h * 0.072} fill={ink} />
         <Path
           d={shape.d}
@@ -123,4 +148,8 @@ function DriftingCard({
   );
 }
 
-const styles = StyleSheet.create({ card: { position: "absolute" } });
+const styles = StyleSheet.create({
+  card: { position: "absolute", top: 0 },
+  face: { position: "absolute", backfaceVisibility: "hidden" },
+  back: { transform: [{ rotateY: "180deg" }] },
+});

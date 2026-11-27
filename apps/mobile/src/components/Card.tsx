@@ -1,7 +1,7 @@
 import { attrsOf } from "@set/core";
 import { useId } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
-import Svg, { Defs, G, Path, Pattern } from "react-native-svg";
+import Svg, { Defs, G, Mask, Path } from "react-native-svg";
 import type { Theme } from "../themes";
 import { CLASSIC_SHAPE_NAMES } from "../themes/shapes";
 
@@ -32,6 +32,7 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
   const symbolH = (long * parseFloat(theme.w)) / 100;
   const st = theme.stripe;
   const pid = `stripe${useId()}`;
+  const stripes = f === 1 ? stripeLines(st, vbW, vbH) : "";
   const label = `${n + 1} ${FILL_NAMES[f]} ${theme.names[c].toLowerCase()} ${CLASSIC_SHAPE_NAMES[s]}${n ? "s" : ""}`;
 
   return (
@@ -69,27 +70,42 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
           height={symbolH}
           viewBox={`0 0 ${vbH} ${vbW}`}
         >
-          {f === 1 && (
-            <Defs>
-              <Pattern
-                id={`${pid}_${i}`}
-                width={st.gap}
-                height={st.gap}
-                patternUnits="userSpaceOnUse"
-              >
+          <G transform={`translate(${vbH} 0) rotate(90)`}>
+            {f === 1 && (
+              <>
+                {/* Stripes are drawn in the shape's own frame and masked to the shape inset by
+                    the outline plus a clear band, so no stripe touches or thickens the outline. */}
+                <Defs>
+                  <Mask
+                    id={`${pid}_${i}`}
+                    maskUnits="userSpaceOnUse"
+                    x={0}
+                    y={0}
+                    width={vbW}
+                    height={vbH}
+                  >
+                    <Path
+                      d={shape.d}
+                      fill="white"
+                      stroke="black"
+                      strokeWidth={theme.stroke + 2 * st.w * STRIPE_CLEAR}
+                      strokeLinejoin="round"
+                    />
+                  </Mask>
+                </Defs>
                 <Path
-                  d={st.dir === "h" ? `M0 ${st.gap / 2} H${st.gap}` : `M0 ${st.gap} L${st.gap} 0`}
+                  testID="card-stripes"
+                  d={stripes}
                   stroke={col}
                   strokeWidth={st.w}
+                  mask={`url(#${pid}_${i})`}
                 />
-              </Pattern>
-            </Defs>
-          )}
-          <G transform={`translate(${vbH} 0) rotate(90)`}>
+              </>
+            )}
             <Path
               testID="card-shape"
               d={shape.d}
-              fill={f === 0 ? col : f === 1 ? `url(#${pid}_${i})` : "none"}
+              fill={f === 0 ? col : "none"}
               stroke={col}
               strokeWidth={theme.stroke}
               strokeLinejoin="round"
@@ -99,6 +115,22 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
       ))}
     </Pressable>
   );
+}
+
+/** Clear band between the outline's inner edge and the stripes, in stripe widths. */
+const STRIPE_CLEAR = 1.2;
+
+/**
+ * Stripe lines across the upright shape's short axis (or diagonals for "d"), spaced from the
+ * middle so the set sits symmetrically. Explicit lines rather than a <Pattern>: react-native-svg
+ * lays a userSpaceOnUse pattern out ignoring the symbol's rotation, which turned the stripes
+ * lengthwise.
+ */
+function stripeLines(st: Theme["stripe"], vbW: number, vbH: number): string {
+  const rise = st.dir === "d" ? vbW : 0;
+  let d = "";
+  for (let y = (vbH / 2) % st.gap; y < vbH + rise; y += st.gap) d += `M0 ${y} L${vbW} ${y - rise}`;
+  return d;
 }
 
 const styles = StyleSheet.create({

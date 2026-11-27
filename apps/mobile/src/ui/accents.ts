@@ -22,7 +22,7 @@ export type Accents = {
   fill: Trio;
   /** The inks as text, icons and strokes on the scheme's background, at 4.5:1 or better. */
   text: Trio;
-  /** Each ink washed into the background, solid so drifting cards never show through: tinted
+  /** Each ink washed into the background, solid so backdrop cards never show through: tinted
    * buttons and round icon buttons. */
   tint: Trio;
 };

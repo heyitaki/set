@@ -1,6 +1,6 @@
 ---
 name: Set
-description: A native iOS shell that wears the card inks as its accents, with faint cards drifting behind the open screens.
+description: A native iOS shell that wears the card inks as its accents, with faint cards falling behind the open screens.
 colors:
   label-ink: "#000000"
   on-ink: "#FFFFFF"
@@ -185,7 +185,7 @@ components:
 
 **Creative North Star: "The Table, Dealt In"**
 
-The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards drift behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.
+The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards fall behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.
 
 Density is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.
 
@@ -213,7 +213,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 - **Green ink** (`ink-green`, `SOLO_INK`): solo play, progress and success. The Solo header and tiles, the Play and Play again buttons of solo modes, solo scores, the whole stats screen (its Stats button on home, sign-in prompt, Trends and Activity tabs, heatmap), filled found-set slots, drill "Yes".
 - **Red ink** (`ink-red`, `DRILL_INK`): drills, practice and misses. The Drills and practice headers and tiles, the Play buttons and scores of drills, the Weakness tab and overall take rate, the streak flame, the lockout ring and countdown, drill "No".
 - **All three, in turn:** the room code letters, lobby seats by join order, teams by number, and each player's score capsule flash (the same ink as their seat).
-- `useAccents()` (`accentsFor` in `src/ui/accents.ts`) derives three versions of each ink. `.fill` is for surfaces under white text: the theme's ink, darkened in 4% steps toward black until white reaches 4.5:1 (Classic green becomes `#128441`; red and purple already pass). `.text` is for text, icons and strokes: darkened until it reaches 4.5:1 on both the page and a list cell in light mode, and lifted at least 35% toward white in dark mode. `.tint[ink]` is that ink washed solid into the grouped background (14% light, 24% dark) for tinted buttons and round icon buttons; it is opaque so drifting cards never show through. `src/__tests__/accents.test.ts` holds every theme and scheme to these ratios.
+- `useAccents()` (`accentsFor` in `src/ui/accents.ts`) derives three versions of each ink. `.fill` is for surfaces under white text: the theme's ink, darkened in 4% steps toward black until white reaches 4.5:1 (Classic green becomes `#128441`; red and purple already pass). `.text` is for text, icons and strokes: darkened until it reaches 4.5:1 on both the page and a list cell in light mode, and lifted at least 35% toward white in dark mode. `.tint[ink]` is that ink washed solid into the grouped background (14% light, 24% dark) for tinted buttons and round icon buttons; it is opaque so backdrop cards never show through. `src/__tests__/accents.test.ts` holds every theme and scheme to these ratios.
 - Mode families map to inks in `MODE_INK` (`src/modes.ts`): solo green, drills red, daily purple.
 
 ### Primary
@@ -238,7 +238,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 
 ### Card art (content, not system)
 
-The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, the colorblind palette and corner letters, stripes, the card shadow, and the selection ring color (`selRing`). They are copied from the card-theme source and never edited by hand. Chrome borrows the theme's three `colors` as its accents and nothing else from the theme (the card face, shadow, `page` and `selRing` stay on cards, the theme previews and the own-take glow). Choosing Bold in Settings recolors the chrome with Bold's inks.
+The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, the colorblind palette and corner letters, stripes, the card shadow, and the selection ring color (`selRing`). They are copied from the card-theme source and never edited by hand, except the wave path, which was redrawn on request as a chunky S. Chrome borrows the theme's three `colors` as its accents and nothing else from the theme (the card face, shadow, `page` and `selRing` stay on cards, the theme previews and the own-take glow). Choosing Bold in Settings recolors the chrome with Bold's inks.
 
 ### Named Rules
 
@@ -281,7 +281,7 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 - **Touch targets.** Minimum 44pt (`min-target`), with an 8pt `hitSlop` on buttons. Buttons and list rows are at least 52pt tall.
 - **Home.** The logo and the large title, round 36pt tinted icon buttons (Stats in green, Settings and Profile in purple) in 44pt targets, an optional streak line with a red flame, the single filled "Play with friends" button, then Daily (its "New" in purple), Solo and Drills as grouped list sections with ink tiles under green and red headers.
 - **Hero tile.** Start, Daily and Play with friends open with a 72pt ink tile of the mode's symbol above the title; the stats empty states use a 64pt tile.
-- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: seven faint cards in the inks (24% opacity light, 22% dark) with their symbol punched out, drifting up to about 25pt and turning up to 9 degrees over 21 to 33 seconds. The drift stops under Reduce Motion and while another screen covers its own. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
+- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: seven faint cards in the inks (24% opacity light, 22% dark) with their symbol punched out, falling on a loop down the left and right edges from above the top to below the bottom. Each fall takes 16 to 29 seconds while the card turns 22 to 56 degrees; four of the seven make one 3D flip on the way down that briefly shows a plain ink back. Lanes, sizes, speeds and starting points are staggered by hand so the cards never line up. The cards stop where they are under Reduce Motion and while another screen covers their own. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
 - **Board.** 12pt side margins, 10pt gap between cards, cards are portrait at 1:1.55 (width to height). The layout tries 3 to 7 columns, reserves at least four rows, and picks the column count that gives the largest card; a phone with 12 cards lands on 3 by 4. The board centers in the space left by the HUD and any strip below it.
 
 ### Game HUD and Dynamic Island
@@ -377,7 +377,7 @@ Find-all only: one hairline slot per set to find, sized from the screen width wi
 
 ### Cards (content)
 
-`Card` draws a theme's shapes, counts, fills and stripes; registers on touch-down (`onPressIn`); shows the colorblind corner letter when that setting is on. Its look belongs to the theme files.
+`Card` draws a theme's shapes, counts, fills and stripes (stripes run across the symbol's short axis and are masked to stay clear of its outline); registers on touch-down (`onPressIn`); shows the colorblind corner letter when that setting is on. Its look belongs to the theme files.
 
 ### Motion
 
@@ -417,7 +417,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 ### Don't:
 
 - **Don't** add a hue outside the three inks and `destructive`: no separate brand tint, no gradients.
-- **Don't** put the drifting backdrop on a game screen or a dense list screen, and keep floaters away from a screen's centered content.
+- **Don't** put the falling backdrop on a game screen or a dense list screen, and keep floaters away from a screen's centered content.
 - **Don't** put shadows on chrome; the only glow is the own-take glow.
 - **Don't** add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears or the strip under the HUD.
 - **Don't** add hints, an on-board set count, or a "no set" button.

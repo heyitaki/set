@@ -25,18 +25,21 @@ describe.each([
       expect(shape.props.stroke.payload).toBe(color);
       expect(shape.props.strokeWidth).toBe(theme.stroke);
       if (f === 0) expect(shape.props.fill).toEqual({ type: 0, payload: color });
-      else if (f === 1) expect(shape.props.fill.brushRef).toMatch(/^stripe/);
       else expect(shape.props.fill).toBeNull();
     }
+    const stripes = screen.queryAllByTestId("card-stripes");
+    expect(stripes).toHaveLength(f === 1 ? n + 1 : 0);
+    for (const s of stripes) expect(s.props.stroke.payload).toBe(color);
     if (colorblind) expect(screen.getByTestId("card-mark")).toHaveTextContent(theme.cbNames[c]);
     else expect(screen.queryByTestId("card-mark")).toBeNull();
   });
 });
 
-test("striped symbols each reference their own stripe pattern", async () => {
+test("striped symbols each reference their own stripe mask", async () => {
   // Card 55 is three striped symbols (count 2, fill 1).
   await render(<Card id={55} theme={classic} colorblind={false} width={120} />);
-  const refs = screen.getAllByTestId("card-shape").map((p) => p.props.fill.brushRef);
+  const refs = screen.getAllByTestId("card-stripes").map((p) => p.props.mask);
+  expect(refs.every((r) => /^stripe/.test(r))).toBe(true);
   expect(new Set(refs).size).toBe(3);
 });
 
