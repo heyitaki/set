@@ -28,13 +28,11 @@ function Ghost({
   index,
   own,
   theme,
-  colorblind,
 }: {
   slot: TakeSnapshot["slots"][number];
   index: number;
   own: boolean;
   theme: Theme;
-  colorblind: boolean;
 }) {
   const reduce = useReducedMotion();
   const scale = useSharedValue(reduce ? 1 : 0.95);
@@ -82,7 +80,6 @@ function Ghost({
         id={slot.id}
         testID={`take-card-${slot.id}`}
         theme={theme}
-        colorblind={colorblind}
         width={slot.width}
         selected
       />
@@ -131,12 +128,10 @@ function PlayerLabel({ take }: { take: TakeSnapshot }) {
 export function TakeGhosts({
   take,
   theme,
-  colorblind,
   onDone,
 }: {
   take: TakeSnapshot;
   theme: Theme;
-  colorblind: boolean;
   onDone: (n: number) => void;
 }) {
   const reduce = useReducedMotion();
@@ -153,14 +148,7 @@ export function TakeGhosts({
       style={StyleSheet.absoluteFill}
     >
       {take.slots.map((slot, index) => (
-        <Ghost
-          key={slot.id}
-          slot={slot}
-          index={index}
-          own={take.own}
-          theme={theme}
-          colorblind={colorblind}
-        />
+        <Ghost key={slot.id} slot={slot} index={index} own={take.own} theme={theme} />
       ))}
       {!take.own && !!take.label && <PlayerLabel take={take} />}
     </View>

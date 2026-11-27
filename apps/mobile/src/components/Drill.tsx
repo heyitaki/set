@@ -80,7 +80,7 @@ type Props = { seed: string; onFinish: (r: LocalResult) => void };
 
 function useCardProps() {
   const settings = useSettings();
-  return { colorblind: settings.colorblind, theme: themeById(settings.theme) };
+  return { theme: themeById(settings.theme) };
 }
 
 type Cards = { shown: number[]; options?: number[] };

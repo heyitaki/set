@@ -18,24 +18,27 @@ jest.mock("expo-sqlite/kv-store", () => {
 test("settings default on and persist changes made on the Settings screen", async () => {
   expect(getSettings()).toEqual({
     theme: "classic",
-    colorblind: false,
     sounds: true,
     haptics: true,
   });
   await render(<SettingsScreen />);
 
   await fireEvent.press(screen.getByTestId("theme-bold"));
-  await fireEvent(screen.getByTestId("toggle-colorblind"), "valueChange", true);
   await fireEvent(screen.getByTestId("toggle-sounds"), "valueChange", false);
 
   expect(screen.getByTestId("theme-bold")).toBeChecked();
-  expect(screen.getByTestId("toggle-colorblind")).toBeChecked();
-  // The theme previews switch to the colorblind palette with corner letters.
-  expect(screen.getAllByTestId("card-mark").length).toBeGreaterThan(0);
   expect(JSON.parse(Storage.getItemSync("settings")!)).toEqual({
     theme: "bold",
-    colorblind: true,
     sounds: false,
     haptics: true,
+  });
+});
+
+test("settings ignore keys the app no longer has", () => {
+  jest.isolateModules(() => {
+    const storage = jest.requireMock<{ default: typeof Storage }>("expo-sqlite/kv-store").default;
+    storage.setItemSync("settings", JSON.stringify({ theme: "bold", colorblind: true }));
+    const { getSettings: load } = jest.requireActual<typeof import("../settings")>("../settings");
+    expect(load()).toEqual({ theme: "bold", sounds: true, haptics: true });
   });
 });

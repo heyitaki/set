@@ -1,6 +1,6 @@
 import { attrsOf } from "@set/core";
 import { useId } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import Svg, { Defs, G, Mask, Path } from "react-native-svg";
 import type { Theme } from "../themes";
 import { CLASSIC_SHAPE_NAMES } from "../themes/shapes";
@@ -11,7 +11,6 @@ const FILL_NAMES = ["solid", "striped", "empty"];
 type Props = {
   id: number;
   theme: Theme;
-  colorblind: boolean;
   /** Card width in points; height is `width * CARD_RATIO` (portrait). */
   width: number;
   selected?: boolean;
@@ -21,9 +20,9 @@ type Props = {
 };
 
 /** One card drawn from theme data, mirroring card-themes.html's cardSVG(). */
-export function Card({ id, theme, colorblind, width, selected, onPressIn, testID }: Props) {
+export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
   const [n, s, c, f] = attrsOf(id);
-  const col = (colorblind ? theme.cb : theme.colors)[c];
+  const col = theme.colors[c];
   const shape = theme.shapes[s];
   const [, , vbW, vbH] = shape.vb.split(" ").map(Number);
   // Theme sizes are relative to the card's long side; shapes are drawn upright
@@ -57,11 +56,6 @@ export function Card({ id, theme, colorblind, width, selected, onPressIn, testID
         },
       ]}
     >
-      {colorblind && (
-        <Text testID="card-mark" style={[styles.mark, { color: col }]}>
-          {theme.cbNames[c]}
-        </Text>
-      )}
       {Array.from({ length: n + 1 }, (_, i) => (
         <Svg
           key={i}
@@ -135,13 +129,4 @@ function stripeLines(st: Theme["stripe"], vbW: number, vbH: number): string {
 
 const styles = StyleSheet.create({
   card: { alignItems: "center", justifyContent: "center" },
-  mark: {
-    position: "absolute",
-    top: 3,
-    left: 6,
-    fontSize: 10,
-    lineHeight: 10,
-    fontWeight: "700",
-    opacity: 0.85,
-  },
 });

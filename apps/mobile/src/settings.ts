@@ -4,22 +4,25 @@ import type { Theme } from "./themes";
 
 export type Settings = {
   theme: Theme["id"];
-  colorblind: boolean;
   sounds: boolean;
   haptics: boolean;
 };
 
 const KEY = "settings";
 // Sounds and haptics default on (req 37); Classic is the default theme (req 36).
-const DEFAULTS: Settings = { theme: "classic", colorblind: false, sounds: true, haptics: true };
+const DEFAULTS: Settings = { theme: "classic", sounds: true, haptics: true };
 
 let current: Settings | null = null;
 const listeners = new Set<() => void>();
 
 function load(): Settings {
   try {
-    // Spread over defaults so settings added later pick up their default.
-    return { ...DEFAULTS, ...JSON.parse(Storage.getItemSync(KEY) ?? "{}") };
+    const saved = JSON.parse(Storage.getItemSync(KEY) ?? "{}");
+    // Read only today's keys over their defaults: a setting added later picks up its default, and
+    // a removed one left in storage on older installs is dropped on the next write.
+    return Object.fromEntries(
+      Object.entries(DEFAULTS).map(([k, v]) => [k, saved[k] ?? v]),
+    ) as Settings;
   } catch {
     return DEFAULTS;
   }

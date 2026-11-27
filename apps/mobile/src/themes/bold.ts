@@ -12,8 +12,6 @@ export const bold: Theme = {
   text: "#161a22",
   colors: ["#ff2d55", "#00a86b", "#2f5bff"],
   names: ["Rose", "Jade", "Blue"],
-  cb: ["#e69f00", "#0072b2", "#000000"],
-  cbNames: ["O", "B", "K"],
   stroke: 5,
   stripe: { dir: "h", gap: 7, w: 2.6 },
   w: "22%",

@@ -412,14 +412,7 @@ function PostGame({
               </View>
               <View style={styles.cards}>
                 {take.cards.map((id) => (
-                  <Card
-                    key={id}
-                    id={id}
-                    testID={`timeline-card-${id}`}
-                    theme={theme}
-                    colorblind={settings.colorblind}
-                    width={40}
-                  />
+                  <Card key={id} id={id} testID={`timeline-card-${id}`} theme={theme} width={40} />
                 ))}
               </View>
             </View>

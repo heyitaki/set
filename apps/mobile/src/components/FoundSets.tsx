@@ -45,14 +45,7 @@ export function FoundSets({ sets, count }: { sets: number[][]; count: number }) 
               style={styles.cards}
             >
               {sets[index].map((id) => (
-                <Card
-                  key={id}
-                  id={id}
-                  testID={`found-card-${id}`}
-                  theme={theme}
-                  colorblind={settings.colorblind}
-                  width={cardW}
-                />
+                <Card key={id} id={id} testID={`found-card-${id}`} theme={theme} width={cardW} />
               ))}
             </Animated.View>
           )}

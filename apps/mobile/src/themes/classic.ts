@@ -12,8 +12,6 @@ export const classic: Theme = {
   text: "#161a22",
   colors: ["#e0262f", "#14964a", "#6b2aa0"],
   names: ["Red", "Green", "Purple"],
-  cb: ["#d55e00", "#0072b2", "#1a1a1a"],
-  cbNames: ["O", "B", "K"],
   stroke: 3.6,
   stripe: { dir: "h", gap: 5.5, w: 1.5 },
   w: "21%",

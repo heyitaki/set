@@ -36,7 +36,7 @@ import {
 const PREVIEW = [0, 40, 80];
 
 type Toggle = {
-  key: "colorblind" | "sounds" | "haptics";
+  key: "sounds" | "haptics";
   label: string;
   icon: IconProps["name"];
   ink: Ink;
@@ -44,7 +44,6 @@ type Toggle = {
 const TOGGLES: Toggle[] = [
   { key: "sounds", label: "Sounds", icon: "speaker.wave.2.fill", ink: 0 },
   { key: "haptics", label: "Haptics", icon: "iphone.radiowaves.left.and.right", ink: 2 },
-  { key: "colorblind", label: "Colorblind cards", icon: "eye.fill", ink: 1 },
 ];
 
 export default function SettingsScreen() {
@@ -118,13 +117,7 @@ export default function SettingsScreen() {
                   ]}
                 >
                   {PREVIEW.map((id) => (
-                    <Card
-                      key={id}
-                      id={id}
-                      theme={t}
-                      colorblind={settings.colorblind}
-                      width={cardWidth}
-                    />
+                    <Card key={id} id={id} theme={t} width={cardWidth} />
                   ))}
                 </View>
                 <Text style={[typography.subheadline, styles.themeName, { color: colors.label }]}>

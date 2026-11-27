@@ -16,9 +16,6 @@ export type Theme = {
   text: string;
   colors: [string, string, string];
   names: [string, string, string];
-  /** Colorblind palette and the corner letter per color. */
-  cb: [string, string, string];
-  cbNames: [string, string, string];
   stroke: number;
   stripe: { dir: "h" | "d"; gap: number; w: number };
   /** Symbol width as a percentage of the card width. */

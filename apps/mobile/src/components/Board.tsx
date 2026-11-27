@@ -198,7 +198,6 @@ export function Board({
               <Card
                 id={id}
                 theme={theme}
-                colorblind={settings.colorblind}
                 width={cardW}
                 selected={selected.includes(id)}
                 onPressIn={onPressIn && (() => onPressIn(id))}
@@ -209,13 +208,7 @@ export function Board({
       </Animated.View>
       {/* Visual copies never hold removed cards in the interactive board. */}
       {ghosts.map((take) => (
-        <TakeGhosts
-          key={take.n}
-          take={take}
-          theme={theme}
-          colorblind={settings.colorblind}
-          onDone={removeGhosts}
-        />
+        <TakeGhosts key={take.n} take={take} theme={theme} onDone={removeGhosts} />
       ))}
       {lockoutUntil !== undefined && (
         <LockoutOverlay key={lockoutUntil} until={lockoutUntil} delay={lockoutDelay} />

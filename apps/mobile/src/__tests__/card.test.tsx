@@ -9,15 +9,13 @@ import { classic } from "../themes/classic";
 const ALL_IDS = Array.from({ length: 81 }, (_, i) => i);
 
 describe.each([
-  ["classic", classic, false],
-  ["classic", classic, true],
-  ["bold", bold, false],
-  ["bold", bold, true],
-])("%s theme, colorblind %s", (_name, theme, colorblind) => {
+  ["classic", classic],
+  ["bold", bold],
+])("%s theme", (_name, theme) => {
   test.each(ALL_IDS)("card %i renders its count, shape, color, and fill", async (id) => {
     const [n, s, c, f] = attrsOf(id);
-    const color = processColor((colorblind ? theme.cb : theme.colors)[c]);
-    await render(<Card id={id} theme={theme} colorblind={colorblind} width={120} />);
+    const color = processColor(theme.colors[c]);
+    await render(<Card id={id} theme={theme} width={120} />);
 
     expect(screen.getAllByTestId("card-symbol")).toHaveLength(n + 1);
     for (const shape of screen.getAllByTestId("card-shape")) {
@@ -30,14 +28,12 @@ describe.each([
     const stripes = screen.queryAllByTestId("card-stripes");
     expect(stripes).toHaveLength(f === 1 ? n + 1 : 0);
     for (const s of stripes) expect(s.props.stroke.payload).toBe(color);
-    if (colorblind) expect(screen.getByTestId("card-mark")).toHaveTextContent(theme.cbNames[c]);
-    else expect(screen.queryByTestId("card-mark")).toBeNull();
   });
 });
 
 test("striped symbols each reference their own stripe mask", async () => {
   // Card 55 is three striped symbols (count 2, fill 1).
-  await render(<Card id={55} theme={classic} colorblind={false} width={120} />);
+  await render(<Card id={55} theme={classic} width={120} />);
   const refs = screen.getAllByTestId("card-stripes").map((p) => p.props.mask);
   expect(refs.every((r) => /^stripe/.test(r))).toBe(true);
   expect(new Set(refs).size).toBe(3);

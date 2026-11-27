@@ -238,7 +238,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 
 ### Card art (content, not system)
 
-The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, the colorblind palette and corner letters, stripes, the card shadow, and the selection ring color (`selRing`). They are copied from the card-theme source and never edited by hand, except the wave path, which was redrawn on request as a chunky S. Chrome borrows the theme's three `colors` as its accents and nothing else from the theme (the card face, shadow, `page` and `selRing` stay on cards, the theme previews and the own-take glow). Choosing Bold in Settings recolors the chrome with Bold's inks.
+The card theme files in `src/themes/` (Classic table, Bold contrast) supply the card face color, symbol inks, stripes, the card shadow, and the selection ring color (`selRing`). They are copied from the card-theme source and never edited by hand, except the wave path, which was redrawn on request as a chunky S. Chrome borrows the theme's three `colors` as its accents and nothing else from the theme (the card face, shadow, `page` and `selRing` stay on cards, the theme previews and the own-take glow). Choosing Bold in Settings recolors the chrome with Bold's inks.
 
 ### Named Rules
 
@@ -377,7 +377,7 @@ Find-all only: one hairline slot per set to find, sized from the screen width wi
 
 ### Cards (content)
 
-`Card` draws a theme's shapes, counts, fills and stripes (stripes run across the symbol's short axis and are masked to stay clear of its outline); registers on touch-down (`onPressIn`); shows the colorblind corner letter when that setting is on. Its look belongs to the theme files.
+`Card` draws a theme's shapes, counts, fills and stripes (stripes run across the symbol's short axis and are masked to stay clear of its outline); registers on touch-down (`onPressIn`). Its look belongs to the theme files.
 
 ### Motion
 
