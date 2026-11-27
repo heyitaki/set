@@ -13,7 +13,7 @@ export const bold: Theme = {
   colors: ["#ff2d55", "#00a86b", "#2f5bff"],
   names: ["Rose", "Jade", "Blue"],
   stroke: 5,
-  stripe: { dir: "h", gap: 7, w: 2.6 },
+  stripe: { dir: "h", gap: 5, w: 1.6 },
   w: "22%",
   shapes: CLASSIC_SHAPES,
 };

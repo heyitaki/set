@@ -67,8 +67,9 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
           <G transform={`translate(${vbH} 0) rotate(90)`}>
             {f === 1 && (
               <>
-                {/* Stripes are drawn in the shape's own frame and masked to the shape; the
-                    outline drawn after covers their ends. */}
+                {/* Stripes are drawn in the shape's own frame and masked to the shape inset by
+                    the outline plus a clear band as wide as the space between two stripes, so
+                    their ends stop short and the outline reads as its own border at every size. */}
                 <Defs>
                   <Mask
                     id={`${pid}_${i}`}
@@ -78,7 +79,13 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
                     width={vbW}
                     height={vbH}
                   >
-                    <Path d={shape.d} fill="white" />
+                    <Path
+                      d={shape.d}
+                      fill="white"
+                      stroke="black"
+                      strokeWidth={theme.stroke + 2 * (st.gap - st.w)}
+                      strokeLinejoin="round"
+                    />
                   </Mask>
                 </Defs>
                 <Path
@@ -106,17 +113,15 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
 }
 
 /**
- * Stripe lines along the upright shape's long axis, so they run across the card once the shape
- * lies flat (or diagonals for "d"), spaced from the middle so the set sits symmetrically.
+ * Stripe lines across the upright shape's short axis, so they stand vertical once the shape lies
+ * flat on the card (or diagonals for "d"), spaced from the middle so the set sits symmetrically.
  * Explicit lines rather than a <Pattern>: react-native-svg lays a userSpaceOnUse pattern out
  * ignoring the symbol's rotation.
  */
 function stripeLines(st: Theme["stripe"], vbW: number, vbH: number): string {
+  const rise = st.dir === "d" ? vbW : 0;
   let d = "";
-  if (st.dir === "h")
-    for (let x = (vbW / 2) % st.gap; x < vbW; x += st.gap) d += `M${x} 0 L${x} ${vbH}`;
-  else
-    for (let y = (vbH / 2) % st.gap; y < vbH + vbW; y += st.gap) d += `M0 ${y} L${vbW} ${y - vbW}`;
+  for (let y = (vbH / 2) % st.gap; y < vbH + rise; y += st.gap) d += `M0 ${y} L${vbW} ${y - rise}`;
   return d;
 }
 
