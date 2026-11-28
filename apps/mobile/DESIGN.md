@@ -393,11 +393,11 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 
 ### Feedback
 
-`src/feedback.ts`; sounds and haptics each sit behind their own setting, both on by default. Sounds preload when a game HUD mounts, and each voice rewinds when its chime ends so the next play starts inside the call. The audio session is ambient and mixes: game sounds never stop or duck the player's music, and the silent switch mutes them.
+`src/feedback.ts`; sounds and haptics each sit behind their own setting, both on by default. Sounds preload when a game HUD mounts, and each voice rewinds when its chime ends so the next play starts inside the call. The audio session is ambient and mixes: game sounds never stop or duck the player's music, and the silent switch mutes them. Chimes wait for the first successful ambient mode setup, and none start while the app is not active.
 
 - **Tap:** light impact on a selection tap (solo: the first two taps; rooms: every accepted tap), and for an already-found set in find-all.
 - **Set:** `set.wav` with a heavy impact and the system's success pattern, all at once. Also a correct drill answer. Solo fires it on the completing tap; rooms on the server's `claim_result`.
-- **Haptic timing:** expo-haptics starts each haptic from a task queued on the JS thread, so a synchronous render in the same touch would run (and mount) first. A tap or drill answer that fires feedback renders in `startTransition`, which queues the render behind the haptic, and a finished game saves and opens Results in a later task. Room messages already render in a later task.
+- **Haptic timing:** expo-haptics starts each haptic from a task queued on the JS thread, so a synchronous render in the same touch would run (and mount) first. A tap or drill answer that fires feedback renders in `startTransition`, which queues the render behind the haptic, and a finished game saves in a later task and opens Results when its screen is focused. Room messages already render in a later task.
 - **Miss:** error notification haptic plus `miss.wav`. Also a wrong drill answer.
 - **Too slow:** a toast only; never the miss feedback.
 

@@ -1,6 +1,6 @@
 import { CODE_ALPHABET } from "@set/core";
-import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { Redirect, router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Board } from "../../components/Board";
 import { IsSetDrill, ThirdCardDrill } from "../../components/Drill";
@@ -44,13 +44,13 @@ export default function SoloScreen() {
   useEffect(() => {
     if (isMode(mode) && seed) track("mode_started", { mode });
   }, [mode, seed]);
-  const mounted = useRef(true);
+  const focused = useIsFocused();
+  const [finishedId, setFinishedId] = useState<string | null>(null);
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+    if (!focused || !finishedId) return;
+    setFinishedId(null);
+    router.replace(`/results/${finishedId}`);
+  }, [focused, finishedId]);
   if (!isMode(mode) || !seed) return <Redirect href="/" />;
 
   const finish = (r: LocalResult) => {
@@ -62,7 +62,7 @@ export default function SoloScreen() {
     if (challengeId) track("challenge_played", { mode });
     // Req 29: a played daily drops its reminder.
     if (mode === "daily") void scheduleReminders();
-    if (mounted.current) router.replace(`/results/${r.id}`);
+    setFinishedId(r.id);
   };
   // Saving and navigating in the last touch would hold its queued haptic until both were done. Back
   // can leave in between: the game is still saved, with no Results over the screen behind it.

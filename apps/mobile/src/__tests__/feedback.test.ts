@@ -88,6 +88,12 @@ function load() {
   };
 }
 
+beforeEach(() => jest.useFakeTimers());
+afterEach(() => {
+  jest.clearAllTimers();
+  jest.useRealTimers();
+});
+
 test("every game start sets and activates the mixing session; the voices load once, silent", async () => {
   const { audio, created, players, plays, preloadFeedback } = load();
   jest.mocked(audio.setAudioModeAsync).mockRejectedValueOnce(new Error("session busy"));
@@ -108,9 +114,10 @@ test("every game start sets and activates the mixing session; the voices load on
   expect(plays()).toEqual([0, 0, 0, 0, 0, 0]);
 });
 
-test("each sound starts one voice inside the call, and only while sounds are on", () => {
+test("each sound starts one voice inside the call, and only while sounds are on", async () => {
   const { feedback, plays, preloadFeedback, updateSettings } = load();
   preloadFeedback();
+  await flush();
   updateSettings({ sounds: false });
   feedback.set();
   feedback.miss();
@@ -126,6 +133,7 @@ test("each sound starts one voice inside the call, and only while sounds are on"
 test("a voice is reused only once its chime has ended and its rewind to exact zero has landed", async () => {
   const { feedback, players, plays, preloadFeedback } = load();
   preloadFeedback();
+  await flush();
   const [a] = players("set.wav");
   feedback.set();
   status(a, { didJustFinish: false, playing: true });
@@ -143,6 +151,7 @@ test("a voice is reused only once its chime has ended and its rewind to exact ze
 test("a failed rewind leaves its voice out, and a burst past the pool adds a voice", async () => {
   const { feedback, players, plays, preloadFeedback } = load();
   preloadFeedback();
+  await flush();
   const [a] = players("set.wav");
   for (let i = 0; i < 3; i++) feedback.set();
   status(a, { didJustFinish: true });
@@ -160,9 +169,10 @@ test("a failed rewind leaves its voice out, and a burst past the pool adds a voi
   expect(d.play).toHaveBeenCalledTimes(2);
 });
 
-test("every haptic is called within its feedback call, ahead of the sound, and obeys its setting", () => {
+test("every haptic is called within its feedback call, ahead of the sound, and obeys its setting", async () => {
   const { feedback, haptics, players, preloadFeedback, updateSettings } = load();
   preloadFeedback();
+  await flush();
   const { impactAsync, notificationAsync } = jest.mocked(haptics);
   feedback.tap();
   expect(impactAsync.mock.calls).toEqual([["light"]]);
@@ -184,17 +194,19 @@ test("every haptic is called within its feedback call, ahead of the sound, and o
   expect(notificationAsync).not.toHaveBeenCalled();
 });
 
-test("a burst past eight voices drops the chime", () => {
+test("a burst past eight voices drops the chime", async () => {
   const { feedback, players, plays, preloadFeedback } = load();
   preloadFeedback();
+  await flush();
   for (let i = 0; i < 10; i++) feedback.set();
   expect(players("set.wav")).toHaveLength(8);
   expect(plays("set.wav")).toEqual(Array(8).fill(1));
 });
 
-test("leaving the app discards the chime it cuts off, and coming back refills the pool", () => {
+test("leaving the app discards the chime it cuts off, and coming back refills the pool", async () => {
   const { appState, feedback, players, plays, preloadFeedback } = load();
   preloadFeedback();
+  await flush();
   const [a, b] = players("set.wav");
   feedback.set();
   appState("inactive");
@@ -207,4 +219,157 @@ test("leaving the app discards the chime it cuts off, and coming back refills th
   expect(players("set.wav")).toHaveLength(4);
   feedback.set();
   expect(plays("set.wav")).toEqual([1, 1, 0, 0]);
+});
+
+test("chimes wait for the first ambient mode resolution while haptics still fire", async () => {
+  const { audio, feedback, haptics, plays, preloadFeedback } = load();
+  let configured = () => {};
+  jest.mocked(audio.setAudioModeAsync).mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        configured = resolve;
+      }),
+  );
+  feedback.set();
+  expect(audio.createAudioPlayer).not.toHaveBeenCalled();
+  preloadFeedback();
+  feedback.set();
+  feedback.miss();
+  await flush();
+  expect(plays()).toEqual([0, 0, 0, 0, 0, 0]);
+  expect(haptics.impactAsync).toHaveBeenCalledTimes(2);
+  expect(haptics.notificationAsync).toHaveBeenCalledTimes(3);
+  configured();
+  await flush();
+  expect(plays()).toEqual([0, 0, 0, 0, 0, 0]);
+  feedback.set();
+  expect(plays("set.wav")).toEqual([1, 0, 0]);
+});
+
+test("a rejected mode drops chimes until a success, and a later rejection keeps them enabled", async () => {
+  const { audio, feedback, plays, preloadFeedback } = load();
+  jest.mocked(audio.setAudioModeAsync).mockRejectedValueOnce(new Error("mode"));
+  preloadFeedback();
+  await flush();
+  feedback.set();
+  feedback.miss();
+  expect(plays()).toEqual([0, 0, 0, 0, 0, 0]);
+  preloadFeedback();
+  await flush();
+  feedback.set();
+  expect(plays("set.wav")).toEqual([1, 0, 0]);
+  jest.mocked(audio.setAudioModeAsync).mockRejectedValueOnce(new Error("mode"));
+  preloadFeedback();
+  feedback.miss();
+  await flush();
+  feedback.set();
+  expect(plays("miss.wav")).toEqual([1, 0, 0]);
+  expect(plays("set.wav")).toEqual([1, 1, 0]);
+});
+
+test("activation failure leaves chimes enabled under the configured ambient mode", async () => {
+  const { audio, feedback, plays, preloadFeedback } = load();
+  jest.mocked(audio.setIsAudioActiveAsync).mockRejectedValueOnce(new Error("activation"));
+  preloadFeedback();
+  await flush();
+  feedback.set();
+  expect(plays("set.wav")).toEqual([1, 0, 0]);
+});
+
+test.each(["unfinished", "pending rewind", "failed rewind"])(
+  "a voice with %s is discarded and replaced after 1.5 seconds",
+  async (condition) => {
+    const { feedback, players, preloadFeedback } = load();
+    preloadFeedback();
+    await flush();
+    const [a] = players("set.wav");
+    feedback.set();
+    if (condition !== "unfinished") status(a, { didJustFinish: true });
+    if (condition === "failed rewind") a.rewindFailed();
+    await flush();
+    jest.advanceTimersByTime(1499);
+    expect(a.remove).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(a.pause).toHaveBeenCalledTimes(1);
+    expect(a.remove).toHaveBeenCalledTimes(1);
+    expect(players("set.wav")).toHaveLength(4);
+    const seeks = a.seekTo.mock.calls.length;
+    status(a, { didJustFinish: true });
+    a.rewound();
+    await flush();
+    expect(a.seekTo).toHaveBeenCalledTimes(seeks);
+    for (let i = 0; i < 3; i++) feedback.set();
+    expect(a.play).toHaveBeenCalledTimes(1);
+    expect(players("set.wav")[3].play).toHaveBeenCalledTimes(1);
+    expect(players("set.wav")).toHaveLength(4);
+  },
+);
+
+test("a reused voice survives its first play's timer and expires on its own deadline", async () => {
+  const { feedback, players, preloadFeedback } = load();
+  preloadFeedback();
+  await flush();
+  const [a] = players("set.wav");
+  feedback.set();
+  expect(jest.getTimerCount()).toBe(1);
+  jest.advanceTimersByTime(500);
+  status(a, { didJustFinish: true });
+  a.rewound();
+  await flush();
+  expect(jest.getTimerCount()).toBe(0);
+  feedback.set();
+  expect(a.play).toHaveBeenCalledTimes(2);
+  expect(jest.getTimerCount()).toBe(1);
+  jest.advanceTimersByTime(1000);
+  expect(a.remove).not.toHaveBeenCalled();
+  jest.advanceTimersByTime(500);
+  expect(a.remove).toHaveBeenCalledTimes(1);
+});
+
+test("leaving clears expiry and ignores late events and rewinds on the discarded voice", async () => {
+  const { appState, feedback, players, preloadFeedback } = load();
+  preloadFeedback();
+  await flush();
+  const [a] = players("set.wav");
+  feedback.set();
+  status(a, { didJustFinish: true });
+  appState("inactive");
+  expect(jest.getTimerCount()).toBe(0);
+  a.rewound();
+  await flush();
+  status(a, { didJustFinish: true });
+  expect(a.seekTo).toHaveBeenCalledTimes(1);
+  appState("active");
+  await flush();
+  feedback.set();
+  jest.advanceTimersByTime(1500);
+  expect(a.remove).toHaveBeenCalledTimes(1);
+  expect(a.play).toHaveBeenCalledTimes(1);
+});
+
+test("inactive and background drop chimes; active resets the session and refills the pools", async () => {
+  const { appState, audio, feedback, plays, players, preloadFeedback } = load();
+  preloadFeedback();
+  await flush();
+  feedback.set();
+  for (const state of ["inactive", "background"] as const) {
+    appState(state);
+    feedback.set();
+    feedback.miss();
+    expect(plays("set.wav")).toEqual([1, 0, 0]);
+    expect(plays("miss.wav")).toEqual([0, 0, 0]);
+  }
+  appState("active");
+  await flush();
+  expect(audio.setAudioModeAsync).toHaveBeenCalledTimes(2);
+  expect(audio.setAudioModeAsync).toHaveBeenLastCalledWith({
+    interruptionMode: "mixWithOthers",
+    playsInSilentMode: false,
+  });
+  expect(jest.mocked(audio.setIsAudioActiveAsync).mock.calls).toEqual([[true], [true]]);
+  expect(players("set.wav")).toHaveLength(4);
+  feedback.set();
+  feedback.miss();
+  expect(plays("set.wav")).toEqual([1, 1, 0, 0]);
+  expect(plays("miss.wav")).toEqual([1, 0, 0]);
 });

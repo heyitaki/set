@@ -9,20 +9,23 @@ import {
 } from "@set/core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
+import React from "react";
 import { StyleSheet } from "react-native";
 import DevGolden from "../app/dev/golden";
 import DevSeed from "../app/dev/seed/[seed]";
 import ResultsScreen from "../app/results/[id]";
 import SoloScreen from "../app/solo/[mode]";
 import { getResult, hasPlayed } from "../db";
+import { feedback } from "../feedback";
 
+let mockFocused = true;
 let mockParams: Record<string, string> = {};
 const mockRedirect = jest.fn<null, [{ href: string }]>(() => null);
 jest.mock("expo-router", () => ({
   Redirect: (p: { href: string }) => mockRedirect(p),
   Stack: { Screen: () => null },
   router: { replace: jest.fn() },
-  useIsFocused: () => true,
+  useIsFocused: () => mockFocused,
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -45,6 +48,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.mocked(router.replace).mockClear();
   mockRedirect.mockClear();
+  mockFocused = true;
 });
 afterEach(() => jest.useRealTimers());
 
@@ -209,3 +213,49 @@ test("dev links play a fixed seed and show the golden vector", async () => {
     "50,69,11,74,7,33,35,23,80,18,26,41",
   );
 });
+
+test("a covered trial saves at its deadline and opens Results once when focused again", async () => {
+  const seed = "trial60:NMKJHGFEDCBA";
+  mockParams = { mode: "trial60", seed };
+  const view = await render(<SoloScreen />);
+  await advance(1000);
+  mockFocused = false;
+  await view.rerender(<SoloScreen />);
+  await advance(59_000);
+  await advance(1);
+  expect(hasPlayed(seed)).toBe(true);
+  expect(router.replace).not.toHaveBeenCalled();
+  mockFocused = true;
+  await view.rerender(<SoloScreen />);
+  expect(finished()).toMatchObject({ seed, mode: "trial60", durationMs: 60_000 });
+  mockFocused = false;
+  await view.rerender(<SoloScreen />);
+  mockFocused = true;
+  await view.rerender(<SoloScreen />);
+  expect(router.replace).toHaveBeenCalledTimes(1);
+});
+
+test.each([true, false])(
+  "a drill answer queues its render after feedback (correct: %s)",
+  async (correct) => {
+    const seed = "isset:ABCDEFGHJKMN";
+    mockParams = { mode: "isset", seed };
+    const transition = jest.spyOn(React, "startTransition");
+    const chime = jest.spyOn(feedback, correct ? "set" : "miss");
+    try {
+      await render(<SoloScreen />);
+      transition.mockClear();
+      const yes = correct === isSetRounds(seed)[0].isSet;
+      await fireEvent(screen.getByTestId(yes ? "answer-yes" : "answer-no"), "touchStart");
+      expect(chime).toHaveBeenCalledTimes(1);
+      expect(transition).toHaveBeenCalledTimes(1);
+      expect(chime.mock.invocationCallOrder[0]).toBeLessThan(
+        transition.mock.invocationCallOrder[0],
+      );
+      expect(screen.getByTestId("drill-round")).toHaveTextContent("Round 2 of 20");
+    } finally {
+      transition.mockRestore();
+      chime.mockRestore();
+    }
+  },
+);

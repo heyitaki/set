@@ -16,22 +16,33 @@ type Sound = keyof typeof SOUNDS;
 const PRELOADED = 3;
 /** Fast drill answers can outrun the preloaded voices; past this, a chime is dropped. */
 const MAX_VOICES = 8;
-type Voice = { player: AudioPlayer; ready: boolean };
+type Voice = {
+  player: AudioPlayer;
+  ready: boolean;
+  timer: ReturnType<typeof setTimeout> | undefined;
+};
 const voices: Record<Sound, Voice[]> = { miss: [], set: [] };
 const NAMES = Object.keys(SOUNDS) as Sound[];
 let watchingAppState = false;
+let active = true;
+let configured = false;
 
 function addVoice(name: Sound): Voice {
   // Otherwise expo-audio deactivates the session after each chime and reactivates it for the next.
   const player = createAudioPlayer(SOUNDS[name], { keepAudioSessionActive: true });
-  const voice = { player, ready: true };
+  const voice: Voice = { player, ready: true, timer: undefined };
+
   // Rewind when a chime ends, not when the next one is wanted: a seek's promise resolves on the JS
   // thread, behind any render in progress. No voice plays until its rewind lands.
   player.addListener("playbackStatusUpdate", (status) => {
-    if (!status.didJustFinish) return;
+    const timer = voice.timer;
+    if (!status.didJustFinish || timer === undefined) return;
     voice.ready = false;
     player.seekTo(0, 0, 0).then(
       () => {
+        if (voice.timer !== timer) return;
+        clearTimeout(timer);
+        voice.timer = undefined;
         voice.ready = true;
       },
       () => {},
@@ -39,6 +50,14 @@ function addVoice(name: Sound): Voice {
   });
   voices[name].push(voice);
   return voice;
+}
+
+function discardVoice(name: Sound, voice: Voice): void {
+  clearTimeout(voice.timer);
+  voice.timer = undefined;
+  voice.player.pause();
+  voice.player.remove();
+  voices[name] = voices[name].filter((v) => v !== voice);
 }
 
 function fillPools(): void {
@@ -51,33 +70,38 @@ export function preloadFeedback(): void {
   // Ambient mixes with it, never ducks it, and stays quiet under the silent switch. Activating it
   // here spares the first chime; a failure is tried again by the next game.
   setAudioModeAsync({ interruptionMode: "mixWithOthers", playsInSilentMode: false })
-    .then(() => setIsAudioActiveAsync(true))
+    .then(() => {
+      configured = true;
+      return setIsAudioActiveAsync(true);
+    })
     .catch(() => {});
   fillPools();
   if (watchingAppState) return;
   watchingAppState = true;
+
   // expo-audio pauses a chime for backgrounding, a call or a lost route, and can resume it much
   // later. Nothing resumes a removed player, so a chime cut off by leaving the app never returns.
   AppState.addEventListener("change", (state) => {
-    if (state === "active") return fillPools();
+    active = state === "active";
+    if (active) return preloadFeedback();
     for (const name of NAMES) {
-      voices[name] = voices[name].filter(({ player, ready }) => {
-        if (!ready) {
-          player.pause();
-          player.remove();
-        }
-        return ready;
-      });
+      for (const voice of voices[name]) if (!voice.ready) discardVoice(name, voice);
     }
   });
 }
 
 function play(name: Sound): void {
-  if (!getSettings().sounds) return;
+  if (!configured || !active || !getSettings().sounds) return;
   const all = voices[name];
   const voice = all.find((v) => v.ready) ?? (all.length < MAX_VOICES ? addVoice(name) : undefined);
   if (!voice) return;
   voice.ready = false;
+
+  // A lost route or failed rewind must not strand a voice.
+  voice.timer = setTimeout(() => {
+    discardVoice(name, voice);
+    fillPools();
+  }, 1500);
   voice.player.play();
 }
 
