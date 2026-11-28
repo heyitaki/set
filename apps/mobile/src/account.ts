@@ -5,7 +5,7 @@ import { api } from "./api";
 import { deleteFirebaseUser, signOut, watchUser } from "./auth";
 import { registerPush, unregisterPush } from "./notifications";
 import { closeRooms } from "./room";
-import { clearGames, dropQueued } from "./db";
+import { changed, clearGames, dropQueued, lastGames } from "./db";
 import { onSignedIn, syncResults } from "./sync";
 
 /** `username` is undefined until GET /me answers, and null until the first pick (req 26). */
@@ -50,7 +50,7 @@ export async function deleteAccount(password: () => Promise<string | null>): Pro
   closeRooms();
   // An upload still running could re-create results after the delete lands.
   await syncResults().catch(() => {});
-  await api("/me", { method: "DELETE" });
+  await api("/me", { method: "DELETE", uid });
   // Queued rows would otherwise upload again if this Firebase user signs back in.
   if (uid) dropQueued(uid);
   const deleted = await deleteFirebaseUser(password).catch((e: unknown) => {
@@ -61,18 +61,43 @@ export async function deleteAccount(password: () => Promise<string | null>): Pro
   return deleted;
 }
 
+/** Why a stats reset did not start, worded for the player. */
+export class ResetRefused extends Error {}
+
+let resetting = false;
+
 /**
- * Starts the player's stats over. A signed-in account first uploads its queued games (so their
- * leaderboard entries still count), then has the server start its stats over (DELETE /stats);
- * every device then deletes the games it stores. Rejects, leaving this device's games, when the
- * server reset fails.
+ * Starts the stats of `uid`, the account the player confirmed for, over (null: signed out). An
+ * account first uploads its queued games, then the server starts its stats over (DELETE /stats),
+ * and last this device's games are deleted. A game that can't upload yet does so later, for its
+ * leaderboard entry only: the server leaves games from before the reset out of the stats. Rejects with this device's games left in place; trying again is always safe.
  */
-export async function resetStats(): Promise<void> {
-  if (current) {
-    await syncResults().catch(() => {});
-    await api("/stats", { method: "DELETE" });
+export async function resetStats(uid: string | null): Promise<void> {
+  // Rowids start over once a table is empty, so a second reset's `last` would reach newer games.
+  if (resetting) throw new ResetRefused("A reset is already running.");
+  resetting = true;
+  try {
+    await reset(uid);
+  } finally {
+    resetting = false;
   }
-  clearGames();
+}
+
+async function reset(uid: string | null): Promise<void> {
+  const last = lastGames();
+  if (current === undefined || (current?.uid ?? null) !== uid)
+    throw new ResetRefused("The signed-in account changed, so nothing was reset. Try again.");
+  if (uid) {
+    await syncResults();
+    try {
+      await api("/stats", { method: "DELETE", uid });
+    } catch (e) {
+      // The server may have reset them and only its reply was lost.
+      changed();
+      throw e;
+    }
+  }
+  clearGames(last);
 }
 
 /** Signs out after dropping this device's push token for the account. */

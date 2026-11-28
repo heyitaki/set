@@ -1,6 +1,6 @@
 /**
  * User-facing dates and times: always the device's time zone and locale, never UTC or ISO.
- * A `yyyy-mm-dd` string is a calendar date (a game's `localDate`, a daily's date) and is shown
+ * A `yyyy-mm-dd` string is a calendar date (a game's `localDate`) and is shown
  * as that day, with no time zone shift.
  */
 

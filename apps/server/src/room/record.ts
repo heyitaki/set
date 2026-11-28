@@ -1,6 +1,7 @@
 import { ordinal, rate, rating, type Rating } from "openskill";
 import type { Env } from "../index";
 import { typeStatsWrites } from "../results";
+import { afterReset } from "../stats";
 import type { GameEnd } from "./reducer";
 
 export type Ratings = Record<string, { after: number; before: number }>;
@@ -16,8 +17,10 @@ const RECORD_ATTEMPTS = 3;
  * Returns the rounded ordinals for `game_over`, or null for an early end or an already stored match.
  *
  * Another room can rate the same players between this read and write (a retry overlapping a
- * new game), so each rating write checks that `games` is still what was read; a mismatch
- * aborts the batch and the whole read-rate-write runs again on the newer ratings.
+ * new game), so each rating write checks that the row is still the one read (`mu` too: after a stats reset
+ * `games` counts up from 1 again); a mismatch
+ * aborts the batch and the whole read-rate-write runs again on the newer ratings. A player who
+ * reset their stats after the game started keeps no rating or type stats from it.
  */
 export async function recordGame(
   code: string,
@@ -116,18 +119,18 @@ async function recordOnce(
       ),
     );
     if (!kept) continue;
-    stmts.push(...typeStatsWrites(p.uid, end.stats[p.uid], env));
+    stmts.push(...typeStatsWrites(p.uid, end.stats[p.uid], end.startedAt, env));
     if (!next) continue;
     ratings[p.uid] = { after: Math.round(ordAfter!), before: Math.round(ordBefore!) };
     stmts.push(
       // The version check: a row inserted with NULL mu fails NOT NULL and aborts the batch.
       env.DB.prepare(
-        "INSERT INTO ratings (uid, mu, sigma) SELECT ?1, NULL, NULL WHERE (SELECT games FROM ratings WHERE uid = ?1) IS NOT ?2",
-      ).bind(p.uid, gamesRead.get(p.uid) ?? null),
+        "INSERT INTO ratings (uid, mu, sigma) SELECT ?1, NULL, NULL WHERE (SELECT games FROM ratings WHERE uid = ?1) IS NOT ?2 OR (SELECT mu FROM ratings WHERE uid = ?1) IS NOT ?3",
+      ).bind(p.uid, gamesRead.get(p.uid) ?? null, before.get(p.uid)?.mu ?? null),
       env.DB.prepare(
-        `INSERT INTO ratings (uid, mu, sigma, games) VALUES (?1, ?2, ?3, 1)
+        `INSERT INTO ratings (uid, mu, sigma, games) SELECT ?1, ?2, ?3, 1 WHERE ${afterReset("?4")}
          ON CONFLICT (uid) DO UPDATE SET mu = excluded.mu, sigma = excluded.sigma, games = games + 1`,
-      ).bind(p.uid, next.mu, next.sigma),
+      ).bind(p.uid, next.mu, next.sigma, end.startedAt),
     );
   }
   // An account deleted after the read above would get its rows back from this batch, so the

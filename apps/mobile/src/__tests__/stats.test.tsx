@@ -2,12 +2,24 @@ import * as fb from "@react-native-firebase/auth";
 import { emptyTypeStats, weaknessProfile } from "@set/core";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert, Text as MockText } from "react-native";
-import { startAccount } from "../account";
+import { resetStats, startAccount } from "../account";
 import Home from "../app/index";
 import SettingsScreen from "../app/settings";
 import StatsScreen from "../app/stats";
-import { localDate, playedDates, saveMultiplayerGame } from "../db";
+import { API_URL } from "../config";
+import {
+  getResult,
+  hasPlayed,
+  localDate,
+  type LocalResult,
+  personalBest,
+  playedDates,
+  queuedResultIds,
+  saveMultiplayerGame,
+  saveResult,
+} from "../db";
 import type { Stats } from "../stats";
+import { syncResults } from "../sync";
 
 jest.mock("expo-router", () => ({
   Link: ({ children, testID }: { children: string; testID?: string }) => (
@@ -214,56 +226,282 @@ test("home shows the streak and the weakest-type practice card", async () => {
   expect(screen.getByTestId("home-streak")).toHaveTextContent("1 day streak");
 });
 
-describe("reset stats", () => {
-  const confirmReset = async () => {
-    const alert = jest.spyOn(Alert, "alert");
-    await render(<SettingsScreen />);
-    await act(async () => fireEvent.press(screen.getByTestId("reset-stats")));
-    const [title, message, buttons] = alert.mock.calls.at(-1)!;
-    expect(title).toBe("Reset stats?");
-    await act(async () => buttons!.find((b) => b.style === "destructive")!.onPress!());
-    await flush();
-    return message!;
-  };
+test("a tab with nothing to show says so on its own once another tab has data", async () => {
+  await signedInStats({ ...fixtureStats(), activity: [], multiplayer: emptyStats.multiplayer });
+  await act(async () => openTab("multiplayer"));
+  expect(screen.getByText("Play a game with friends to start your record")).toBeTruthy();
+  await act(async () => openTab("activity"));
+  expect(screen.getByText("No games in the last year")).toBeTruthy();
+});
 
-  test("signed out, it deletes this device's games and calls no server", async () => {
-    const calls: string[] = [];
-    const prev = global.fetch;
-    global.fetch = (async (url: string, init?: RequestInit) => {
-      calls.push(`${init?.method ?? "GET"} ${url}`);
-      return prev(url);
-    }) as typeof fetch;
-    saveMultiplayerGame({ rank: 1, sets: 3 });
-    expect(playedDates()).not.toHaveLength(0);
-    expect(await confirmReset()).toMatch(/Every game saved on this phone is deleted/);
-    expect(playedDates()).toEqual([]);
-    expect(calls.filter((c) => c.includes("/stats"))).toEqual([]);
-    expect(screen.getByTestId("stats-status")).toHaveTextContent("Stats reset");
+test("activity older than the grid leaves its tab at the back", async () => {
+  await signedInStats({ ...emptyStats, activity: [{ games: 1, localDate: "2000-01-01" }] });
+  expect(screen.getByTestId("stats-empty")).toHaveTextContent(EMPTY);
+});
+
+test("weak kinds come first, and rows read as one to VoiceOver", async () => {
+  const s = fixtureStats();
+  // Flagged on its drills, at a higher find rate than the rest.
+  const weakness = {
+    ...s.weakness,
+    rows: s.weakness.rows.map((r) => (r.mask === 9 ? { ...r, flagged: true, rate: 0.99 } : r)),
+  };
+  await signedInStats({ ...s, weakness });
+  await act(async () => openTab("weakness"));
+  const ids = screen
+    .getAllByTestId(/^weakness-\d+$/)
+    .map((r) => (r.props as { testID: string }).testID);
+  expect(ids.slice(0, 2)).toEqual(["weakness-1", "weakness-9"]);
+  expect(screen.getByLabelText(/^Only fill differs, weak\. Found 25%/)).toBeTruthy();
+  await act(async () => openTab("multiplayer"));
+  expect(screen.getByLabelText("Rating: 12")).toBeTruthy();
+});
+
+describe("reset stats", () => {
+  const result = (
+    id: string,
+    uid: string | null,
+    over: Partial<LocalResult> = {},
+  ): LocalResult => ({
+    challengeId: null,
+    durationMs: 1000,
+    events: [],
+    id,
+    localDate: today,
+    meanMs: null,
+    misses: 0,
+    mode: "full",
+    score: 1000,
+    seed: "full:ABCDEFGHJKMN",
+    startedAt: 1,
+    uid,
+    ...over,
   });
 
-  test("signed in, it resets the server's stats, then this device's games", async () => {
-    const calls: string[] = [];
-    let fail = false;
-    global.fetch = (async (url: string, init?: RequestInit) => {
-      calls.push(`${init?.method ?? "GET"} ${url.replace(/^.*\/\/[^/]+/, "")}`);
+  /** A server whose uploads and reset can fail; records "METHOD /path" and who asked. */
+  let calls: string[];
+  let upload: () => Response | Promise<Response>;
+  let reset: () => Response | Promise<Response>;
+  let ackAll: boolean;
+  beforeEach(() => {
+    calls = [];
+    ackAll = true;
+    upload = () => new Response("", { status: 503 });
+    reset = () => Response.json({ reset: true });
+    global.fetch = (async (url: string, init: RequestInit = {}) => {
+      const token = (init.headers as Record<string, string>).Authorization?.slice("Bearer ".length);
+      calls.push(`${init.method ?? "GET"} ${url.slice(API_URL.length)} ${token}`);
       if (url.endsWith("/me")) return Response.json({ username: "me", usernameChangedAt: null });
-      if (url.endsWith("/stats") && init?.method === "DELETE")
-        return fail ? new Response("", { status: 500 }) : Response.json({ reset: true });
+      if (url.endsWith("/results")) {
+        if (!ackAll) return upload();
+        const { results } = JSON.parse(init.body as string) as { results: { id: string }[] };
+        return Response.json({ acked: results.map((r) => r.id) });
+      }
+      if (url.endsWith("/stats") && init.method === "DELETE") return reset();
       return Response.json({ error: "not_found" }, { status: 404 });
-    }) as typeof fetch;
-    await act(async () => mockAuthState.setUser("me"));
+    }) as unknown as typeof fetch;
+  });
+  const signIn = async (uid: string | null) => {
+    await act(async () => mockAuthState.setUser(uid));
     await flush();
-    saveMultiplayerGame({ rank: 1, sets: 3 });
-
-    fail = true;
-    expect(await confirmReset()).toMatch(/start over on every device/);
-    expect(playedDates()).not.toHaveLength(0);
-    expect(screen.getByTestId("stats-status")).toHaveTextContent(/Couldn't reset/);
-
-    fail = false;
-    await confirmReset();
-    expect(calls).toContain("DELETE /stats");
+  };
+  // Each test starts and ends with nothing stored.
+  afterEach(async () => {
+    ackAll = true;
+    for (const uid of ["me", "other"]) {
+      await signIn(uid);
+      await act(async () => syncResults());
+    }
+    await signIn(null);
+    await act(async () => resetStats(null));
     expect(playedDates()).toEqual([]);
-    expect(screen.getByTestId("stats-status")).toHaveTextContent("Stats reset");
+  });
+
+  const openDialog = async () => {
+    const alert = jest.spyOn(Alert, "alert");
+    alert.mockClear();
+    await render(<SettingsScreen />);
+    await act(async () => fireEvent.press(screen.getByTestId("reset-stats")));
+    const [title, message, buttons] = alert.mock.calls[0];
+    expect(title).toBe("Reset stats?");
+    const press = async (style: string) => {
+      await act(async () => buttons!.find((b) => b.style === style)!.onPress?.());
+      await flush();
+    };
+    return { message: message!, press };
+  };
+  const confirmReset = async () => {
+    const { message, press } = await openDialog();
+    await press("destructive");
+    return message;
+  };
+  const status = () => screen.getByTestId("stats-status");
+
+  test("signed out, it deletes this device's games and calls no server", async () => {
+    saveMultiplayerGame({ rank: 1, sets: 3 });
+    saveResult(result("g", null));
+    expect(playedDates()).not.toHaveLength(0);
+    const message = await confirmReset();
+    expect(message).toMatch(/Every game saved on this phone is deleted/);
+    expect(message).not.toMatch(/waiting to upload/);
+    expect(playedDates()).toEqual([]);
+    expect(getResult("g")).toBeNull();
+    expect(calls).toEqual([]);
+    expect(status()).toHaveTextContent("Stats reset");
+  });
+
+  test("signed in, it uploads queued games, resets the server's stats, then this device's games", async () => {
+    await signIn("me");
+    saveMultiplayerGame({ rank: 1, sets: 3 });
+    saveResult(result("q", "me"));
+    reset = () => {
+      // Still here while the server resets.
+      expect(getResult("q")).not.toBeNull();
+      return Response.json({ reset: true });
+    };
+    expect(await confirmReset()).toMatch(/start over on every device/);
+    const order = calls.filter((c) => /\/(results|stats)/.test(c));
+    expect(order.slice(0, 2)).toEqual(["POST /results token-me", "DELETE /stats token-me"]);
+    expect(playedDates()).toEqual([]);
+    expect(queuedResultIds()).toEqual([]);
+    expect(status()).toHaveTextContent("Stats reset");
+  });
+
+  test("cancel does nothing", async () => {
+    saveResult(result("g", null));
+    const { press } = await openDialog();
+    await press("cancel");
+    expect(getResult("g")).not.toBeNull();
+    expect(screen.queryByTestId("stats-status")).toBeNull();
+  });
+
+  test.each([
+    ["fails", () => new Response("", { status: 503 })],
+    ["acknowledges nothing", () => Response.json({ acked: [] })],
+  ])(
+    "when an upload %s, the game leaves this device's stats and uploads later",
+    async (_, reply) => {
+      await signIn("me");
+      ackAll = false;
+      upload = reply;
+      saveResult(result("q", "me", { mode: "daily", seed: "daily:2026-11-25" }));
+      expect(await confirmReset()).toMatch(/waiting to upload are deleted from this phone once/);
+      expect(status()).toHaveTextContent("Stats reset");
+      expect(playedDates()).toEqual([]);
+      expect(personalBest("daily", "")).toBeNull();
+      expect(queuedResultIds()).toEqual(["q"]);
+
+      ackAll = true;
+      await act(async () => syncResults());
+      expect(queuedResultIds()).toEqual([]);
+      expect(getResult("q")).toBeNull();
+      expect(hasPlayed("daily:2026-11-25")).toBe(true);
+    },
+  );
+
+  test("a failed server reset keeps this device's games and says what to do", async () => {
+    await signIn("me");
+    saveMultiplayerGame({ rank: 1, sets: 3 });
+    reset = () => Response.json({ error: "not_found" }, { status: 404 });
+    await confirmReset();
+    expect(playedDates()).not.toHaveLength(0);
+    expect(status()).toHaveTextContent("Couldn't reset your stats. Try again later.");
+  });
+
+  test("a lost reply keeps this device's games and refetches stats", async () => {
+    await signIn("me");
+    saveMultiplayerGame({ rank: 1, sets: 3 });
+    await render(<StatsScreen />);
+    await flush();
+    const fetches = () => calls.filter((c) => c.startsWith("GET /stats")).length;
+    reset = () => Promise.reject(new TypeError("Network request failed"));
+    const before = fetches();
+    await act(async () => {
+      await expect(resetStats("me")).rejects.toThrow("Network");
+    });
+    await flush();
+    expect(fetches()).toBe(before + 1);
+    await confirmReset();
+    expect(playedDates()).not.toHaveLength(0);
+    expect(status()).toHaveTextContent(/Couldn't confirm the reset/);
+  });
+
+  test("another account's queued games still upload for it", async () => {
+    ackAll = false;
+    await signIn("other");
+    saveResult(result("theirs", "other"));
+    await signIn("me");
+    saveResult(result("guest", null));
+    ackAll = true;
+    await confirmReset();
+    expect(getResult("guest")).toBeNull();
+    expect(playedDates()).toEqual([]);
+    expect(queuedResultIds()).toEqual(["theirs"]);
+    await signIn(null);
+    await confirmReset();
+    expect(queuedResultIds()).toEqual(["theirs"]);
+
+    calls = [];
+    await signIn("other");
+    expect(calls).toContain("POST /results token-other");
+    expect(queuedResultIds()).toEqual([]);
+    expect(getResult("theirs")).toBeNull();
+  });
+
+  test("it never resets an account other than the one confirmed", async () => {
+    await signIn("me");
+    saveMultiplayerGame({ rank: 1, sets: 3 });
+    const { press } = await openDialog();
+    await signIn("other");
+    await press("destructive");
+    expect(status()).toHaveTextContent(/account changed, so nothing was reset/);
+
+    // Switched while the confirmed account's games are uploading.
+    await signIn("me");
+    saveResult(result("q", "me"));
+    ackAll = false;
+    upload = () => {
+      mockAuthState.setUser("other");
+      return Response.json({ acked: ["q"] });
+    };
+    await confirmReset();
+    expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false);
+    expect(playedDates()).not.toHaveLength(0);
+  });
+
+  test("the row waits for a reset in progress", async () => {
+    await signIn("me");
+    let done!: (r: Response) => void;
+    reset = () => new Promise<Response>((r) => (done = r));
+    await confirmReset();
+    expect(screen.getByTestId("reset-stats")).toBeDisabled();
+    // Nor can a reopened Settings start a second one over it.
+    await expect(resetStats("me")).rejects.toThrow("already running");
+    await act(async () => done(Response.json({ reset: true })));
+    await flush();
+    expect(screen.getByTestId("reset-stats")).toBeEnabled();
+  });
+
+  test("a game finishing while the server resets is kept", async () => {
+    await signIn("me");
+    saveResult(result("old", "me"));
+    reset = () => {
+      saveMultiplayerGame({ rank: 1, sets: 3 });
+      saveResult(result("new", null, { localDate: "2026-01-01" }));
+      return Response.json({ reset: true });
+    };
+    await confirmReset();
+    expect(getResult("old")).toBeNull();
+    expect(getResult("new")).not.toBeNull();
+    expect(playedDates()).toEqual(["2026-01-01", today]);
+  });
+
+  test("a played daily stays done", async () => {
+    saveResult(result("d", null, { mode: "daily", seed: "daily:2026-11-23" }));
+    await confirmReset();
+    expect(getResult("d")).toBeNull();
+    expect(hasPlayed("daily:2026-11-23")).toBe(true);
+    expect(hasPlayed("daily:2026-11-24")).toBe(false);
+    expect(playedDates()).toEqual([]);
   });
 });

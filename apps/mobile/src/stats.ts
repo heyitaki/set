@@ -32,7 +32,7 @@ export interface Stats {
 }
 
 /**
- * The signed-in player's stats, refetched after every stored game. Null while loading,
+ * The signed-in player's stats, refetched whenever they may have changed. Null while loading,
  * signed out, or offline; `error` is set when the last fetch failed.
  */
 export function useStats(uid: string | undefined): { error: boolean; stats: Stats | null } {

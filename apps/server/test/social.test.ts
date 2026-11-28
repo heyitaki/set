@@ -276,6 +276,8 @@ describe("account deletion", () => {
         "INSERT INTO daily_entries (utc_date, uid, result_id, duration_ms, misses, received_at) VALUES ('2026-11-20', 'del', 'x', 1, 0, 0)",
       ),
     ]);
+    await api("del", "/stats", "DELETE");
+    expect(await rows("SELECT * FROM stats_resets WHERE uid = 'del'")).toHaveLength(1);
     expect(await (await api("del", "/me", "DELETE")).json()).toEqual({ deleted: true });
 
     for (const table of [
@@ -284,6 +286,7 @@ describe("account deletion", () => {
       "results",
       "type_stats",
       "ratings",
+      "stats_resets",
       "daily_entries",
       "challenge_entries",
     ]) {

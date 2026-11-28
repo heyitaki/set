@@ -12,15 +12,16 @@ import { Button, IconTile, numeric, Screen, space, typography, useAccents, useCo
 export default function DailyScreen() {
   const colors = useColors();
   const accents = useAccents();
-  const [seed, setSeed] = useState(() => dailySeed(new Date()));
+  const [now, setNow] = useState(() => new Date());
+  const seed = dailySeed(now);
   const [done, setDone] = useState(false);
-  // Re-read the UTC date and status on focus, foregrounding, and Play: returning from a finished
+  // Re-read the date and status on focus, foregrounding, and Play: returning from a finished
   // daily shows it as done, and across midnight the screen never shows yesterday while Play
   // starts today's board.
   const refresh = useCallback(() => {
-    const today = dailySeed(new Date());
-    setSeed(today);
-    setDone(hasPlayed(today));
+    const at = new Date();
+    setNow(at);
+    setDone(hasPlayed(dailySeed(at)));
   }, []);
   useFocusEffect(refresh);
   useEffect(() => {
@@ -28,6 +29,9 @@ export default function DailyScreen() {
     return () => sub.remove();
   }, [refresh]);
 
+  // The daily changes at UTC midnight, which is some other hour on the device's clock.
+  const next = new Date(now);
+  next.setUTCHours(24, 0, 0, 0);
   return (
     <Screen backdrop contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Daily" }} />
@@ -36,7 +40,7 @@ export default function DailyScreen() {
           <IconTile name={MODE_ICONS.daily} color={accents.fill[MODE_INK.daily]} size={72} />
         </View>
         <Text style={[typography.title1, numeric, styles.center, { color: colors.label }]}>
-          {formatDate(seed.slice("daily:".length))}
+          {formatDate(now)}
         </Text>
         <Text
           testID="daily-status"
@@ -45,7 +49,7 @@ export default function DailyScreen() {
           {done ? "Done today" : "Not played yet"}
         </Text>
         <Text style={[typography.footnote, styles.center, { color: colors.secondaryLabel }]}>
-          {`Next puzzle at ${formatTime(nextDaily())}`}
+          {`Next puzzle ${next.toDateString() === now.toDateString() ? "today" : "tomorrow"} at ${formatTime(next)}`}
         </Text>
       </View>
       <View style={styles.action}>
@@ -61,13 +65,6 @@ export default function DailyScreen() {
       <Leaderboard mode="daily" path={`/daily/${seed.slice("daily:".length)}/leaderboard`} />
     </Screen>
   );
-}
-
-/** The daily changes at UTC midnight, which is some other hour on the device's clock. */
-function nextDaily(): Date {
-  const at = new Date();
-  at.setUTCHours(24, 0, 0, 0);
-  return at;
 }
 
 const styles = StyleSheet.create({

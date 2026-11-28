@@ -35,7 +35,7 @@ const toSubmission = (r: QueuedResult) => ({
 async function upload(uid: string, rows: QueuedResult[]): Promise<string[]> {
   try {
     const { acked } = await api<{ acked: string[] }>("/results", {
-      body: { results: rows.map(toSubmission) },
+      body: { results: rows.map(toSubmission), sentAt: Date.now() },
       method: "POST",
       uid,
     });

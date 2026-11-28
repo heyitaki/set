@@ -13,27 +13,36 @@ const FONT = typography.caption1.fontSize;
 const CHAR = FONT * 0.62;
 // Past this many points, dots crowd the line; only the latest keeps one.
 const MAX_DOTS = 24;
-const STEPS = [1, 2, 5];
+const STROKES = [
+  { strokeWidth: 2.5 },
+  { strokeWidth: 2, strokeOpacity: 0.55, strokeDasharray: "5 4" },
+];
 
-/** Evenly spaced round values covering [lo, hi]: about four, at a multiple of a step in `steps` (or 1-2-5 x 10^k). */
-export function niceTicks(lo: number, hi: number, steps?: number[]): number[] {
-  const raw = (hi - lo) / 3 || Math.abs(hi) / 4 || 1;
-  let step: number;
-  if (steps) step = steps.find((s) => s >= raw) ?? steps.at(-1)!;
-  else {
-    const mag = 10 ** Math.floor(Math.log10(raw));
-    step = (STEPS.find((s) => s * mag >= raw) ?? 10) * mag;
+/**
+ * Evenly spaced ticks covering [lo, hi], three to five of them, at multiples of a step in `steps`
+ * (the last one doubles for wider ranges). Never above `max`, nor below 0 for data that isn't.
+ */
+export function niceTicks(lo: number, hi: number, steps: number[], max = Infinity): number[] {
+  const min = lo < 0 ? -Infinity : 0;
+  // A flat line sits in the middle of a range around its value.
+  if (lo === hi) {
+    const pad = Math.abs(lo) / 10;
+    lo -= pad;
+    hi = Math.min(hi + pad, max);
   }
-  let first = Math.floor(lo / step) * step;
-  let last = Math.ceil(hi / step) * step;
-  if (first === last) {
-    first -= step;
-    last += step;
-  }
-  const out = [];
+  const raw = (hi - lo) / 3;
+  let step = steps.find((s) => s >= raw) ?? steps.at(-1)!;
+  while (step < raw) step *= 2;
+  // Counted in steps; the tolerance keeps 0.15 / 0.05 at 3.
+  let first = Math.floor(lo / step + 1e-9);
+  let last = Math.ceil(hi / step - 1e-9);
+  if (last - first < 2 && (last + 1) * step <= max) last++;
+  if (last - first < 2 && (first - 1) * step >= min) first--;
+  if (last - first < 2) last++;
   // Rounded to the step's precision, so 0.1 * 3 is 0.3.
-  for (let v = first; v <= last + step / 2; v += step) out.push(Number(v.toPrecision(12)));
-  return out;
+  return Array.from({ length: last - first + 1 }, (_, i) =>
+    Number(((first + i) * step).toPrecision(12)),
+  );
 }
 
 type Props = {
@@ -43,18 +52,20 @@ type Props = {
   series: { label?: string; values: (number | null)[] }[];
   /** Y-axis labels, units included ("2:30", "12 sets", "80%"). */
   format: (value: number) => string;
-  /** Allowed y-axis tick steps, smallest first; defaults to 1-2-5 steps. */
-  steps?: number[];
+  /** Y-axis tick steps, smallest first. */
+  steps: number[];
+  /** The highest possible value, such as 1 for a share. */
+  max?: number;
   color: string;
   testID?: string;
 };
 
 /** A line chart over time: round y ticks with units, local-date x labels, and a legend for two series. */
-export function LineChart({ xs, series, format, steps, color, testID }: Props) {
+export function LineChart({ xs, series, format, steps, max, color, testID }: Props) {
   const colors = useColors();
   const [width, setWidth] = useState(0);
   const all = series.flatMap((s) => s.values).filter((v): v is number => v !== null);
-  const ticks = all.length ? niceTicks(Math.min(...all), Math.max(...all), steps) : [0, 1];
+  const ticks = all.length ? niceTicks(Math.min(...all), Math.max(...all), steps, max) : [0, 1];
   const lo = ticks[0];
   const hi = ticks.at(-1)!;
   const left = Math.max(...ticks.map((t) => format(t).length)) * CHAR + space.sm + space.xs;
@@ -64,27 +75,33 @@ export function LineChart({ xs, series, format, steps, color, testID }: Props) {
   const x = (t: number) => (t1 === t0 ? left + plotW / 2 : left + ((t - t0) / (t1 - t0)) * plotW);
   const y = (v: number) => TOP + ((hi - v) / (hi - lo)) * (H - TOP - BOTTOM);
 
-  // First and last dates, plus the middle one when all three fit without touching.
-  const labelW = (t: number) => formatDate(t).length * CHAR;
-  const xLabels: { anchor: "start" | "middle" | "end"; t: number }[] =
-    t1 === t0
-      ? [{ anchor: "middle", t: t0 }]
+  // First and last dates, plus the middle one when all three fit without touching; each date once.
+  const mid = (t0 + t1) / 2;
+  const [d0, dMid, d1] = [t0, mid, t1].map((t) => formatDate(t));
+  const midFits = (d0 + dMid + d1).length * CHAR + 4 * space.md < plotW;
+  const xLabels: { anchor: "start" | "middle" | "end"; text: string; x: number }[] =
+    d0 === d1
+      ? [{ anchor: "middle", text: d0, x: x(mid) }]
       : [
-          { anchor: "start", t: t0 },
-          ...(labelW(t0) + labelW((t0 + t1) / 2) + labelW(t1) + 4 * space.md < plotW
-            ? [{ anchor: "middle" as const, t: (t0 + t1) / 2 }]
+          { anchor: "start", text: d0, x: left },
+          ...(midFits && dMid !== d0 && dMid !== d1
+            ? [{ anchor: "middle" as const, text: dMid, x: x(mid) }]
             : []),
-          { anchor: "end", t: t1 },
+          { anchor: "end", text: d1, x: width - RIGHT },
         ];
 
   const points = (values: (number | null)[]) =>
     values.flatMap((v, i) => (v === null ? [] : [{ cx: x(xs[i]), cy: y(v) }]));
+  const path = (values: (number | null)[]) =>
+    points(values)
+      .map((p) => `${p.cx},${p.cy}`)
+      .join(" ");
   const solid = points(series[0]?.values ?? []);
   const dots = solid.length <= MAX_DOTS ? solid : solid.slice(-1);
 
   return (
     <View testID={testID} style={styles.wrap}>
-      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={styles.plot} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {width > 0 && (
           <Svg width={width} height={H}>
             {ticks.map((t) => (
@@ -110,36 +127,32 @@ export function LineChart({ xs, series, format, steps, color, testID }: Props) {
                 {format(t)}
               </Text>
             ))}
-            {xLabels.map(({ anchor, t }) => (
+            {xLabels.map(({ anchor, text, x }) => (
               <Text
                 key={anchor}
-                x={anchor === "start" ? left : anchor === "end" ? width - RIGHT : x(t)}
+                x={x}
                 y={H - space.xs}
                 textAnchor={anchor}
                 fill={colors.secondaryLabel}
                 fontSize={FONT}
               >
-                {formatDate(t)}
+                {text}
               </Text>
             ))}
             {series[1] && (
               <Polyline
-                points={points(series[1].values)
-                  .map((p) => `${p.cx},${p.cy}`)
-                  .join(" ")}
+                points={path(series[1].values)}
                 fill="none"
                 stroke={color}
-                strokeOpacity={0.55}
-                strokeWidth={2}
-                strokeDasharray="5 4"
+                {...STROKES[1]}
               />
             )}
             <Polyline
-              points={solid.map((p) => `${p.cx},${p.cy}`).join(" ")}
+              points={path(series[0]?.values ?? [])}
               fill="none"
               stroke={color}
-              strokeWidth={2.5}
               strokeLinejoin="round"
+              {...STROKES[0]}
             />
             {dots.map((p, i) => (
               <Circle key={i} cx={p.cx} cy={p.cy} r={3.5} fill={color} />
@@ -152,16 +165,7 @@ export function LineChart({ xs, series, format, steps, color, testID }: Props) {
           {series.map((s, k) => (
             <View key={k} style={styles.key}>
               <Svg width={22} height={8}>
-                <Line
-                  x1={1}
-                  x2={21}
-                  y1={4}
-                  y2={4}
-                  stroke={color}
-                  strokeWidth={k === 0 ? 2.5 : 2}
-                  strokeOpacity={k === 0 ? 1 : 0.55}
-                  strokeDasharray={k === 0 ? undefined : "5 4"}
-                />
+                <Line x1={1} x2={21} y1={4} y2={4} stroke={color} {...STROKES[k]} />
               </Svg>
               <RNText style={[typography.caption1, { color: colors.secondaryLabel }]}>
                 {s.label}
@@ -177,5 +181,7 @@ export function LineChart({ xs, series, format, steps, color, testID }: Props) {
 const styles = StyleSheet.create({
   key: { flexDirection: "row", alignItems: "center", gap: space.xs },
   legend: { flexDirection: "row", gap: space.lg },
+  // Holds the chart's height until its width is known, so the page doesn't jump.
+  plot: { minHeight: H },
   wrap: { gap: space.sm },
 });

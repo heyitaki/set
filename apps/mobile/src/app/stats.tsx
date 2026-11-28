@@ -15,7 +15,7 @@ import { LineChart } from "../components/LineChart";
 import { PracticeCard } from "../components/PracticeCard";
 import { formatDate, formatMonth, formatWeekday, parseDay } from "../dates";
 import { localDate } from "../db";
-import { formatMs, MODE_INK, MODE_TITLES, plural, typeName } from "../modes";
+import { formatClock, formatMs, MODE_INK, MODE_TITLES, plural, typeName } from "../modes";
 import { type Stats, type TrendRow, useStats } from "../stats";
 import {
   ACTION_INK,
@@ -48,11 +48,32 @@ const TAB_INK: Record<Tab, Ink> = {
 
 const EMPTY = "Play a game to start tracking";
 
+/** Shown instead of EMPTY once another tab has something. */
+const TAB_EMPTY: Record<Tab, string> = {
+  Activity: "No games in the last year",
+  Multiplayer: "Play a game with friends to start your record",
+  Trends: "Finish a game to start your trends",
+  Weakness: "Play a game to see which kinds of sets you miss",
+};
+
+const WEEKS = 52;
+
+/** The activity grid's first day: a Sunday, 52 week columns ending with this week. */
+const gridStart = (now: Date) =>
+  new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() - (WEEKS - 1) * 7);
+
+/** Whether a kind of set has any figure to show. */
+const seen = (r: WeaknessRow) => r.opportunities > 0 || r.drillAccuracy !== null;
+
 const HAS_DATA: Record<Tab, (s: Stats) => boolean> = {
-  Activity: (s) => s.activity.some((a) => a.games > 0),
+  Activity: (s) => {
+    const now = new Date();
+    const [from, to] = [localDate(gridStart(now)), localDate(now)];
+    return s.activity.some((a) => a.games > 0 && a.localDate >= from && a.localDate <= to);
+  },
   Multiplayer: (s) => s.multiplayer.games > 0,
-  Trends: (s) => s.trends.length > 0,
-  Weakness: (s) => s.weakness.rows.some((r) => r.opportunities > 0 || r.drillAccuracy !== null),
+  Trends: (s) => s.trends.some((r) => TRENDS.some((t) => t.mode === r.mode)),
+  Weakness: (s) => s.weakness.rows.some(seen),
 };
 
 /**
@@ -60,7 +81,7 @@ const HAS_DATA: Record<Tab, (s: Stats) => boolean> = {
  * games are multiplayer; tabs with nothing to show go last.
  */
 function tabOrder(s: Stats): Tab[] {
-  const solo = s.trends.reduce((n, r) => n + (r.mode === "multiplayer" ? 0 : r.games), 0);
+  const solo = games(s.trends.filter((r) => r.mode !== "multiplayer"));
   const rank = (t: Tab) =>
     (t === "Multiplayer" && s.multiplayer.games > solo ? -1 : TABS.indexOf(t)) +
     (HAS_DATA[t](s) ? 0 : TABS.length);
@@ -70,9 +91,38 @@ function tabOrder(s: Stats): Tab[] {
 /** Reqs 31-34. Sign-in required; guests see the teaser (spec UI/UX). */
 export default function StatsScreen() {
   const account = useAccount();
+  return (
+    <Screen contentContainerStyle={styles.screen}>
+      <Stack.Screen options={{ title: "Stats", headerLargeTitle: true }} />
+      {/* Keyed, so a switch of account never shows the last one's tabs. */}
+      {account ? <Tabs key={account.uid} uid={account.uid} /> : <Teaser />}
+    </Screen>
+  );
+}
+
+function Teaser() {
   const colors = useColors();
   const accents = useAccents();
-  const { error, stats } = useStats(account?.uid);
+  return (
+    <View testID="stats-teaser" style={styles.center}>
+      <IconTile name="chart.bar.fill" color={accents.fill[SOLO_INK]} size={64} />
+      <Text style={[typography.body, styles.note, { color: colors.secondaryLabel }]}>
+        Sign in to see your stats
+      </Text>
+      <Button
+        testID="stats-sign-in"
+        title="Sign in"
+        ink={SOLO_INK}
+        onPress={() => router.push("/sign-in")}
+      />
+    </View>
+  );
+}
+
+function Tabs({ uid }: { uid: string }) {
+  const colors = useColors();
+  const accents = useAccents();
+  const { error, stats } = useStats(uid);
   // Ordered once per visit, when stats first arrive, so tabs never jump while being read.
   const [order, setOrder] = useState<readonly Tab[] | null>(null);
   if (stats && !order) setOrder(tabOrder(stats));
@@ -80,85 +130,63 @@ export default function StatsScreen() {
   const [picked, setPicked] = useState<Tab | null>(null);
   const tab = picked ?? tabs[0];
 
-  let body;
-  if (!account) {
-    body = (
-      <View testID="stats-teaser" style={styles.center}>
-        <IconTile name="chart.bar.fill" color={accents.fill[SOLO_INK]} size={64} />
-        <Text style={[typography.body, styles.note, { color: colors.secondaryLabel }]}>
-          Sign in to see your stats
-        </Text>
-        <Button
-          testID="stats-sign-in"
-          title="Sign in"
-          ink={SOLO_INK}
-          onPress={() => router.push("/sign-in")}
-        />
-      </View>
-    );
-  } else if (!stats) {
-    body = (
+  if (!stats) {
+    return (
       <View style={styles.center}>
         <Text style={[typography.body, styles.note, { color: colors.secondaryLabel }]}>
           {error ? "Couldn't load your stats" : "Loading…"}
         </Text>
       </View>
     );
-  } else {
-    const Body = BODIES[tab];
-    body = <Body stats={stats} />;
   }
-
+  const Body = BODIES[tab];
   return (
-    <Screen contentContainerStyle={styles.screen}>
-      <Stack.Screen options={{ title: "Stats", headerLargeTitle: true }} />
-      {account && (
-        <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: colors.fill }]}>
-          {tabs.map((t) => (
-            <Pressable
-              key={t}
-              testID={`stats-tab-${t.toLowerCase()}`}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: tab === t }}
-              onPress={() => setPicked(t)}
-              style={({ pressed }) => [
-                styles.tab,
-                { opacity: pressed ? 0.6 : 1 },
-                tab === t && { backgroundColor: accents.fill[TAB_INK[t]] },
+    <>
+      <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: colors.fill }]}>
+        {tabs.map((t) => (
+          <Pressable
+            key={t}
+            testID={`stats-tab-${t.toLowerCase()}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === t }}
+            onPress={() => setPicked(t)}
+            style={({ pressed }) => [
+              styles.tab,
+              { opacity: pressed ? 0.6 : 1 },
+              tab === t && { backgroundColor: accents.fill[TAB_INK[t]] },
+            ]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[
+                typography.subheadline,
+                styles.note,
+                tab === t
+                  ? { color: "#FFFFFF", fontWeight: typography.headline.fontWeight }
+                  : { color: colors.label },
               ]}
             >
-              <Text
-                numberOfLines={1}
-                style={[
-                  typography.subheadline,
-                  styles.note,
-                  tab === t
-                    ? { color: "#FFFFFF", fontWeight: typography.headline.fontWeight }
-                    : { color: colors.label },
-                ]}
-              >
-                {t}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {body}
-    </Screen>
+              {t}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {HAS_DATA[tab](stats) ? <Body stats={stats} /> : <Empty stats={stats} tab={tab} />}
+    </>
   );
 }
 
-function Empty({ ink }: { ink: Ink }) {
+function Empty({ stats, tab }: { stats: Stats; tab: Tab }) {
   const colors = useColors();
   const accents = useAccents();
   return (
     <View style={styles.center}>
-      <IconTile name="chart.line.uptrend.xyaxis" color={accents.fill[ink]} size={64} />
+      <IconTile name="chart.line.uptrend.xyaxis" color={accents.fill[TAB_INK[tab]]} size={64} />
       <Text
         testID="stats-empty"
         style={[typography.body, styles.note, { color: colors.secondaryLabel }]}
       >
-        {EMPTY}
+        {TABS.some((t) => HAS_DATA[t](stats)) ? TAB_EMPTY[tab] : EMPTY}
       </Text>
     </View>
   );
@@ -172,17 +200,15 @@ type Metric = {
   format: (n: number) => string;
   /** testID suffix. */
   key: string;
+  /** The highest possible value, when there is one. */
+  max?: number;
   steps: number[];
   /** Y-axis labels; coarser than `format`. */
   tick: (n: number) => string;
   title: string;
 };
 
-const sets = (n: number) => `${n.toFixed(n % 1 ? 1 : 0)} sets`;
-const clock = (ms: number) => {
-  const s = Math.round(ms / 1000);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
+const sets = (n: number) => plural(Number(n.toFixed(1)), "set");
 const pct = (n: number | null) => (n === null ? "-" : `${Math.round(n * 100)}%`);
 const secs = (n: number | null) => (n === null ? "-" : `${(n / 1000).toFixed(1)} s`);
 
@@ -193,7 +219,7 @@ const time = (title: string): Metric => ({
   format: formatMs,
   key: "time",
   steps: [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].map((s) => s * 1000),
-  tick: clock,
+  tick: (ms) => formatClock(Math.round(ms / 1000)),
   title,
 });
 const found = (title: string, key: string): Metric => ({
@@ -212,6 +238,7 @@ const accuracy: Metric = {
   better: "higher",
   format: pct,
   key: "accuracy",
+  max: 1,
   steps: [0.05, 0.1, 0.2, 0.25, 0.5],
   tick: pct,
   title: "Answers right",
@@ -251,7 +278,6 @@ function Trends({ stats }: { stats: Stats }) {
   const shown = TRENDS.map((t) => ({ ...t, rows: stats.trends.filter((r) => r.mode === t.mode) }))
     .filter((t) => t.rows.length > 0)
     .sort((a, b) => games(b.rows) - games(a.rows));
-  if (shown.length === 0) return <Empty ink={TAB_INK.Trends} />;
   return (
     <View testID="stats-trends" style={styles.section}>
       {shown.map((t) => {
@@ -320,6 +346,7 @@ function TrendChart({
         }
         format={m.tick}
         steps={m.steps}
+        max={m.max}
       />
       <Text style={[typography.footnote, numeric, { color: colors.secondaryLabel }]}>
         {`Best ever: ${bestEver === null ? "-" : m.format(bestEver)}\nLast played ${formatDate(last.localDate)}: ${latest}`}
@@ -328,24 +355,23 @@ function TrendChart({
   );
 }
 
-/** Req 32: per-type find rates, weak flags, drill stats, and "Practice this". Weakest first. */
+/** Req 32: per-type find rates, weak flags, drill stats, and "Practice this". Weak kinds first, then by find rate. */
 function Weakness({ stats }: { stats: Stats }) {
   const accents = useAccents();
   const { overallRate, practice, rows } = stats.weakness;
   const shown = rows
-    .filter((r) => r.opportunities > 0 || r.drillAccuracy !== null)
-    .sort((a, b) => (a.rate ?? Infinity) - (b.rate ?? Infinity));
-  if (shown.length === 0) return <Empty ink={TAB_INK.Weakness} />;
+    .filter(seen)
+    .sort(
+      (a, b) =>
+        Number(b.flagged) - Number(a.flagged) || (a.rate ?? Infinity) - (b.rate ?? Infinity),
+    );
   return (
     <View testID="stats-weakness" style={styles.section}>
       <ListSection footer="How often you took a set of each kind while one was on the board. Kinds well below your overall rate are marked weak.">
-        <ListRow
-          title="Sets you found"
-          accessory={
-            <Text style={[typography.headline, numeric, { color: accents.text[TAB_INK.Weakness] }]}>
-              {pct(overallRate)}
-            </Text>
-          }
+        <StatRow
+          label="Sets you found"
+          value={pct(overallRate)}
+          color={accents.text[TAB_INK.Weakness]}
         />
       </ListSection>
       {practice.map((mask) => (
@@ -362,11 +388,15 @@ function Weakness({ stats }: { stats: Stats }) {
 
 function TypeRow({ row: r }: { row: WeaknessRow }) {
   const accents = useAccents();
+  const title = typeName(r.mask);
+  const subtitle = typeSubtitle(r);
   return (
     <ListRow
       testID={`weakness-${r.mask}`}
-      title={typeName(r.mask)}
-      subtitle={typeSubtitle(r)}
+      accessible
+      accessibilityLabel={`${title}${r.flagged ? ", weak" : ""}. ${subtitle}`}
+      title={title}
+      subtitle={subtitle}
       accessory={
         r.flagged ? (
           <Text style={[typography.subheadline, { color: accents.text[DRILL_INK] }]}>Weak</Text>
@@ -392,13 +422,28 @@ function typeSubtitle(r: WeaknessRow): string {
   return lines.join("\n");
 }
 
-function StatRow({ label, testID, value }: { label: string; testID?: string; value: string }) {
+function StatRow({
+  color,
+  label,
+  testID,
+  value,
+}: {
+  color?: string;
+  label: string;
+  testID?: string;
+  value: string;
+}) {
   const colors = useColors();
   return (
     <ListRow
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
       title={label}
       accessory={
-        <Text testID={testID} style={[typography.headline, numeric, { color: colors.label }]}>
+        <Text
+          testID={testID}
+          style={[typography.headline, numeric, { color: color ?? colors.label }]}
+        >
           {value}
         </Text>
       }
@@ -410,12 +455,12 @@ function StatRow({ label, testID, value }: { label: string; testID?: string; val
 function Multiplayer({ stats }: { stats: Stats }) {
   const accents = useAccents();
   const m = stats.multiplayer;
-  if (m.games === 0) return <Empty ink={TAB_INK.Multiplayer} />;
+
   return (
     <View testID="stats-multiplayer" style={styles.section}>
-      <ListSection footer="Your rating goes up when you win and down when you lose. Results against higher-rated players count for more.">
+      <ListSection footer="Your rating rises when you place well and falls when you place poorly. Beating stronger players raises it more. Games that end early don't change it.">
         <StatRow label="Games played" value={String(m.games)} />
-        <StatRow label="Wins" value={`${m.wins} (${Math.round((m.wins / m.games) * 100)}%)`} />
+        <StatRow label="Wins" value={`${m.wins} (${pct(m.wins / m.games)})`} />
         <StatRow label="Sets per game" value={(m.setsPerGame ?? 0).toFixed(1)} />
         <StatRow label="Rating" testID="stats-rating" value={String(m.rating ?? "-")} />
       </ListSection>
@@ -437,12 +482,11 @@ function Multiplayer({ stats }: { stats: Stats }) {
   );
 }
 
-const WEEKS = 52;
 const CELL = 13;
 const PITCH = CELL + 3;
 const LABEL_H = 18;
-// Games in a day mapped to a shade; 4 or more is the full color.
-const SHADES = [0, 0.35, 0.6, 0.8, 1];
+// Opacity by games in a day: none (a grey cell), then up to the full color at 4 or more.
+const SHADES = [1, 0.35, 0.6, 0.8, 1];
 
 /** Req 34: games per local day over the last 52 weeks, one column per week, scrolled to today. */
 function Activity({ stats }: { stats: Stats }) {
@@ -453,24 +497,23 @@ function Activity({ stats }: { stats: Stats }) {
 
   // Local calendar arithmetic (new Date(y, m, d + i)) has no DST drift; row 0 is Sunday.
   const now = new Date();
-  const start = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate() - now.getDay() - (WEEKS - 1) * 7,
-  );
+  const start = gridStart(now);
   const dayAt = (i: number) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
   const count = now.getDay() + (WEEKS - 1) * 7 + 1;
   const byDate = new Map(stats.activity.map((a) => [a.localDate, a.games]));
   const days = Array.from({ length: count }, (_, i) => byDate.get(localDate(dayAt(i))) ?? 0);
   const total = days.reduce((a, b) => a + b, 0);
-  if (total === 0) return <Empty ink={TAB_INK.Activity} />;
   const played = days.filter((g) => g > 0).length;
-  const shade = (g: number) => SHADES[Math.min(g, SHADES.length - 1)];
+  const cell = (g: number) => ({
+    fill: g === 0 ? colors.fill : ink,
+    fillOpacity: SHADES[Math.min(g, SHADES.length - 1)],
+  });
 
-  // A month's label sits over the first week column that starts in its first seven days.
-  const months = Array.from({ length: WEEKS }, (_, w) => dayAt(w * 7)).flatMap((d, w) =>
-    d.getDate() <= 7 ? [{ label: formatMonth(d), w }] : [],
-  );
+  // A month's label sits over the week column holding its first day.
+  const months = days.flatMap((_, i) => {
+    const d = dayAt(i);
+    return d.getDate() === 1 ? [{ label: formatMonth(d), w: Math.floor(i / 7) }] : [];
+  });
   const gridH = LABEL_H + 7 * PITCH;
   return (
     <View testID="stats-activity" style={styles.section}>
@@ -509,7 +552,9 @@ function Activity({ stats }: { stats: Stats }) {
                 {months.map(({ label, w }) => (
                   <SvgText
                     key={w}
-                    x={w * PITCH}
+                    // The last column has no room to its right.
+                    x={w === WEEKS - 1 ? WEEKS * PITCH : w * PITCH}
+                    textAnchor={w === WEEKS - 1 ? "end" : "start"}
                     y={typography.caption1.fontSize}
                     fill={colors.secondaryLabel}
                     fontSize={typography.caption1.fontSize}
@@ -525,8 +570,7 @@ function Activity({ stats }: { stats: Stats }) {
                     width={CELL}
                     height={CELL}
                     rx={3}
-                    fill={g === 0 ? colors.fill : ink}
-                    fillOpacity={g === 0 ? 1 : shade(g)}
+                    {...cell(g)}
                   />
                 ))}
               </Svg>
@@ -535,16 +579,8 @@ function Activity({ stats }: { stats: Stats }) {
           <View style={styles.scale}>
             <Text style={[typography.caption1, { color: colors.secondaryLabel }]}>None</Text>
             <Svg width={SHADES.length * PITCH} height={CELL}>
-              {SHADES.map((o, k) => (
-                <Rect
-                  key={k}
-                  x={k * PITCH}
-                  width={CELL}
-                  height={CELL}
-                  rx={3}
-                  fill={k === 0 ? colors.fill : ink}
-                  fillOpacity={k === 0 ? 1 : o}
-                />
+              {SHADES.map((_, k) => (
+                <Rect key={k} x={k * PITCH} width={CELL} height={CELL} rx={3} {...cell(k)} />
               ))}
             </Svg>
             <Text style={[typography.caption1, { color: colors.secondaryLabel }]}>4+ games</Text>
@@ -571,7 +607,13 @@ const styles = StyleSheet.create({
     padding: space.xl,
   },
   chart: { padding: space.lg, gap: space.md },
-  chartTitle: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  chartTitle: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    columnGap: space.sm,
+  },
   heatmap: { flexDirection: "row" },
   note: { textAlign: "center" },
   scale: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.sm },

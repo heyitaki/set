@@ -50,20 +50,24 @@ CREATE TABLE IF NOT EXISTS multiplayer_games (
   sets INTEGER NOT NULL,
   rank INTEGER NOT NULL
 );
+-- Reset stats: dailies whose games it cleared (still done for hasPlayed), and cleared games
+-- kept only until they upload.
+CREATE TABLE IF NOT EXISTS cleared_dailies (seed TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS cleared_results (id TEXT PRIMARY KEY);
 `;
 
 let db: SQLiteDatabase | null = null;
 
-// Bumped on every stored game and every sync ack, so mounted screens (Home) re-read
-// local rows and refetch server stats.
+// Bumped on every stored game, sync ack, and stats reset (a failed one too: only its reply may be
+// lost), so mounted screens (Home) re-read local rows and refetch server stats.
 let version = 0;
 const listeners = new Set<() => void>();
-function changed() {
+export function changed() {
   version++;
   listeners.forEach((l) => l());
 }
 
-/** Changes whenever a game is stored or the server acknowledges results. */
+/** Changes whenever stored games or the server's stats may have changed. */
 export function useGamesVersion(): number {
   return useSyncExternalStore(
     (l) => {
@@ -184,28 +188,56 @@ export function markSynced(uid: string, ids: string[]): void {
   d.withTransactionSync(() => {
     for (const id of ids)
       d.runSync("DELETE FROM sync_queue WHERE result_id = ? AND uid = ?", id, uid);
+    deleteCleared(d);
   });
   // The server now has these results, so its stats changed too.
   changed();
 }
 
+/** The newest stored games, for `clearGames` to leave any that finish later. */
+export function lastGames(): { multiplayer: number; results: number } {
+  const last = (table: string) =>
+    getDb().getFirstSync<{ n: number }>(`SELECT COALESCE(MAX(rowid), 0) AS n FROM ${table}`)!.n;
+  return { multiplayer: last("multiplayer_games"), results: last("results") };
+}
+
+const NOT_CLEARED = "id NOT IN (SELECT id FROM cleared_results)";
+
+/** Deletes cleared games nothing waits to upload any more. */
+function deleteCleared(d: SQLiteDatabase): void {
+  d.runSync(
+    `DELETE FROM results WHERE NOT (${NOT_CLEARED}) AND id NOT IN (SELECT result_id FROM sync_queue)`,
+  );
+}
+
 /**
- * Reset stats: deletes every game stored on this device, queued uploads included, so personal
- * bests and the streak start over. The guest import record stays (req 27: once per device).
+ * Reset stats: deletes the games stored on this device up to `last`, so personal bests and the
+ * streak start over. A game still queued, perhaps for another account, is kept out of both and
+ * deleted once it uploads, so its leaderboard entry still counts. The guest import record stays
+ * (req 27: once per device).
  */
-export function clearGames(): void {
+export function clearGames(last: ReturnType<typeof lastGames>): void {
   const d = getDb();
   d.withTransactionSync(() => {
-    d.runSync("DELETE FROM sync_queue");
-    d.runSync("DELETE FROM results");
-    d.runSync("DELETE FROM multiplayer_games");
+    d.runSync(
+      "INSERT OR IGNORE INTO cleared_dailies SELECT seed FROM results WHERE rowid <= ? AND mode = 'daily'",
+      last.results,
+    );
+    d.runSync(
+      "INSERT OR IGNORE INTO cleared_results SELECT id FROM results WHERE rowid <= ?",
+      last.results,
+    );
+    deleteCleared(d);
+    d.runSync("DELETE FROM multiplayer_games WHERE rowid <= ?", last.multiplayer);
   });
   changed();
 }
 
 /** Drops every row queued for `uid`, whose server account was deleted (req 30). */
 export function dropQueued(uid: string): void {
-  getDb().runSync("DELETE FROM sync_queue WHERE uid = ?", uid);
+  const d = getDb();
+  d.runSync("DELETE FROM sync_queue WHERE uid = ?", uid);
+  deleteCleared(d);
 }
 
 /**
@@ -229,7 +261,7 @@ export function startGuestImport(uid: string): void {
 /** Best stored result for `mode` other than `excludeId`, by the leaderboard ordering (req 15). */
 export function personalBest(mode: Mode, excludeId: string): LocalResult | null {
   const rows = getDb().getAllSync<Row>(
-    "SELECT * FROM results WHERE mode = ? AND id != ?",
+    `SELECT * FROM results WHERE mode = ? AND id != ? AND ${NOT_CLEARED}`,
     mode,
     excludeId,
   );
@@ -238,9 +270,15 @@ export function personalBest(mode: Mode, excludeId: string): LocalResult | null 
   return best;
 }
 
-/** Whether any result with this seed is stored, e.g. today's daily (Home's done or not done). */
+/** Whether this device finished `seed`, e.g. today's daily (Home's done or not done). */
 export function hasPlayed(seed: string): boolean {
-  return getDb().getFirstSync("SELECT 1 FROM results WHERE seed = ?", seed) !== null;
+  return (
+    getDb().getFirstSync(
+      "SELECT 1 FROM results WHERE seed = ? UNION ALL SELECT 1 FROM cleared_dailies WHERE seed = ?",
+      seed,
+      seed,
+    ) !== null
+  );
 }
 
 /** Req 35: a finished multiplayer game, stored locally like every other mode's game. */
@@ -261,7 +299,8 @@ export function saveMultiplayerGame(g: { rank: number; sets: number }): void {
 export function playedDates(): string[] {
   return getDb()
     .getAllSync<{ local_date: string }>(
-      "SELECT local_date FROM results UNION SELECT local_date FROM multiplayer_games",
+      `SELECT local_date FROM results WHERE ${NOT_CLEARED}
+       UNION SELECT local_date FROM multiplayer_games`,
     )
     .map((r) => r.local_date);
 }

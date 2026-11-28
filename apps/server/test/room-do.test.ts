@@ -563,12 +563,14 @@ describe("game end", () => {
     expect(await runInDurableObject(stub, (_o, s) => s.storage.getAlarm())).toBeNull();
   });
 
-  it("two rooms rating the same players at once both count", async () => {
-    await addUsers("cr-a", "cr-b");
-    const end: GameEnd = {
+  /** A two-player game the first uid won, started at 1000. */
+  const gameEnd = (...uids: [string, string]): GameEnd => {
+    const takes = emptyTypeStats();
+    takes[1].takes = 1;
+    return {
       breakdown: {
         early: false,
-        players: ["cr-a", "cr-b"].map((uid, i) => ({
+        players: uids.map((uid, i) => ({
           misses: 0,
           missedTypes: [],
           rank: i + 1,
@@ -580,17 +582,56 @@ describe("game end", () => {
         teams: null,
         timeline: [],
       },
-      endedAt: 1,
-      localDates: { "cr-a": "2026-11-23", "cr-b": "2026-11-23" },
+      endedAt: 2000,
+      localDates: Object.fromEntries(uids.map((u) => [u, "2026-11-23"])),
       seed: "s",
-      startedAt: 0,
-      stats: { "cr-a": emptyTypeStats(), "cr-b": emptyTypeStats() },
+      startedAt: 1000,
+      stats: Object.fromEntries(uids.map((u) => [u, takes])),
     };
+  };
+
+  it("two rooms rating the same players at once both count", async () => {
+    await addUsers("cr-a", "cr-b");
+    const end = gameEnd("cr-a", "cr-b");
     // Both read the starting ratings before either writes.
     await Promise.all(["CRAA", "CRBB"].map((c) => recordGame(c, end, crypto.randomUUID(), env)));
     const [[twice]] = rate(rate([[rating()], [rating()]], { rank: [1, 2] }), { rank: [1, 2] });
     const [a] = await rows("SELECT mu, games FROM ratings WHERE uid = 'cr-a'");
     expect(a).toEqual({ games: 2, mu: twice.mu });
+  });
+
+  it("a game stored after a player reset their stats writes none of theirs, and the other's as usual", async () => {
+    await addUsers("lr-a", "lr-b");
+    const end = gameEnd("lr-a", "lr-b");
+    // The reset lands after the ratings were read, while the batch runs.
+    await env.DB.exec(
+      "CREATE TRIGGER late_reset BEFORE INSERT ON matches BEGIN INSERT INTO stats_resets VALUES ('lr-a', 1000); END",
+    );
+    await recordGame("LRAA", end, "lr-match", env);
+    await env.DB.exec("DROP TRIGGER late_reset");
+    for (const table of ["ratings", "type_stats"])
+      expect(
+        (await rows(`SELECT uid FROM ${table} WHERE uid IN ('lr-a', 'lr-b')`)).map((r) => r.uid),
+        table,
+      ).toEqual(["lr-b"]);
+    expect(await rows("SELECT uid FROM match_players WHERE match_id = 'lr-match'")).toHaveLength(2);
+    // The next game counts again.
+    await recordGame("LRAA", { ...end, startedAt: 1001 }, "lr-match2", env);
+    expect(await rows("SELECT uid FROM ratings WHERE uid = 'lr-a'")).toHaveLength(1);
+    expect(await rows("SELECT uid FROM type_stats WHERE uid = 'lr-a'")).toHaveLength(1);
+  });
+
+  it("a rating reset and rated again between the read and the write is not overwritten", async () => {
+    await addUsers("aba-a", "aba-b");
+    await recordGame("ABAA", gameEnd("aba-a", "aba-b"), "aba-1", env);
+    // After recordGame read games = 1: a reset and another room's game left games = 1 again.
+    await env.DB.exec(
+      "CREATE TRIGGER aba BEFORE INSERT ON matches WHEN NEW.id = 'aba-2' AND (SELECT mu FROM ratings WHERE uid = 'aba-a') != 1 BEGIN UPDATE ratings SET mu = 1 WHERE uid = 'aba-a'; END",
+    );
+    // The change commits on its own, so the retry reads it.
+    const games = gameEnd("aba-a", "aba-b");
+    await expect(recordGame("ABAA", games, "aba-2", env)).rejects.toThrow("NOT NULL");
+    await env.DB.exec("DROP TRIGGER aba");
   });
 
   it("an account deleted while the game-end write is in flight gets none of its rows back", async () => {

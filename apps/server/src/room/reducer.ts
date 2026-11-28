@@ -22,6 +22,7 @@ import {
 export const MAX_PLAYERS = 10;
 /** Bounds `team_add`; more teams than players is never useful. */
 export const MAX_TEAMS = MAX_PLAYERS;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface Seat {
   connected: boolean;
@@ -380,7 +381,7 @@ class Run {
   }
 
   private join(uid: string, username: string, localDate: unknown): boolean {
-    if (typeof localDate !== "string") return false;
+    if (typeof localDate !== "string" || !DATE_RE.test(localDate)) return false;
     let seat = this.s.seats.find((x) => x.uid === uid);
     if (!seat) {
       if (this.s.seats.length >= MAX_PLAYERS) return false;

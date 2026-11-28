@@ -85,6 +85,13 @@ function result(r: ReduceResult) {
 }
 
 describe("lobby", () => {
+  it("seats nobody whose local date is malformed", () => {
+    const room = new Room();
+    for (const localDate of [undefined, 20261123, "Nov 23", "2026-11-23T00:00"])
+      room.send("a", { localDate, type: "join" });
+    expect(room.state.seats).toEqual([]);
+  });
+
   it("seats joiners in order, makes the first the host, and sends the joiner a snapshot", () => {
     const room = new Room().join("a", "b");
     expect(room.state.seats.map((s) => s.uid)).toEqual(["a", "b"]);

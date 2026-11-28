@@ -6,8 +6,17 @@ const DAY_MS = 86_400_000;
 const ACTIVITY_DAYS = 52 * 7 + 1;
 
 const ordinal = (mu: number, sigma: number) => Math.round(mu - 3 * sigma);
-// The caller's latest DELETE /stats, or 0: everything before it is left out of GET /stats.
-const SINCE_RESET = "(SELECT COALESCE(MAX(reset_at), 0) FROM stats_resets WHERE uid = ?1)";
+
+/** SQL: a game at `at` (epoch ms) came after the latest DELETE /stats of the uid bound as ?1. */
+export const afterReset = (at: string) =>
+  `${at} > (SELECT COALESCE(MAX(reset_at), -1) FROM stats_resets WHERE uid = ?1)`;
+
+// A game counts from when it was started, so one played before a reset but uploaded later (from
+// another device), or still running at the reset, stays out. A solo game's start is the phone's
+// time, which the time received caps.
+const RESULT_COUNTS = afterReset("MIN(received_at, started_at)");
+const COUNTED_MATCHES = `match_players mp JOIN matches m ON m.id = mp.match_id
+  WHERE mp.uid = ?1 AND ${afterReset("m.started_at")}`;
 
 interface TypeRow {
   drill_attempts: number;
@@ -22,9 +31,8 @@ interface TypeRow {
 /**
  * GET /stats, backing reqs 31-34 in one D1 round trip. Trends cover validated results per
  * mode and local day, with multiplayer as mode `multiplayer` (sets per game in the score
- * columns); the client picks each mode's primary metric. Results stored and matches ended at or
- * before the caller's last reset are left out; both are server times, so a phone's clock can't
- * bring old games back.
+ * columns); the client picks each mode's primary metric. Games from before the caller's last
+ * reset are left out.
  */
 export async function getStats(uid: string, env: Env): Promise<Response> {
   const since = new Date(Date.now() - ACTIVITY_DAYS * DAY_MS).toISOString().slice(0, 10);
@@ -34,32 +42,28 @@ export async function getStats(uid: string, env: Env): Promise<Response> {
          MIN(duration_ms) AS minDurationMs, AVG(duration_ms) AS avgDurationMs,
          MAX(score) AS maxScore, AVG(score) AS avgScore,
          MIN(mean_ms) AS minMeanMs, AVG(mean_ms) AS avgMeanMs
-       FROM results WHERE uid = ?1 AND validated = 1 AND received_at > ${SINCE_RESET}
+       FROM results WHERE uid = ?1 AND validated = 1 AND ${RESULT_COUNTS}
        GROUP BY mode, local_date
        UNION ALL
        SELECT 'multiplayer', mp.local_date, COUNT(*), NULL, NULL, MAX(sets), AVG(sets), NULL, NULL
-       FROM match_players mp JOIN matches m ON m.id = mp.match_id
-       WHERE mp.uid = ?1 AND m.ended_at > ${SINCE_RESET} GROUP BY mp.local_date
+       FROM ${COUNTED_MATCHES} GROUP BY mp.local_date
        ORDER BY localDate, mode`,
     ).bind(uid),
     env.DB.prepare("SELECT * FROM type_stats WHERE uid = ?").bind(uid),
     env.DB.prepare(
       `SELECT COUNT(*) AS games, COALESCE(SUM(rank = 1), 0) AS wins, AVG(sets) AS setsPerGame
-       FROM match_players mp JOIN matches m ON m.id = mp.match_id
-       WHERE mp.uid = ?1 AND m.ended_at > ${SINCE_RESET}`,
+       FROM ${COUNTED_MATCHES}`,
     ).bind(uid),
     env.DB.prepare("SELECT mu, sigma FROM ratings WHERE uid = ?").bind(uid),
     env.DB.prepare(
       `SELECT m.ended_at AS at, mp.rating_after AS rating
-       FROM match_players mp JOIN matches m ON m.id = mp.match_id
-       WHERE mp.uid = ?1 AND mp.rating_after IS NOT NULL AND m.ended_at > ${SINCE_RESET}
+       FROM ${COUNTED_MATCHES} AND mp.rating_after IS NOT NULL
        ORDER BY m.ended_at`,
     ).bind(uid),
     env.DB.prepare(
       `SELECT local_date AS localDate, COUNT(*) AS games FROM (
-         SELECT local_date FROM results WHERE uid = ?1 AND received_at > ${SINCE_RESET}
-         UNION ALL SELECT mp.local_date FROM match_players mp JOIN matches m ON m.id = mp.match_id
-           WHERE mp.uid = ?1 AND m.ended_at > ${SINCE_RESET})
+         SELECT local_date FROM results WHERE uid = ?1 AND ${RESULT_COUNTS}
+         UNION ALL SELECT mp.local_date FROM ${COUNTED_MATCHES})
        WHERE local_date >= ?2 GROUP BY local_date ORDER BY local_date`,
     ).bind(uid, since),
   ]);
@@ -93,14 +97,24 @@ export async function getStats(uid: string, env: Env): Promise<Response> {
 /**
  * DELETE /stats: starts the caller's stats over. Their per-type counters and rating are deleted;
  * their results and match seats stay, since leaderboards, challenges, and other players' match
- * records read them, and GET /stats skips everything before the reset instead.
+ * records read them, and GET /stats skips everything before the reset instead. Writes still in
+ * flight for an earlier game check `afterReset`, so they can't bring the counters back.
  */
 export async function resetStats(uid: string, env: Env): Promise<Response> {
   const run = (sql: string) => env.DB.prepare(sql).bind(uid);
   await env.DB.batch([
+    // Workers' clocks differ and requests can commit out of order, so the cutoff covers every
+    // game already stored and never moves back. An account with no rows (just deleted) gets none.
     env.DB.prepare(
-      `INSERT INTO stats_resets (uid, reset_at) VALUES (?1, ?2)
-       ON CONFLICT (uid) DO UPDATE SET reset_at = excluded.reset_at`,
+      `INSERT INTO stats_resets (uid, reset_at)
+       SELECT ?1, MAX(?2,
+         COALESCE((SELECT MAX(received_at) FROM results WHERE uid = ?1), 0),
+         COALESCE((SELECT MAX(m.started_at) FROM match_players mp JOIN matches m ON m.id = mp.match_id
+           WHERE mp.uid = ?1), 0))
+       WHERE EXISTS (SELECT 1 FROM users WHERE uid = ?1)
+         OR EXISTS (SELECT 1 FROM results WHERE uid = ?1)
+         OR EXISTS (SELECT 1 FROM match_players WHERE uid = ?1)
+       ON CONFLICT (uid) DO UPDATE SET reset_at = MAX(reset_at, excluded.reset_at)`,
     ).bind(uid, Date.now()),
     run("DELETE FROM type_stats WHERE uid = ?1"),
     run("DELETE FROM ratings WHERE uid = ?1"),

@@ -10,9 +10,11 @@ import {
   View,
 } from "react-native";
 import { nativeApplicationVersion } from "expo-application";
-import { deleteAccount, resetStats, signOutAccount, useAccount } from "../account";
+import { deleteAccount, ResetRefused, resetStats, signOutAccount, useAccount } from "../account";
+import { ApiError } from "../api";
 import { Card } from "../components/Card";
 import { APP_NAME } from "../config";
+import { queuedResultIds } from "../db";
 import { reminderEnabled, setReminderEnabled } from "../notifications";
 import { updateSettings, useSettings } from "../settings";
 import { THEMES } from "../themes";
@@ -59,6 +61,7 @@ export default function SettingsScreen() {
   const [reminder, setReminder] = useState(reminderEnabled);
   const [status, setStatus] = useState("");
   const [statsStatus, setStatsStatus] = useState("");
+  const [resetting, setResetting] = useState(false);
   const toggleReminder = (on: boolean) => {
     setReminder(on);
     void setReminderEnabled(on);
@@ -87,28 +90,44 @@ export default function SettingsScreen() {
         },
       ],
     );
-  const confirmReset = () =>
+  const confirmReset = () => {
+    const uid = account?.uid ?? null;
+    const waiting = queuedResultIds().length
+      ? " Games waiting to upload are deleted from this phone once they have."
+      : "";
     Alert.alert(
       "Reset stats?",
-      account
-        ? "Your trends, weak spots, multiplayer record, rating, and activity start over on every device. Games saved on this phone are deleted, so personal bests and your streak restart. Leaderboard places and other players' records stay. This can't be undone."
-        : "Every game saved on this phone is deleted, so personal bests and your streak start over. This can't be undone.",
+      (uid
+        ? "Your trends, weak spots, multiplayer record, rating, and activity start over on every device. Games saved on this phone are deleted, so personal bests and your streak restart. Leaderboard places and other players' records stay."
+        : "Every game saved on this phone is deleted, so personal bests and your streak start over.") +
+        waiting +
+        " This can't be undone.",
       [
         { style: "cancel", text: "Cancel" },
         {
           onPress: () => {
+            setResetting(true);
             setStatsStatus("Resetting…");
-            resetStats().then(
-              () => setStatsStatus("Stats reset"),
-              () =>
-                setStatsStatus("Couldn't reset your stats. Check your connection and try again."),
-            );
+            resetStats(uid)
+              .then(
+                () => setStatsStatus("Stats reset"),
+                (e: unknown) =>
+                  setStatsStatus(
+                    e instanceof ResetRefused
+                      ? e.message
+                      : e instanceof ApiError
+                        ? "Couldn't reset your stats. Try again later."
+                        : "Couldn't confirm the reset. Check your connection and try again.",
+                  ),
+              )
+              .finally(() => setResetting(false));
           },
           style: "destructive",
           text: "Reset",
         },
       ],
     );
+  };
   return (
     <Screen contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Settings", headerLargeTitle: true }} />
@@ -201,7 +220,7 @@ export default function SettingsScreen() {
           }
         />
       </ListSection>
-      <View style={styles.account}>
+      <View style={styles.section}>
         <ListSection header="Stats">
           <ListRow
             testID="reset-stats"
@@ -209,19 +228,13 @@ export default function SettingsScreen() {
             icon="arrow.counterclockwise"
             tint={colors.destructive}
             destructive
+            disabled={account === undefined || resetting}
             onPress={confirmReset}
           />
         </ListSection>
-        {statsStatus !== "" && (
-          <Text
-            testID="stats-status"
-            style={[typography.footnote, styles.footer, { color: colors.secondaryLabel }]}
-          >
-            {statsStatus}
-          </Text>
-        )}
+        <Status testID="stats-status" text={statsStatus} />
       </View>
-      <View style={styles.account}>
+      <View style={styles.section}>
         <ListSection header="Account">
           {account && (
             <ListRow
@@ -272,14 +285,7 @@ export default function SettingsScreen() {
             />
           )}
         </ListSection>
-        {status !== "" && (
-          <Text
-            testID="account-status"
-            style={[typography.footnote, styles.footer, { color: colors.secondaryLabel }]}
-          >
-            {status}
-          </Text>
-        )}
+        <Status testID="account-status" text={status} />
       </View>
       <View
         style={styles.about}
@@ -292,6 +298,19 @@ export default function SettingsScreen() {
         </Text>
       </View>
     </Screen>
+  );
+}
+
+function Status({ testID, text }: { testID: string; text: string }) {
+  const colors = useColors();
+  if (!text) return null;
+  return (
+    <Text
+      testID={testID}
+      style={[typography.footnote, styles.footer, { color: colors.secondaryLabel }]}
+    >
+      {text}
+    </Text>
   );
 }
 
@@ -311,7 +330,6 @@ const askPassword = () =>
 
 const styles = StyleSheet.create({
   about: { alignItems: "center", gap: space.xs, marginTop: space.sm },
-  account: { gap: space.sm },
   appearance: { gap: space.lg },
   actionRow: { paddingVertical: space.sm },
   caption: { marginHorizontal: space.lg },
@@ -327,6 +345,7 @@ const styles = StyleSheet.create({
     outlineOffset: 3,
   },
   screen: { paddingTop: space.lg, gap: space.xl },
+  section: { gap: space.sm },
   theme: { flex: 1, gap: space.sm },
   themeName: { textAlign: "center" },
   themes: { flexDirection: "row", gap: space.md },

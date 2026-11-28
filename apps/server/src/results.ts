@@ -2,11 +2,14 @@ import { compareResults, MODES, type Mode, parseSeed, replay, type TypeStats } f
 import { usernameOf } from "./friends";
 import type { Env } from "./index";
 import { sendPush } from "./push";
+import { afterReset } from "./stats";
 
 const MAX_BATCH = 100;
 const MAX_EVENTS = 2000;
 const DAY_MS = 86_400_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// A phone clock off by less than this is left as is: the request's own delay looks the same.
+const MAX_SKEW_MS = 60_000;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 interface Submission {
@@ -79,7 +82,8 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
   ];
   // req 32 counts every stored result, validated or not; guest uploads feed stats too (req 27).
   const stats = out.ok ? out.result.typeStats : out.typeStats;
-  stmts.push(...typeStatsWrites(uid, stats, env));
+  // The same time GET /stats counts a result from (RESULT_COUNTS).
+  stmts.push(...typeStatsWrites(uid, stats, Math.min(now, s.startedAt), env));
   // Leaderboards take only a validated, signed-in first attempt. "First" counts every earlier
   // non-guest submission with the same seed or challenge, validated or not (reqs 14, 15, 27).
   // OR IGNORE: an entry conflict must never fail the batch, or the result could never be stored.
@@ -159,7 +163,7 @@ async function notifyBeaten(uid: string, resultId: string, challengeId: string, 
  * batch back and means it was already stored, so it is acknowledged too.
  */
 export async function submitResults(uid: string, body: unknown, env: Env): Promise<Response> {
-  const list = (body as { results?: unknown } | null)?.results;
+  const { results: list, sentAt } = (body ?? {}) as { results?: unknown; sentAt?: unknown };
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH) {
     return Response.json({ error: "results_invalid" }, { status: 400 });
   }
@@ -167,8 +171,13 @@ export async function submitResults(uid: string, body: unknown, env: Env): Promi
   if (subs.some((s) => s === null)) {
     return Response.json({ error: "results_invalid" }, { status: 400 });
   }
+  // `sentAt` is the phone's clock now (older apps send none): start times from a phone whose clock
+  // is off are moved to the server's, which stats resets compare them with.
+  const off = typeof sentAt === "number" && Number.isSafeInteger(sentAt) ? Date.now() - sentAt : 0;
+  const skew = Math.abs(off) > MAX_SKEW_MS ? off : 0;
   const acked: string[] = [];
   for (const s of subs as Submission[]) {
+    s.startedAt += skew;
     try {
       await storeResult(uid, s, env);
       acked.push(s.id);
@@ -181,8 +190,16 @@ export async function submitResults(uid: string, body: unknown, env: Env): Promi
   return Response.json({ acked });
 }
 
-/** Increments `type_stats` by one game's per-type counts (req 32), skipping empty types. */
-export function typeStatsWrites(uid: string, stats: TypeStats, env: Env): D1PreparedStatement[] {
+/**
+ * Increments `type_stats` by the per-type counts (req 32) of one game played at `at`, skipping
+ * empty types. Writes nothing for a game from before the player's last stats reset.
+ */
+export function typeStatsWrites(
+  uid: string,
+  stats: TypeStats,
+  at: number,
+  env: Env,
+): D1PreparedStatement[] {
   const stmts: D1PreparedStatement[] = [];
   for (let mask = 1; mask < 16; mask++) {
     const t = stats[mask];
@@ -191,7 +208,7 @@ export function typeStatsWrites(uid: string, stats: TypeStats, env: Env): D1Prep
       env.DB.prepare(
         `INSERT INTO type_stats (uid, type_mask, opportunities, takes, total_ms, drill_attempts,
            drill_correct, drill_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${afterReset("?9")}
          ON CONFLICT (uid, type_mask) DO UPDATE SET
            opportunities = opportunities + excluded.opportunities,
            takes = takes + excluded.takes,
@@ -208,6 +225,7 @@ export function typeStatsWrites(uid: string, stats: TypeStats, env: Env): D1Prep
         t.drillAttempts,
         t.drillCorrect,
         t.drillMs,
+        at,
       ),
     );
   }

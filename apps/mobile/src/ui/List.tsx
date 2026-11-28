@@ -100,6 +100,7 @@ export function ListRow({
   chevron = false,
   onPress,
   destructive = false,
+  disabled = false,
   style,
   ...props
 }: ListRowProps) {
@@ -150,10 +151,14 @@ export function ListRow({
       <Pressable
         accessibilityRole="button"
         {...props}
+        disabled={disabled}
         onPress={onPress}
         style={({ pressed }) => [
           styles.row,
-          { backgroundColor: pressed ? colors.tertiaryFill : "transparent" },
+          {
+            backgroundColor: pressed ? colors.tertiaryFill : "transparent",
+            opacity: disabled ? 0.35 : 1,
+          },
           style,
         ]}
       >
