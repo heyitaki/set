@@ -239,25 +239,15 @@
       },
       {
         "name": "own-take-glow",
-        "value": "0 0 18px 2px theme.selRing",
+        "value": "0 0 8px 0px theme.selRing at 50% alpha",
         "purpose": "Ghost copies of a set the player just took. The only glow in the app."
       }
     ],
     "motion": [
       {
-        "name": "select-spring",
-        "value": "withSpring(0.95, { damping: 18, stiffness: 420 })",
-        "purpose": "Card press-in on selection."
-      },
-      {
         "name": "deal-in",
-        "value": "opacity 0 to 1 over 160ms; scale 0.88 to 1 and translateY 6 to 0 with withSpring({ damping: 18, stiffness: 300 })",
-        "purpose": "Cards entering the board."
-      },
-      {
-        "name": "deal-stagger",
-        "value": "initial 18ms per index; replacements 80ms + 35ms per taken slot",
-        "purpose": "Order of cards dealing in."
+        "value": "FlipInEasyY over 200ms, Easing.out(Easing.cubic), every card at once; replacements appear with no motion",
+        "purpose": "Cards of a board's first deal."
       },
       {
         "name": "layout-reflow",
@@ -266,12 +256,12 @@
       },
       {
         "name": "take-pop",
-        "value": "from 0.95, withSpring(1.08, { duration: 60, dampingRatio: 0.7 }) then withTiming(0.6, 160ms, Easing.in(Easing.quad)); opacity to 0 from +90ms over 160ms; stagger 25ms; removed at 300ms",
+        "value": "withSpring(1.04, { duration: 40, dampingRatio: 0.7 }) then withTiming(0.6, 140ms, Easing.in(Easing.quad)); opacity to 0 from +60ms over 140ms; stagger 25ms; removed at 260ms",
         "purpose": "Your own set take."
       },
       {
         "name": "take-other",
-        "value": "scale to 1.03, fade from +90ms over 160ms; name label rises 12pt and fades over 600ms; removed at 600ms",
+        "value": "the same swell and fade without glow; name label rises 12pt and fades over 600ms; removed at 600ms",
         "purpose": "Another player's take in a room."
       },
       {
@@ -306,12 +296,12 @@
       },
       {
         "name": "reduce-motion",
-        "value": "movement removed; 120ms opacity changes with ReduceMotion.Never (selection 0.85, miss flash 0.35, takes fade)",
+        "value": "movement removed; 120ms opacity changes with ReduceMotion.Never (cards fade in, miss flash 0.35, takes fade)",
         "purpose": "iOS Reduce Motion keeps every event visible without movement."
       },
       {
         "name": "haptic-set",
-        "value": "set.wav, then impact Light, Medium at 45ms, Heavy at 90ms",
+        "value": "set.wav, then impact Medium, Heavy at 45ms, Heavy at 90ms",
         "purpose": "A set taken or a correct drill answer."
       },
       {
@@ -414,7 +404,7 @@
   ],
   "narrative": {
     "northStar": "The Table, Dealt In",
-    "overview": "The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards fall behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.\n\nDensity is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.\n\nLight and dark mode are both first class; every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.",
+    "overview": "The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards fall behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.\n\nDensity is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.\n\nThe app is light by default whatever the phone's own appearance; dark is a \"Dark mode\" switch under Theme in Settings. Both modes stay first class: every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.",
     "keyCharacteristics": ["Neutral iOS surfaces and text; the three card inks are the only accent hues.", "Each ink owns a family: purple for friends and the daily, green for solo play and progress, red for drills and practice. A screen's filled button wears its family's ink.", "The logo is Spotter: a green capsule from the deck peeking up and glancing sideways, as if it just spotted a set.", "SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.", "Grouped inset lists for anything settings shaped, with 26pt continuous corners.", "A full-bleed game surface with the HUD tucked into the Dynamic Island ears.", "Snappy motion on the UI thread that never delays game state."],
     "rules": [
       {
@@ -454,6 +444,6 @@
       }
     ],
     "dos": ["take every chrome color from `useColors()` and every accent from `useAccents()` so both schemes and both themes work; pair each new neutral role with a light and a dark value in `src/ui/colors.ts`.", "use one filled ink Button for a screen's main action and grouped list rows for the choices around it, as home does.", "use a `typography` style for every text and spread `numeric` on any number that changes in place.", "keep controls capsule shaped (`radius.control`) and grouped surfaces at `radius.cell` (26).", "keep 44pt minimum targets and 52pt rows and buttons.", "give every new animation a Reduce Motion path that keeps the information as a 120ms opacity change.", "pair a game event with its feedback call (`feedback.tap`, `set`, `miss`) at the moment state changes, not when an animation ends."],
-    "donts": ["add a hue outside the three inks and `destructive`: no separate brand tint, no gradients.", "put the falling backdrop on a game screen or a dense list screen, and keep floaters away from a screen's centered content.", "put shadows on chrome; the only glow is the own-take glow.", "add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears or the strip under the HUD.", "add hints, an on-board set count, or a \"no set\" button.", "gate game state, input, or the lockout deadline on an animation callback.", "edit values in `src/themes/*`; card art changes only by copying from the card-theme source.", "tint native controls to fake an accent; leave the Switch in its system state colors."]
+    "donts": ["add a hue outside the three inks and `destructive`: no separate brand tint, no gradients.", "put the falling backdrop on a game screen or a dense list screen, or raise its opacity to where text over a card loses contrast.", "put shadows on chrome; the only glow is the own-take glow.", "add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears or the strip under the HUD.", "add hints, an on-board set count, or a \"no set\" button.", "gate game state, input, or the lockout deadline on an animation callback.", "tint native controls to fake an accent; leave the Switch in its system state colors."]
   }
 }

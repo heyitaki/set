@@ -329,7 +329,7 @@ Quiet and native, with one ink capsule as the voice of the screen.
 
 - **Shape:** capsule (9999), minimum height 52, padding 12 by 20, 8pt gap between icon and label.
 - **Primary:** ink fill (the `ink` prop, purple by default; the mode's ink for Play and Play again), white text, Headline label, optional leading SF Symbol in the text color.
-- **Secondary:** that ink's `tint` background and ink text (the iOS tinted button). **Plain:** no background, ink text (used for "Sign in" on home). **Destructive:** no background, destructive text.
+- **Secondary:** that ink's `tint` background and ink text (the iOS tinted button). **Plain:** no background, ink text (as "Forgot password?" on sign-in). **Destructive:** no background, destructive text.
 - **Small:** minimum height 32, padding 4 by 14, Subheadline at weight 600.
 - **States:** pressed drops opacity to 0.6; disabled to 0.35. Buttons stretch to the container width unless `inline`.
 
