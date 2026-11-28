@@ -113,7 +113,10 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
         clearInterval(id);
         finish(trialMs);
       }
-      setElapsed(t);
+      // The clock shows whole seconds (trial lengths are whole seconds too), so the state changes
+      // once a second: a 100 ms tick re-rendered the whole board, and a touch landing mid-render
+      // waited for it.
+      setElapsed(Math.floor(t / 1000) * 1000);
     }, 100);
     return () => clearInterval(id);
     // The game object and mode are fixed for this hook's lifetime.

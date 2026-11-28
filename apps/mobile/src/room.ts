@@ -1,4 +1,4 @@
-import { LOCKOUT_MS } from "@set/core";
+import { isSet, LOCKOUT_MS } from "@set/core";
 import PartySocket from "partysocket";
 import { useEffect, useReducer, useRef } from "react";
 // Type-only: the protocol types live with the server's reducer (spec Architecture).
@@ -125,10 +125,9 @@ export function useRoom(code: string, uid: string) {
         if (m.result === "ok") feedback.set();
         else if (m.result === "too_slow") showToast("Too slow");
         else {
-          if (m.result === "invalid") {
+          // The miss feedback already fired on the third tap.
+          if (m.result === "invalid")
             r.lastMiss = { cards: pendingCards.current, n: (r.lastMiss?.n ?? 0) + 1 };
-            feedback.miss();
-          }
           r.lockoutUntil =
             m.result === "invalid"
               ? performance.now() + LOCKOUT_MS
@@ -223,8 +222,12 @@ export function useRoom(code: string, uid: string) {
   const tap = (id: number) => {
     if (r.phase !== "game" || r.reconnecting || r.pending !== null) return;
     if (r.lockoutUntil !== undefined && performance.now() < r.lockoutUntil) return;
-    feedback.tap();
     r.selected = r.selected.includes(id) ? r.selected.filter((c) => c !== id) : [...r.selected, id];
+    const [a, b, c] = r.selected;
+    // A non-set is a sure "invalid", so its miss fires on the touch; a set waits on the server,
+    // which may answer "too_slow".
+    if (r.selected.length === 3 && !isSet(a, b, c)) feedback.miss();
+    else feedback.tap();
     if (r.selected.length === 3) {
       r.pending = ++seq.current;
       pendingCards.current = [...r.selected];

@@ -26,7 +26,7 @@ jest.mock("../account", () => ({ useAccount: () => ({ uid: "me", username: "me" 
 
 jest.mock("expo-haptics", () => ({
   ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" },
-  NotificationFeedbackType: { Error: "error" },
+  NotificationFeedbackType: { Error: "error", Success: "success" },
   impactAsync: jest.fn(async () => {}),
   notificationAsync: jest.fn(async () => {}),
 }));
@@ -72,43 +72,62 @@ afterEach(() => {
   updateSettings({ haptics: true, sounds: true });
 });
 
-test("set impacts follow the chime at 0, 45 and 90 ms and respect the haptics toggle", async () => {
+test("a set fires a heavy impact and the success pattern at once, with no timers", () => {
   feedback.set();
-  expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
-  expect(Haptics.impactAsync).toHaveBeenNthCalledWith(1, Haptics.ImpactFeedbackStyle.Medium);
-  await advance(44);
-  expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
-  await advance(1);
-  expect(Haptics.impactAsync).toHaveBeenNthCalledWith(2, Haptics.ImpactFeedbackStyle.Heavy);
-  await advance(45);
-  expect(Haptics.impactAsync).toHaveBeenNthCalledWith(3, Haptics.ImpactFeedbackStyle.Heavy);
-  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+  expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([
+    [Haptics.ImpactFeedbackStyle.Heavy],
+  ]);
+  expect(jest.mocked(Haptics.notificationAsync).mock.calls).toEqual([
+    [Haptics.NotificationFeedbackType.Success],
+  ]);
+  expect(jest.getTimerCount()).toBe(0);
 
-  jest.mocked(Haptics.impactAsync).mockClear();
+  jest.clearAllMocks();
   updateSettings({ haptics: false });
   feedback.set();
-  await advance(100);
   expect(Haptics.impactAsync).not.toHaveBeenCalled();
+  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
 });
 
-test("feedback preloads both players once without playing and keeps sounds independently muted", () => {
+type MockPlayer = { addListener: jest.Mock; play: jest.Mock; seekTo: jest.Mock };
+
+test("feedback preloads every voice and an ambient session once, and replays a voice without a seek", async () => {
   const create = jest.spyOn(Audio, "createAudioPlayer");
   preloadFeedback();
   preloadFeedback();
-  expect(create).toHaveBeenCalledTimes(2);
-  const players = create.mock.results.map((r) => r.value as Audio.AudioPlayer);
-  for (const player of players) expect(player.play).not.toHaveBeenCalled();
+  expect(Audio.setAudioModeAsync).toHaveBeenCalledTimes(1);
+  expect(Audio.setAudioModeAsync).toHaveBeenCalledWith({
+    interruptionMode: "mixWithOthers",
+    playsInSilentMode: false,
+  });
+  expect(create).toHaveBeenCalledTimes(6);
+  const players = create.mock.results.map((r) => r.value as MockPlayer);
   feedback.set();
   feedback.miss();
   for (const player of players) expect(player.play).not.toHaveBeenCalled();
+
   updateSettings({ sounds: true, haptics: false });
-  feedback.set();
   feedback.miss();
-  for (const player of players) expect(player.play).toHaveBeenCalledTimes(1);
+  feedback.set();
+  // The miss pool loads first; each sound starts one voice, synchronously.
+  const [missA, , , setA, setB] = players;
+  expect(missA.play).toHaveBeenCalledTimes(1);
+  expect(setA.play).toHaveBeenCalledTimes(1);
+  feedback.set();
+  expect(setB.play).toHaveBeenCalledTimes(1);
+
+  // A finished chime rewinds at once, so its next play starts with no seek on the claim's path.
+  const onStatus = setA.addListener.mock.calls[0][1] as (s: object) => void;
+  onStatus({ didJustFinish: true });
+  await act(async () => {});
+  expect(setA.seekTo).toHaveBeenCalledTimes(1);
+  feedback.set();
+  expect(setA.play).toHaveBeenCalledTimes(2);
+  expect(setA.seekTo).toHaveBeenCalledTimes(1);
   create.mockRestore();
 });
 
-test("a solo completing tap gives only the set impacts and replaces the board immediately", async () => {
+test("a solo completing tap gives the set haptics at once and replaces the board immediately", async () => {
   const { result } = await renderHook(() => useBoardGame("full", seed, jest.fn()));
   await advance(500);
   const cards = setsOn(result.current.board)[0];
@@ -118,13 +137,10 @@ test("a solo completing tap gives only the set impacts and replaces the board im
   await act(() => result.current.tap(cards[2]));
   expect(result.current.board.some((id) => cards.includes(id))).toBe(false);
   expect(result.current.lastTake).toMatchObject({ cards, n: 1 });
-  expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
-  await advance(90);
   expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([
-    [Haptics.ImpactFeedbackStyle.Medium],
-    [Haptics.ImpactFeedbackStyle.Heavy],
     [Haptics.ImpactFeedbackStyle.Heavy],
   ]);
+  expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Success);
 });
 
 test("a solo take queues its render after the set haptic instead of ahead of it", async () => {
@@ -210,6 +226,34 @@ test("room take counters advance and invalid replies retain the sent claim after
     v: 3,
   });
   expect(result.current.lastTake).toEqual({ by: "me", cards: second, n: 2 });
+});
+
+test("a room miss buzzes on the third tap, before the server answers, and only once", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server({
+    board: deal.board,
+    deck_left: deal.deck.length,
+    host: "me",
+    lockouts: {},
+    phase: "game",
+    scores: {},
+    seats: [],
+    teams: null,
+    type: "room_state",
+    v: 1,
+  });
+  const [a, b] = deal.board;
+  const c = deal.board.find((id) => id !== a && id !== b && id !== thirdCard(a, b))!;
+  await act(() => result.current.tap(a));
+  await act(() => result.current.tap(b));
+  jest.mocked(Haptics.impactAsync).mockClear();
+  await act(() => result.current.tap(c));
+  expect(Haptics.impactAsync).not.toHaveBeenCalled();
+  expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Error);
+  await server({ result: "invalid", seq: 1, type: "claim_result" });
+  expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
+  expect(result.current.lastMiss).toEqual({ cards: [a, b, c], n: 1 });
 });
 
 test("replacement cards accept press-in while taken ghosts are still visible", async () => {

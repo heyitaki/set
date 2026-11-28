@@ -1,48 +1,74 @@
-import { type AudioPlayer, createAudioPlayer } from "expo-audio";
+import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from "expo-audio";
 import * as Haptics from "expo-haptics";
 import missSound from "../assets/sounds/miss.wav";
 import setSound from "../assets/sounds/set.wav";
 import { getSettings } from "./settings";
 
 const SOUNDS = { miss: missSound, set: setSound };
-type Voice = { player: AudioPlayer; used: boolean; request: number };
-const players: Partial<Record<keyof typeof SOUNDS, Voice[]>> = {};
+type Sound = keyof typeof SOUNDS;
+/** A set chime is 0.55 s and takes are 0.4 s apart at the fastest, so two voices overlap at most. */
+const VOICES = 3;
+type Voice = { player: AudioPlayer; ready: boolean; startedAt: number };
+const voices: Partial<Record<Sound, Voice[]>> = {};
+let audioMode: Promise<void> | undefined;
 
-function pool(name: keyof typeof SOUNDS, size: number): Voice[] {
-  const voices = (players[name] ??= []);
-  while (voices.length < size) {
-    voices.push({ player: createAudioPlayer(SOUNDS[name]), used: false, request: 0 });
-  }
-  return voices;
+function pool(name: Sound): Voice[] {
+  return (voices[name] ??= Array.from({ length: VOICES }, () => {
+    // Keeping the session active skips its reactivation before every chime.
+    const voice = {
+      player: createAudioPlayer(SOUNDS[name], { keepAudioSessionActive: true }),
+      ready: true,
+      startedAt: 0,
+    };
+    // Rewind as soon as a chime ends, so the next play() starts it synchronously instead of
+    // waiting on a seek promise, whose callback queues behind the board's render on the JS thread.
+    voice.player.addListener("playbackStatusUpdate", (s) => {
+      if (s.didJustFinish)
+        voice.player.seekTo(0).then(
+          () => (voice.ready = true),
+          () => {},
+        );
+    });
+    return voice;
+  }));
 }
 
+/** Sets the audio session and loads every voice before the first claim needs one. */
 export function preloadFeedback(): void {
-  // Warm the first chime of each kind; first use preloads the spare voices.
-  pool("miss", 1);
-  pool("set", 1);
+  // iOS's default session is solo-ambient, which stops the user's music when a chime starts.
+  // Ambient mixes with it, never ducks it, and stays quiet under the silent switch.
+  audioMode ??= setAudioModeAsync({
+    interruptionMode: "mixWithOthers",
+    playsInSilentMode: false,
+  }).catch(() => {});
+  pool("miss");
+  pool("set");
 }
 
-function play(name: keyof typeof SOUNDS): void {
+function play(name: Sound): void {
   if (!getSettings().sounds) return;
-  const voices = pool(name, 3);
-  const voice = voices.shift()!;
-  voices.push(voice);
-  const request = ++voice.request;
-  const start = () => {
-    if (voice.request === request && getSettings().sounds) voice.player.play();
-  };
-  if (!voice.used) {
-    voice.used = true;
-    start();
+  const all = pool(name);
+  const ready = all.find((v) => v.ready);
+  const voice = ready ?? all.reduce((a, b) => (a.startedAt < b.startedAt ? a : b));
+  voice.ready = false;
+  voice.startedAt = performance.now();
+  if (ready) {
+    voice.player.play();
     return;
   }
-
-  // A burst can wrap the pool before a chime ends; never play ahead of its rewind.
-  if (voice.player.playing) voice.player.pause();
-  void voice.player.seekTo(0).then(start, () => {});
+  // Every voice is mid-chime, or was cut off by backgrounding and never finished: restart the
+  // oldest, on the slow path, since it must rewind first.
+  voice.player.pause();
+  voice.player.seekTo(0).then(
+    () => getSettings().sounds && voice.player.play(),
+    () => {},
+  );
 }
 
-/** Haptics and sounds per req 37, each behind its own setting. */
+/**
+ * Haptics and sounds per req 37, each behind its own setting. Every call is synchronous up to the
+ * native module, so call these in the touch handler before any state update or render.
+ */
 export const feedback = {
   /** A wrong claim; never for `too_slow`. */
   miss(): void {
@@ -50,16 +76,16 @@ export const feedback = {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     play("miss");
   },
+  /**
+   * A heavy impact on top of the success pattern's double pulse: strong and distinct from the
+   * light card tap, and fired at once by the system, with no JS timers to wait out a render.
+   */
   set(): void {
+    if (getSettings().haptics) {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
     play("set");
-    if (!getSettings().haptics) return;
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setTimeout(() => {
-      if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    }, 45);
-    setTimeout(() => {
-      if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    }, 90);
   },
   tap(): void {
     if (getSettings().haptics) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
