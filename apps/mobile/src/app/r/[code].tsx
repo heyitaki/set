@@ -11,7 +11,7 @@ import { GameSurface } from "../../components/GameSurface";
 import { GameToast } from "../../components/GameToast";
 import { Scoreboard } from "../../components/Scoreboard";
 import { roomUrl } from "../../links";
-import { formatMs, typeName } from "../../modes";
+import { formatMs, plural, typeName } from "../../modes";
 import { type GameOver, type PublicSeat, useRoom } from "../../room";
 import { useSettings } from "../../settings";
 import { themeById } from "../../themes";
@@ -206,7 +206,14 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
           onPress={() => setInviting((on) => !on)}
         />
       </View>
-      {inviting && <FriendPicker testID="send-invite" onSend={invite} />}
+      {inviting && (
+        <FriendPicker
+          testID="send-invite"
+          header="Choose friends to invite"
+          exclude={room.seats.map((s) => s.uid)}
+          onSend={invite}
+        />
+      )}
       {teamless.length > 0 && <ListSection header="Players">{teamless.map(seat)}</ListSection>}
       {isHost && (
         <ListSection>
@@ -351,12 +358,27 @@ function PostGame({
         </Text>
         <ListSection>
           {breakdown.teams?.map((t) => (
-            <ListRow key={t.team} title={`${t.rank}. Team ${t.team + 1}: ${t.score}`} />
+            <ListRow
+              key={t.team}
+              title={`${t.rank}. Team ${t.team + 1}`}
+              value={plural(t.score, "set")}
+            />
           ))}
           {players.map((p) => {
             const r = ratings?.[p.uid];
+            const line = `${plural(p.sets, "set")}, ${plural(p.misses, "miss", "misses")}`;
+            const rating = r && `Rating ${r.before} → ${r.after}`;
             return (
-              <View key={p.uid} testID={`result-${p.uid}`} style={styles.standing}>
+              <View
+                key={p.uid}
+                testID={`result-${p.uid}`}
+                // The screen reader gets one sentence; the visible row drops its punctuation.
+                accessible
+                accessibilityLabel={[`${p.rank}. ${p.username}`, line, rating]
+                  .filter(Boolean)
+                  .join(", ")}
+                style={styles.standing}
+              >
                 {!breakdown.teams && (
                   <Text
                     style={[
@@ -366,16 +388,16 @@ function PostGame({
                       { color: colors.secondaryLabel },
                     ]}
                   >
-                    {p.rank}.{" "}
+                    {p.rank}.
                   </Text>
                 )}
                 <View style={styles.player}>
-                  <Text style={[typography.headline, { color: colors.label }]}>{p.username}: </Text>
+                  <Text style={[typography.headline, { color: colors.label }]}>{p.username}</Text>
                   <Text style={[typography.subheadline, { color: colors.secondaryLabel }]}>
-                    {p.sets} sets, {p.misses} misses
+                    {line}
                   </Text>
                 </View>
-                {r && (
+                {rating && (
                   <Text
                     style={[
                       typography.footnote,
@@ -384,8 +406,7 @@ function PostGame({
                       { color: colors.secondaryLabel },
                     ]}
                   >
-                    {", rating "}
-                    {r.before} → {r.after}
+                    {rating}
                   </Text>
                 )}
               </View>

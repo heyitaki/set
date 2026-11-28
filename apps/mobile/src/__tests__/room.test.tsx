@@ -269,9 +269,10 @@ test("game_over shows the breakdown, writes the local game row, and the host can
     v: 5,
   });
 
-  expect(screen.getByTestId(`result-${ME}`)).toHaveTextContent(
-    "1. me: 1 sets, 0 misses, rating 2 → 4",
-  );
+  const standing = screen.getByTestId(`result-${ME}`);
+  expect(standing).toHaveTextContent("1.me1 set, 0 missesRating 2 → 4");
+  expect(standing).toHaveAccessibleName("1. me, 1 set, 0 misses, Rating 2 → 4");
+  expect(screen.getByTestId("result-bo")).toHaveTextContent("2.bo0 sets, 2 missesRating 2 → 1");
   expect(screen.getByTestId("post-game")).toHaveTextContent(/Different count, shape, color, fill/);
   expect(screen.getByTestId(`timeline-card-${set[0]}`)).toBeTruthy();
   expect(playedDates()).toContain(localDate(new Date()));
@@ -281,4 +282,38 @@ test("game_over shows the breakdown, writes the local game row, and the host can
   await fireEvent.press(screen.getByTestId("dismiss-post-game"));
   expect(screen.queryByTestId("post-game")).toBeNull();
   expect(screen.getByTestId("room-code")).toHaveTextContent("QX7K");
+});
+
+test("the invite picker leaves out friends already seated and marks the chosen ones", async () => {
+  global.fetch = (async (url: string) =>
+    url.endsWith("/friends")
+      ? Response.json({
+          friends: [
+            { uid: "bo", username: "bo" },
+            { uid: "cy", username: "cy" },
+          ],
+        })
+      : Response.json({ username: "me" })) as unknown as typeof fetch;
+  await render(<RoomScreen />);
+  await act(() => socket().emit("open", {}));
+  await server({
+    board: [],
+    deck_left: 0,
+    host: ME,
+    lockouts: {},
+    phase: "lobby",
+    scores: {},
+    seats,
+    teams: null,
+    type: "room_state",
+    v: 1,
+  });
+
+  await fireEvent.press(screen.getByTestId("invite-friends"));
+  expect(await screen.findByText("Choose friends to invite")).toBeTruthy();
+  expect(screen.queryByTestId("pick-bo")).toBeNull();
+  const cy = screen.getByTestId("pick-cy");
+  expect(cy).not.toBeChecked();
+  await fireEvent.press(cy);
+  expect(cy).toBeChecked();
 });

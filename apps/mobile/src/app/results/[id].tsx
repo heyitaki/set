@@ -10,7 +10,15 @@ import Animated, {
 import { compareResults, parseSeed } from "@set/core";
 import { createChallengeFromResult, openSend, requireSignIn } from "../../challenges";
 import { getResult, personalBest } from "../../db";
-import { bestDelta, formatScore, MODE_ICONS, MODE_INK, MODE_TITLES, playHref } from "../../modes";
+import {
+  bestDelta,
+  formatScore,
+  MODE_ICONS,
+  MODE_INK,
+  MODE_TITLES,
+  playHref,
+  plural,
+} from "../../modes";
 import {
   Button,
   Icon,
@@ -131,7 +139,7 @@ export default function ResultsScreen() {
       </View>
       <Text style={[typography.body, styles.center, { color: colors.secondaryLabel }]}>
         {r.meanMs === null
-          ? `${r.misses} ${r.misses === 1 ? "miss" : "misses"}`
+          ? plural(r.misses, "miss", "misses")
           : `${Math.round(r.meanMs)} ms per answer`}
       </Text>
     </Screen>

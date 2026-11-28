@@ -88,10 +88,13 @@ export function formatMs(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}.${tenths % 10}`;
 }
 
+/** "1 set", "2 sets": a count with its noun in the right number. */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 /** The mode's primary metric (req 31), as shown on the Results screen. */
 export function formatScore(mode: Mode, r: RankedResult): string {
   if (isTimed(mode)) return formatMs(r.durationMs);
-  if (isTrial(mode)) return `${r.score} ${r.score === 1 ? "set" : "sets"}`;
+  if (isTrial(mode)) return plural(r.score, "set");
   return `${r.score} correct`;
 }
 

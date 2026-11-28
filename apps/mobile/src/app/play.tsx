@@ -32,6 +32,8 @@ export default function PlayScreen() {
   if (account === undefined) return null;
   if (!account) return <Redirect href="/sign-in" />;
 
+  const valid = CODE_RE.test(code);
+  const join = () => router.push(`/r/${code}`);
   const create = async () => {
     setBusy(true);
     setError(null);
@@ -62,31 +64,36 @@ export default function PlayScreen() {
       <Text style={[typography.subheadline, styles.center, { color: colors.secondaryLabel }]}>
         or join with a code
       </Text>
-      <TextInput
-        testID="room-code-input"
-        accessibilityLabel="Room code"
-        style={[
-          typography.title1,
-          numeric,
-          styles.input,
-          { backgroundColor: colors.groupedCell, color: colors.label },
-        ]}
-        value={code}
-        onChangeText={(t) => setCode(t.toUpperCase())}
-        autoCapitalize="characters"
-        autoCorrect={false}
-        maxLength={4}
-        placeholder="CODE"
-        placeholderTextColor={colors.tertiaryLabel}
-        selectionColor={accents.text[ACTION_INK]}
-      />
-      <Button
-        testID="join-room"
-        title="Join"
-        variant="secondary"
-        disabled={!CODE_RE.test(code)}
-        onPress={() => router.push(`/r/${code}`)}
-      />
+      {/* Join sits beside the field, so the keyboard scroll that reveals the field reveals it too. */}
+      <View style={styles.join}>
+        <TextInput
+          testID="room-code-input"
+          accessibilityLabel="Room code"
+          style={[
+            typography.title1,
+            numeric,
+            styles.input,
+            { backgroundColor: colors.groupedCell, color: colors.label },
+          ]}
+          value={code}
+          onChangeText={(t) => setCode(t.toUpperCase())}
+          onSubmitEditing={() => valid && join()}
+          returnKeyType="join"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={4}
+          placeholder="CODE"
+          placeholderTextColor={colors.tertiaryLabel}
+          selectionColor={accents.text[ACTION_INK]}
+        />
+        <Button
+          testID="join-room"
+          title="Join"
+          variant="secondary"
+          disabled={!valid}
+          onPress={join}
+        />
+      </View>
       {error && (
         <Text style={[typography.footnote, styles.center, { color: colors.destructive }]}>
           {error}
@@ -100,10 +107,13 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   hero: { alignItems: "center" },
   input: {
+    flex: 1,
+    minWidth: 0,
     borderRadius: radius.control,
     letterSpacing: 8,
     padding: space.lg,
     textAlign: "center",
   },
+  join: { flexDirection: "row", gap: space.sm },
   screen: { flexGrow: 1, gap: space.xl, justifyContent: "center", padding: space.lg },
 });

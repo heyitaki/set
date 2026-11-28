@@ -170,6 +170,16 @@ test("tabs render fixture data", async () => {
   expect(screen.getByTestId("activity-heatmap")).toBeTruthy();
 });
 
+test("a type with chances but no takes shows its take rate without a per-take placeholder", async () => {
+  const types = emptyTypeStats();
+  Object.assign(types[1], { opportunities: 7 });
+  Object.assign(types[2], { opportunities: 1, takes: 1, totalMs: 2_000 });
+  await signedInStats({ ...emptyStats, weakness: weaknessProfile(types) });
+  await act(async () => openTab("weakness"));
+  expect(screen.getByTestId("weakness-1")).toHaveTextContent(/Take rate 0% of 7 chances$/);
+  expect(screen.getByTestId("weakness-2")).toHaveTextContent(/of 1 chance, 2\.0 s per take$/);
+});
+
 test("home shows the streak and the weakest-type practice card", async () => {
   reply = fixtureStats();
   await act(async () => mockAuthState.setUser("me"));

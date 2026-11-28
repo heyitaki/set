@@ -7,7 +7,7 @@ import { useAccount } from "../account";
 import { LineChart } from "../components/LineChart";
 import { PracticeCard } from "../components/PracticeCard";
 import { localDate } from "../db";
-import { formatMs, MODE_INK, MODE_TITLES, typeName } from "../modes";
+import { formatMs, MODE_INK, MODE_TITLES, plural, typeName } from "../modes";
 import { type Stats, type TrendRow, useStats } from "../stats";
 import {
   ACTION_INK,
@@ -96,6 +96,7 @@ export default function StatsScreen() {
               ]}
             >
               <Text
+                numberOfLines={1}
                 style={[
                   typography.subheadline,
                   styles.note,
@@ -266,14 +267,25 @@ function TypeRow({ row: r }: { row: WeaknessRow }) {
     <ListRow
       testID={`weakness-${r.mask}`}
       title={`${typeName(r.mask)}${r.flagged ? " (weak)" : ""}`}
-      subtitle={
-        `Take rate ${pct(r.rate)} of ${r.opportunities} chances, ${secs(r.meanMs)} per take` +
-        (r.drillAccuracy !== null
-          ? `\nDrills ${pct(r.drillAccuracy)} correct, ${secs(r.drillMeanMs)} per answer`
-          : "")
-      }
+      subtitle={typeSubtitle(r)}
     />
   );
+}
+
+/** Each figure appears only once it has data, rather than as a "-" placeholder. */
+function typeSubtitle(r: WeaknessRow): string {
+  const lines = [];
+  if (r.opportunities > 0)
+    lines.push(
+      `Take rate ${pct(r.rate)} of ${plural(r.opportunities, "chance")}` +
+        (r.meanMs === null ? "" : `, ${secs(r.meanMs)} per take`),
+    );
+  if (r.drillAccuracy !== null)
+    lines.push(
+      `Drills ${pct(r.drillAccuracy)} correct` +
+        (r.drillMeanMs === null ? "" : `, ${secs(r.drillMeanMs)} per answer`),
+    );
+  return lines.join("\n");
 }
 
 function StatRow({ children, testID }: { children: string; testID?: string }) {
@@ -336,7 +348,7 @@ function Activity({ stats }: { stats: Stats }) {
   return (
     <View testID="stats-activity" style={styles.section}>
       <ListSection>
-        <StatRow>{`${total} ${total === 1 ? "game" : "games"} in the last year`}</StatRow>
+        <StatRow>{`${plural(total, "game")} in the last year`}</StatRow>
         <View style={styles.chart}>
           <Svg
             testID="activity-heatmap"
@@ -391,9 +403,11 @@ const styles = StyleSheet.create({
   },
   screen: { flexGrow: 1, paddingTop: space.lg },
   section: { gap: space.lg },
+  // flexGrow, not flex: 1. Each tab starts at its label's width and shares out the spare width,
+  // so "Multiplayer" fits on one line at iPhone SE width; equal widths wrapped it.
   tab: {
     borderRadius: radius.control,
-    flex: 1,
+    flexGrow: 1,
     minHeight: minTarget,
     padding: space.sm,
     justifyContent: "center",

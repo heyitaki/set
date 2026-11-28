@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import Animated, {
   Easing,
-  LinearTransition,
   ReduceMotion,
   interpolateColor,
   useAnimatedStyle,
@@ -38,10 +37,7 @@ function Capsule({ row, ink }: { row: Score; ink: Ink }) {
     color: interpolateColor(flash.value, [0, 1], [colors.label, "#FFFFFF"]),
   }));
   return (
-    <Animated.View
-      layout={reduce ? undefined : LinearTransition.duration(200)}
-      style={[styles.capsule, background]}
-    >
+    <Animated.View style={[styles.capsule, background]}>
       <Animated.Text
         testID={`score-${row.key}`}
         style={[typography.footnote, numeric, styles.label, foreground]}
@@ -61,7 +57,8 @@ export function Scoreboard({ rows }: { rows: Score[] }) {
       style={styles.scroll}
       contentContainerStyle={styles.row}
     >
-      {/* Each capsule flashes in its player's or team's lobby ink, fixed by join order. */}
+      {/* Each capsule flashes in its player's or team's lobby ink, fixed by join order.
+          Re-sorts jump without a layout animation: sliding capsules pass through each other. */}
       {rows
         .map((row, i) => ({ ink: (i % 3) as Ink, row }))
         .sort((a, b) => b.row.score - a.row.score)

@@ -362,7 +362,7 @@ See Layout. The close button returns to the previous screen, or to home when the
 
 ### Scoreboard
 
-A centered, horizontally scrolling row of fill capsules (Footnote 600, tabular, "Name score"), sorted by score. When a score rises, that capsule flashes to its player's or team's lobby ink with white text and fades back over 700ms; reordering animates.
+A centered, horizontally scrolling row of fill capsules (Footnote 600, tabular, "Name score"), sorted by score. When a score rises, that capsule flashes to its player's or team's lobby ink with white text and fades back over 700ms; a re-sort jumps without animation, since sliding capsules would pass through each other.
 
 ### Game Toast
 
@@ -386,7 +386,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 
 - **Select:** the selection ring appears instantly; the card does not move.
 - **Deal in:** every card of a board's first deal flips in at once (`FlipInEasyY`, rotateY 90 to 0 degrees over 200ms, ease-out cubic) and then stays still: no stagger, no spring. Cards that replace a take or fill out the board appear in place with no motion, under the take's ghosts.
-- **Reflow:** board, cards and score capsules use a 200ms linear layout transition.
+- **Reflow:** board and cards use a 200ms linear layout transition; score capsules re-sort without one.
 - **Set take (yours):** ghost copies of the three cards sit over the board, staggered 25ms; each springs from 1 to 1.04 (perceptual 40ms, settling in about 60ms, damping ratio 0.7) with the own-take glow, then shrinks to 0.6 over 140ms (ease-in quad) while fading out from 60ms over 140ms. Ghosts are removed after 260ms.
 - **Set take (another player's):** ghosts make the same swell without glow and fade; the player's name rises 12pt in a fill capsule and fades over 600ms.
 - **Miss:** the three cards shake horizontally (7, 7, 5, 5, 2pt, about 260ms), then the board dims to 35% over 120ms and returns at the lockout deadline.

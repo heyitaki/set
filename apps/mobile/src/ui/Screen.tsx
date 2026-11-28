@@ -37,6 +37,12 @@ export function Screen({
       {backdrop && <CardDrift />}
       <ScrollView
         automaticallyAdjustKeyboardInsets
+        // Every mounted ScrollView with keyboard insets handles every keyboard show and hide, even
+        // on a screen hidden under the stack, and RN's scrollTo then clamps the offset against
+        // contentInset, ignoring the safe-area inset that contentInsetAdjustmentBehavior adds. That
+        // reset Home's resting offset (minus the status bar) to 0, leaving it scrolled under the
+        // status bar after sign-in or friend search. On iOS this prop only skips that clamp.
+        scrollToOverflowEnabled
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
