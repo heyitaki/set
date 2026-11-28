@@ -170,6 +170,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
 
   return {
     board: g.deal.board,
+    deckLeft: g.deal.deck.length,
     elapsed,
     found: g.found,
     k: g.k,

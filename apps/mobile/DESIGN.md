@@ -154,11 +154,11 @@ components:
     height: "52px"
   input-search:
     backgroundColor: "{colors.fill}"
-  hud-home:
-    textColor: "{colors.secondary-label}"
-    size: "22px"
+  hud-back:
+    textColor: "{colors.label-ink}"
+    typography: "{typography.body}"
   score-column:
-    textColor: "the player's lobby ink"
+    textColor: "{colors.label-ink}"
     typography: "{typography.title2}"
   game-toast:
     backgroundColor: "{colors.fill}"
@@ -180,7 +180,7 @@ components:
 
 The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards fall behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.
 
-Density is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the home icon and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.
+Density is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the Back control and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.
 
 The app is light by default whatever the phone's own appearance; dark is a "Dark mode" switch under Theme in Settings (`appearance` in `src/settings.ts`, applied with `Appearance.setColorScheme` so native headers, switches and alerts follow it). Both modes stay first class: every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.
 
@@ -205,7 +205,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 - **Purple ink** (`ink-purple`, `ACTION_INK`; blue `#2f5bff` in Bold): friends, the daily, account and generic actions. "Play with friends", the daily screen and its leaderboard, sign-in, Challenge and Share buttons, the nav back chevron, the selected theme frame, the multiplayer stats tab.
 - **Green ink** (`ink-green`, `SOLO_INK`): solo play, progress and success. The Solo header and tiles, the Play and Play again buttons of solo modes, solo scores, the whole stats screen (its Stats button on home, sign-in prompt, Trends and Activity tabs, heatmap), filled found-set slots, drill "Yes".
 - **Red ink** (`ink-red`, `DRILL_INK`): drills, practice and misses. The Drills and practice headers and tiles, the Play buttons and scores of drills, the Weakness tab and overall take rate, the streak flame, the lockout ring and countdown, drill "No".
-- **All three, in turn:** the room code letters, lobby seats by join order, teams by number, and each player's score on the scoreboard (the same ink as their seat).
+- **All three, in turn:** lobby seats by join order and teams by number. The room code and the in-game scoreboard stay in label ink, so a game's color belongs to the cards.
 - `useAccents()` (`accentsFor` in `src/ui/accents.ts`) derives three versions of each ink. `.fill` is for surfaces under white text: the theme's ink, darkened in 4% steps toward black until white reaches 4.5:1 (Classic green becomes `#128441`; red and purple already pass). `.text` is for text, icons and strokes: darkened until it reaches 4.5:1 on both the page and a list cell in light mode, and lifted at least 35% toward white in dark mode. `.tint[ink]` is that ink washed solid into the grouped background (14% light, 24% dark) for tinted buttons and round icon buttons; it is opaque so backdrop cards never show through. `src/__tests__/accents.test.ts` holds every theme and scheme to these ratios.
 - Mode families map to inks in `MODE_INK` (`src/modes.ts`): solo green, drills red, daily purple.
 
@@ -280,10 +280,10 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 ### Game HUD layout
 
 - Game screens set `statusBarHidden` and hide the navigation header; the HUD replaces both.
-- **Ears (Dynamic Island phones, top inset 59pt or more):** the HUD lives in the top inset, so the board starts right under it. The island is 125pt wide on every island iPhone and its center sits 29.7pt above the top safe inset (measured: 59pt inset on iPhone 16, 62pt on 17 Pro and Pro Max, 68pt on Air). Each ear is `(screen width - 126) / 2` wide; the home icon is centered in the left ear and the readouts in the right one, both centered vertically on the island, which keeps them clear of the screen's corner curves.
+- **Ears (Dynamic Island phones, top inset 59pt or more):** the HUD lives in the top inset, so the board starts right under it. The island is 125pt wide on every island iPhone and its center sits 29.7pt above the top safe inset (measured: 59pt inset on iPhone 16, 62pt on 17 Pro and Pro Max, 68pt on Air). Each ear is `(screen width - 126) / 2` wide; the Back control is centered in the left ear and the readouts in the right one, both centered vertically on the island, which keeps them clear of the screen's corner curves.
 - **Bar (notch and home-button phones):** a 44pt row right under the top safe inset (at least 8pt from the top on a home-button phone, whose inset is zero with the status bar hidden), its sides lined up with the board's edges. Notch ears are too short for the two-line readout, and on the older, wider notches its top corner would reach the screen's curve.
-- **Home icon:** the `house` symbol at 22pt in secondary label, no background, a 44pt target, 40% opacity while pressed; accessibility label "Leave game". It returns to the previous screen, or home when there is none.
-- **Readouts:** the clock (Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, secondary label, tabular, shrinks to 80%), centered in an ear or right-aligned in the bar. Both cap Dynamic Type at 1.3 and stay on one line. Trials show the sets taken, find-all the sets found and drills the round; full deck shows the clock alone, with no cards-left count, since the game ends on its own when the deck runs out. Solo modes pass their clock and drills count from mount. Room games show no clock, since a rejoin would restart a local one.
+- **Back control:** an iOS back button, the `chevron.left` symbol (17pt, semibold) beside "Back" in Body, both in label ink, no background, a 44pt-tall target at least 44pt wide, 40% opacity while pressed, Dynamic Type capped at 1.3; accessibility label "Leave game". It returns to the previous screen, or home when there is none. About 60pt wide, it fits the narrowest island ear (133pt on a 393pt screen) with room on both sides.
+- **Readouts:** the clock (whole seconds, `m:ss` or `h:mm:ss` from `formatClock`; a trial's countdown rounds up so it opens on 1:00 and ends on 0:00; Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, secondary label, tabular, shrinks to 80%), centered in an ear or right-aligned in the bar. Both cap Dynamic Type at 1.3 and stay on one line. Trials show the sets taken, find-all the sets found and drills the round. Full deck (and the daily) shows the cards left in the deck as the `rectangle.portrait.on.rectangle.portrait` glyph beside the number, no word (accessibility label "N cards left"). Solo modes pass their clock and drills count from mount. Room games show no clock, since a rejoin would restart a local one, so their cards-left count takes the clock's place and style.
 - **Below the HUD:** a room puts the Scoreboard row next, then a centered toast slot, then the board. A solo `notice` toast floats 8pt under the HUD with 12pt side insets and passes touches through. Find-all adds the FoundSets strip under the board.
 
 ### Named Rules
@@ -342,7 +342,7 @@ SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted la
 
 ### Logo
 
-`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): Spotter, a capsule in the theme's green ink with eyes in the card white and a face in the theme text ink, leaning 6 degrees and cropped flat at the bottom so it peeks over whatever it sits on. It has no backdrop, so it reads on the light and dark grouped backgrounds alike. It sits beside the home title, above the sign-in title (64pt) and in the Settings footer with the version. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic colors on a 15% tint of the green.
+`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): Spotter, a capsule in the theme's green ink with eyes in the card white and a face in the theme text ink, leaning 6 degrees and cropped flat at the bottom so it peeks over whatever it sits on; its box is centered on the lean, so neither side is cropped. It has no backdrop, so it reads on the light and dark grouped backgrounds alike. It sits beside the home title, above the sign-in title (64pt) and in the Settings footer with the version. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic colors on a 15% tint of the green.
 
 ### Navigation
 
@@ -354,7 +354,7 @@ See Layout.
 
 ### Scoreboard
 
-Information, never controls: no backgrounds or capsules. Three looks are built behind `SCOREBOARD_STYLE` in `src/components/Scoreboard.tsx` while one is picked: **columns** (each player's score as a Title 2 numeral in their lobby ink under a Caption 1 600 name in secondary label, popping 25% larger and settling over 700ms when it rises), **ledger** (one Subheadline line of names in secondary label and Headline scores in label, the leader's name and score in their ink at 600, a rising score flashing its ink), and **ears** (no row: the room HUD's right ear shows "You n" over the race, such as "maya leads by 2"). The row forms are centered, scroll horizontally, and sort by score; a re-sort jumps without animation, since sliding entries would pass through each other.
+Information, never controls: no backgrounds, capsules or player colors, so the eye stays on the board. Each player's score is a Title 2 numeral in label ink under a Caption 1 600 name in secondary label; the leader's score is bold (700) and the rest regular (400). A rising score pops 25% larger and settles over 700ms. The row is centered, scrolls horizontally, and sorts by score; a re-sort jumps without animation, since sliding entries would pass through each other.
 
 ### Game Toast
 

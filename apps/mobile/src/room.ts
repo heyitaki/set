@@ -24,6 +24,7 @@ const TOAST_MS = 1500;
 
 interface RoomView {
   board: number[];
+  deckLeft: number;
   /** A terminal close's message; the socket is done. */
   error: string | null;
   gameOver: GameOver | null;
@@ -47,6 +48,7 @@ interface RoomView {
 
 const initial = (): RoomView => ({
   board: [],
+  deckLeft: 0,
   error: null,
   gameOver: null,
   host: null,
@@ -146,6 +148,7 @@ export function useRoom(code: string, uid: string) {
         r.pending = null;
         pendingCards.current = [];
         r.board = m.board;
+        r.deckLeft = m.deck_left;
         r.host = m.host;
         r.phase = m.phase;
         r.reconnecting = false;
@@ -187,6 +190,7 @@ export function useRoom(code: string, uid: string) {
           // Req 20: a taken card in the selection clears the whole selection.
           if (r.selected.some((c) => m.cards.includes(c))) r.selected = [];
           r.board = m.board;
+          r.deckLeft = m.deck_left;
           r.scores = m.scores;
           return;
       }

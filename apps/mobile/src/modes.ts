@@ -81,7 +81,15 @@ export const MODE_INK: Record<Mode, Ink> = {
 const isTimed = (mode: Mode) => mode === "full" || mode === "findall" || mode === "daily";
 const isTrial = (mode: Mode) => mode === "trial60" || mode === "trial180";
 
-/** `m:ss.t` for a duration in ms. */
+/** The in-game clock: `m:ss`, or `h:mm:ss` from an hour, for whole seconds. */
+export function formatClock(seconds: number): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds / 60) % 60;
+  return h > 0 ? `${h}:${pad(m)}:${pad(seconds % 60)}` : `${m}:${pad(seconds % 60)}`;
+}
+
+/** `m:ss.t` for a duration in ms: results, stats and leaderboards. */
 export function formatMs(ms: number): string {
   const tenths = Math.floor(ms / 100);
   const s = Math.floor(tenths / 10);

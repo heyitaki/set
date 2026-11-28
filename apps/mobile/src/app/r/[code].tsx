@@ -9,7 +9,7 @@ import { FriendPicker, sentTo } from "../../components/FriendPicker";
 import { GameHud } from "../../components/GameHud";
 import { GameSurface } from "../../components/GameSurface";
 import { GameToast } from "../../components/GameToast";
-import { SCOREBOARD_STYLE, Scoreboard, earScore } from "../../components/Scoreboard";
+import { Scoreboard } from "../../components/Scoreboard";
 import { roomUrl } from "../../links";
 import { formatMs, plural, typeName } from "../../modes";
 import { type GameOver, type PublicSeat, useRoom } from "../../room";
@@ -181,13 +181,11 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
         )
       }
     >
-      <Text testID="room-code" style={[typography.largeTitle, numeric, styles.code]}>
-        {/* The code is dealt across the three inks, one letter each in turn. */}
-        {[...code].map((ch, i) => (
-          <Text key={i} style={{ color: accents.text[i % 3] }}>
-            {ch}
-          </Text>
-        ))}
+      <Text
+        testID="room-code"
+        style={[typography.largeTitle, numeric, styles.code, { color: colors.label }]}
+      >
+        {code}
       </Text>
       <View style={styles.actions}>
         <Button
@@ -289,12 +287,10 @@ function Game({ room, uid }: { room: RoomApi; uid: string }) {
         label: s.uid === uid ? "You" : s.username,
         score: room.scores[s.uid] ?? 0,
       }));
-  const mine = room.teams ? `team-${room.teams.findIndex((t) => t.includes(uid))}` : uid;
-  const ear = SCOREBOARD_STYLE === "ears" ? earScore(scoreRows, mine) : null;
   return (
     <GameSurface>
-      {ear ? <GameHud clock={ear.you} status={ear.race} /> : <GameHud clock={null} />}
-      {!ear && <Scoreboard rows={scoreRows} />}
+      <GameHud clock={null} deckLeft={room.deckLeft} />
+      <Scoreboard rows={scoreRows} />
       <View pointerEvents="box-none" style={styles.gameMessages}>
         {room.reconnecting && <GameToast text="Reconnecting…" testID="reconnecting" busy />}
         {room.toast && <GameToast text={room.toast} testID="toast" />}

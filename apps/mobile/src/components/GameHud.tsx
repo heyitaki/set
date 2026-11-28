@@ -3,16 +3,18 @@ import { type ReactNode, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { preloadFeedback } from "../feedback";
-import { formatMs } from "../modes";
+import { formatClock } from "../modes";
 import { Icon, numeric, space, typography, useColors } from "../ui";
 import { BoardWidthContext } from "./GameSurface";
 
 type Props = {
-  /** Omitted: the clock stands alone (or, with no clock, the home icon). */
+  /** Omitted: the clock stands alone (or, with no clock, the Back control). */
   status?: string;
   statusTestID?: string;
   /** Omitted: a local clock from mount (drills). Null: no clock (a rejoined room game would restart it). */
   clock?: string | null;
+  /** Cards left in the deck: a card-stack glyph and the number, no word. */
+  deckLeft?: number;
   notice?: ReactNode;
 };
 
@@ -26,10 +28,14 @@ const readout = {
 function Clock({ value, align }: { value?: string; align: "center" | "right" }) {
   const colors = useColors();
   const [start] = useState(() => performance.now());
+  // Whole seconds, so the 100ms tick re-renders only when the readout changes.
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (value !== undefined) return;
-    const timer = setInterval(() => setElapsed(performance.now() - start), 100);
+    const timer = setInterval(
+      () => setElapsed(Math.floor((performance.now() - start) / 1000)),
+      100,
+    );
     return () => clearInterval(timer);
   }, [start, value]);
   return (
@@ -38,12 +44,12 @@ function Clock({ value, align }: { value?: string; align: "center" | "right" }) 
       {...readout}
       style={[styles.clock, numeric, { color: colors.label, textAlign: align }]}
     >
-      {value ?? formatMs(elapsed)}
+      {value ?? formatClock(elapsed)}
     </Text>
   );
 }
 
-export function GameHud({ status, statusTestID = "game-status", clock, notice }: Props) {
+export function GameHud({ status, statusTestID = "game-status", clock, deckLeft, notice }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -51,7 +57,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
   const hudInset = boardWidth === undefined ? space.md : (width - boardWidth) / 2;
   useEffect(preloadFeedback, []);
 
-  // Island phones put the HUD in the ears: the home icon centered between the left screen edge
+  // Island phones put the HUD in the ears: the Back control centered between the left screen edge
   // and the island, the readouts likewise on the right, both centered on the island's height.
   // Elsewhere it is a bar right under the top safe inset: notch ears are too short for the
   // two-line readout, whose top corner would reach the screen's curve on the older, wider
@@ -70,6 +76,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
     ? { right: 0, width: ear, paddingHorizontal: space.sm, alignItems: "center" as const }
     : { right: hudInset, maxWidth: width / 2, alignItems: "flex-end" as const };
   const align = island ? "center" : "right";
+  const counter = clock === null ? colors.label : colors.secondaryLabel;
 
   return (
     <View style={{ height, zIndex: 2 }}>
@@ -77,15 +84,23 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Leave game"
-          hitSlop={(BAR - HOME) / 2}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-          style={({ pressed }) => [styles.home, { opacity: pressed ? 0.4 : 1 }]}
+          style={({ pressed }) => [styles.back, { opacity: pressed ? 0.4 : 1 }]}
         >
-          <Icon name="house" size={22} color={colors.secondaryLabel} maxFontSizeMultiplier={1.3} />
+          <Icon
+            name="chevron.left"
+            size={17}
+            weight="semibold"
+            color={colors.label}
+            maxFontSizeMultiplier={1.3}
+          />
+          <Text maxFontSizeMultiplier={1.3} style={[typography.body, { color: colors.label }]}>
+            Back
+          </Text>
         </Pressable>
       </View>
       {/* The clock over the counter; without a clock the counter takes its place and style. */}
-      {(clock !== null || status !== undefined) && (
+      {(clock !== null || status !== undefined || deckLeft !== undefined) && (
         <View style={[styles.slot, { top }, rightSlot]}>
           {clock !== null && <Clock value={clock} align={align} />}
           {status !== undefined && (
@@ -96,11 +111,28 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
               style={[
                 clock === null ? styles.clock : styles.status,
                 numeric,
-                { color: clock === null ? colors.label : colors.secondaryLabel, textAlign: align },
+                { color: counter, textAlign: align },
               ]}
             >
               {status}
             </Text>
+          )}
+          {deckLeft !== undefined && (
+            <View accessible accessibilityLabel={`${deckLeft} cards left`} style={styles.deck}>
+              <Icon
+                name="rectangle.portrait.on.rectangle.portrait"
+                size={clock === null ? 15 : 12}
+                color={counter}
+                maxFontSizeMultiplier={1.3}
+              />
+              <Text
+                testID="deck-left"
+                {...readout}
+                style={[clock === null ? styles.clock : styles.status, numeric, { color: counter }]}
+              >
+                {deckLeft}
+              </Text>
+            </View>
           )}
         </View>
       )}
@@ -121,15 +153,15 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
 const ISLAND_WIDTH = 126;
 const ISLAND_CENTER_ABOVE_INSET = 29.7;
 const ISLAND_INSET = 59;
-/** The home glyph's box, with hit slop to a 44pt target. */
-const HOME = 24;
-/** The HUD row's height: the home icon's 44pt target, so its hit slop stays off the board. */
+/** The HUD row's height: the Back control's 44pt target. */
 const BAR = 44;
 
 const styles = StyleSheet.create({
   // Tight leading keeps the two-line stack within the island's height and the bar.
   clock: { ...typography.headline, lineHeight: 20 },
-  home: { width: HOME, height: HOME, alignItems: "center", justifyContent: "center" },
+  deck: { flexDirection: "row", alignItems: "center", gap: 3 },
+  // The chevron and "Back" read as one iOS back button; the 44pt row is the whole hit target.
+  back: { height: BAR, minWidth: BAR, flexDirection: "row", alignItems: "center", gap: 3 },
   notice: {
     position: "absolute",
     left: space.md,

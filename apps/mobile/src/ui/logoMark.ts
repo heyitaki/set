@@ -10,8 +10,12 @@ const TOP = 8;
 const W = 60;
 const BASE = TOP + 100;
 
-/** The header and in-app box: the character's head and shoulders. Width over height is MARK_ASPECT. */
-export const MARK_BOX = "16 2 68 74";
+/**
+ * The header and in-app box: the character's head and shoulders. Width over height is MARK_ASPECT.
+ * The lean carries the capsule's left edge out to x = 12.7 and its right edge to 76.8 at the box
+ * bottom, so the box starts at 10.7 to give both sides the same 2-unit margin.
+ */
+export const MARK_BOX = "10.7 2 68 74";
 export const MARK_ASPECT = 68 / 74;
 /** The app icon's square: the character centred, its head in the upper middle. */
 export const ICON_BOX = "-15.4 -30.3 130.7 130.7";
