@@ -1,8 +1,8 @@
 import "../crypto";
 import "../websocket-events";
 import { HotUpdater } from "@hot-updater/react-native";
-import { router, Stack, usePathname } from "expo-router";
-import { useEffect } from "react";
+import { DefaultTheme, router, Stack, ThemeProvider, usePathname } from "expo-router";
+import { useEffect, useMemo } from "react";
 import { startAccount, useAccount } from "../account";
 import { track } from "../analytics";
 import { APP_NAME, HOT_UPDATER_API_KEY, HOT_UPDATER_URL } from "../config";
@@ -11,6 +11,10 @@ import { applyAppearance } from "../settings";
 import { ACTION_INK, DARK, useAccents, useColors } from "../ui";
 
 applyAppearance();
+
+// Screens with the falling-card backdrop: a clear bar lets the cards pass behind it from the top of
+// the screen. Content still starts below it, unlike with headerTransparent.
+const CLEAR_HEADER = ["daily", "play", "r/[code]", "results/[id]", "start/[mode]"];
 
 function RootLayout() {
   const colors = useColors();
@@ -25,27 +29,45 @@ function RootLayout() {
     if (account?.username === null && pathname !== "/username") router.push("/username");
   }, [account?.username, pathname]);
 
-  return (
-    <Stack
-      screenOptions={{
-        // View-controller status bars belong to the native stack, including restoration after games.
-        statusBarHidden: false,
-        statusBarStyle: colors === DARK ? "light" : "dark",
+  // The background fills every screen and, below iOS 26, the strip behind a clear header.
+  const theme = useMemo(
+    () => ({
+      ...DefaultTheme,
+      dark: colors === DARK,
+      colors: { ...DefaultTheme.colors, background: colors.groupedBackground },
+    }),
+    [colors],
+  );
 
-        // Keep iOS 26 Liquid Glass headers opaque so content stays below the navigation bar.
-        headerTransparent: false,
-        headerShadowVisible: false,
-        headerLargeTitleShadowVisible: false,
-        headerBackButtonDisplayMode: "minimal",
-        headerStyle: { backgroundColor: colors.groupedBackground },
-        headerTintColor: tint,
-        headerTitleStyle: { color: colors.label },
-        contentStyle: { backgroundColor: colors.groupedBackground },
-      }}
-    >
-      {/* Home draws its own header row; the title names it in other screens' back buttons. */}
-      <Stack.Screen name="index" options={{ headerShown: false, title: APP_NAME }} />
-    </Stack>
+  return (
+    <ThemeProvider value={theme}>
+      <Stack
+        screenOptions={{
+          // View-controller status bars belong to the native stack, including restoration after games.
+          statusBarHidden: false,
+          statusBarStyle: colors === DARK ? "light" : "dark",
+
+          // Keep content below the navigation bar, not under iOS 26 Liquid Glass.
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerLargeTitleShadowVisible: false,
+          headerBackButtonDisplayMode: "minimal",
+          headerStyle: { backgroundColor: colors.groupedBackground },
+          headerTintColor: tint,
+          headerTitleStyle: { color: colors.label },
+        }}
+      >
+        {/* Home draws its own header row; the title names it in other screens' back buttons. */}
+        <Stack.Screen name="index" options={{ headerShown: false, title: APP_NAME }} />
+        {CLEAR_HEADER.map((name) => (
+          <Stack.Screen
+            key={name}
+            name={name}
+            options={{ headerStyle: { backgroundColor: "transparent" } }}
+          />
+        ))}
+      </Stack>
+    </ThemeProvider>
   );
 }
 

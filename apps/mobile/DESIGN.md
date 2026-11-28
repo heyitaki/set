@@ -279,7 +279,7 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 - **Hero tile.** Start, Daily and Play with friends open with a 72pt ink tile of the mode's symbol above the title; the stats empty states use a 64pt tile.
 - **Charts.** `LineChart` plots against real dates: three to five round y ticks that carry their unit ("3:00", "12 sets", "80%"), local dates on the x axis (last, plus first and middle when they fit, each date once), a dot per point up to 24 points, and a legend when there are two lines. Each stats chart has a plain title with "Lower/Higher is better" and a "Best ever / Last played" caption. The activity heatmap scrolls sideways (13pt cells, ending at today) with month and weekday labels and a None to 4+ games scale.
 - **Dates and times.** Only through `src/dates.ts`: the device's time zone and locale, "Aug 12", with the year only outside the current one ("Aug 12, 2025"), times as the locale writes them. Never ISO strings or UTC, even for the UTC daily (its screen shows today's local date and when the next puzzle starts, "today at 4:00 PM").
-- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: seven faint cards in the inks (14% opacity light, 16% dark, low enough that text over them stays readable) with their symbol punched out, falling on a loop from above the top to below the bottom. Every fall takes a fresh random column anywhere across the width (a hash of the card and the fall count, salted per mount), changing only while the card is out of view. Each fall takes 16 to 29 seconds while the card turns 22 to 56 degrees; four of the seven make one 3D flip on the way down that briefly shows a plain ink back. Sizes, speeds and starting points are staggered by hand so the cards never line up. The cards stop where they are under Reduce Motion and while another screen covers their own. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
+- **Backdrop.** `Screen backdrop` draws `CardDrift` behind home, start, daily, play, results and the room lobby: faint cards in the inks (14% opacity light, 16% dark, low enough that text over them stays readable) with their symbol punched out, falling on a loop from above the window's top edge to below its bottom edge. It always spans the whole window: routes with a header and a backdrop are in `CLEAR_HEADER` (`app/_layout.tsx`), which clears the bar so cards pass behind it while content still starts below it. One of the nine cards enters every 3.3 seconds, so six or seven show at any moment. Every fall takes a fresh column anywhere across the width, apart from the card before it and changing only while the card is out of view. Each fall takes 16 to 29 seconds while the card turns 22 to 56 degrees; five of the nine make one 3D flip on the way down that briefly shows a plain ink back. Every backdrop reads one clock, so a pushed screen carries on the same cards; the clock stops under Reduce Motion, while no backdrop screen is on top (as in games) and in the background, and picks up where it stopped. Dense list and form screens (settings, stats, friends, sign-in) and game screens have none.
 - **Board.** 12pt side margins, 10pt gap between cards, cards are portrait at 1:1.55 (width to height). The layout tries 3 to 7 columns, reserves at least four rows, and picks the column count that gives the largest card; a phone with 12 cards lands on 3 by 4. The board centers in the space left by the HUD and any strip below it.
 
 ### Game HUD layout
@@ -297,7 +297,7 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 
 ## Elevation & Depth
 
-The chrome is flat. Depth comes from tonal layering (grouped cells on the grouped background, fill capsules on either) and the native opaque navigation header, which explicitly keeps shadows and Liquid Glass transparency off so content stays below it.
+The chrome is flat. Depth comes from tonal layering (grouped cells on the grouped background, fill capsules on either) and the native navigation header (opaque, or clear on backdrop screens), which explicitly keeps shadows and Liquid Glass transparency off so content stays below it.
 
 ### Shadow Vocabulary
 
@@ -351,7 +351,7 @@ SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted la
 
 ### Navigation
 
-Native stack. Opaque header on the grouped background, no shadow, minimal back button (chevron only), action-ink tint. Home draws its own header row; Settings, Stats and Friends use large titles.
+Native stack. Opaque header on the grouped background (clear on backdrop screens), no shadow, minimal back button (chevron only), action-ink tint. Home draws its own header row; Settings, Stats and Friends use large titles.
 
 ### Game HUD
 

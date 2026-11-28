@@ -164,7 +164,8 @@ function Lobby({ code, room, uid }: { code: string; room: RoomApi; uid: string }
 
   return (
     <Screen
-      backdrop
+      // The post-game overlay starts below the header, so cards would still show behind that.
+      backdrop={!room.gameOver}
       contentContainerStyle={styles.lobby}
       footer={
         isHost ? (
@@ -458,7 +459,8 @@ const styles = StyleSheet.create({
     gap: space.sm,
     marginHorizontal: space.lg,
   },
-  banner: { padding: space.sm, textAlign: "center" },
+  // Above the lobby's backdrop, which reaches up behind it.
+  banner: { padding: space.sm, textAlign: "center", zIndex: 1 },
   cards: { flexDirection: "row", gap: space.xs },
   center: {
     flexGrow: 1,
@@ -473,7 +475,8 @@ const styles = StyleSheet.create({
   heading: { textAlign: "center", marginHorizontal: space.lg },
   lobby: { paddingTop: space.xxl, gap: space.xl },
   player: { flex: 1 },
-  postGame: { ...StyleSheet.absoluteFill },
+  // zIndex: over the banner.
+  postGame: { ...StyleSheet.absoluteFill, zIndex: 1 },
   rank: { width: 32 },
   rating: { flexShrink: 1, textAlign: "right" },
   standing: {
