@@ -20,6 +20,7 @@ import { LockoutOverlay } from "./LockoutOverlay";
 import { type Take, type TakeSnapshot, TakeGhosts } from "./TakeGhosts";
 
 const GAP = 10;
+const rowWidth = (cols: number, cardW: number) => cols * cardW + (cols - 1) * GAP;
 
 /**
  * Choose 3-7 columns for the largest portrait cards, reserving at least four rows.
@@ -77,7 +78,7 @@ export function Board({
   const cols = layout.cols;
   // Cards sit a pixel under the exact fit, so the row below still fits the area with its spare.
   const cardW = (Math.floor(layout.cardW * PixelRatio.get()) - 1) / PixelRatio.get();
-  const boardWidth = cols * cardW + (cols - 1) * GAP;
+  const boardWidth = rowWidth(cols, cardW);
   // Cards that fill the row exactly can round past it in Yoga's float math and wrap the last card
   // to the next line, so the row gets one spare pixel. The margin takes it back, so the cards
   // still center where the take ghosts are drawn.
@@ -110,7 +111,7 @@ export function Board({
   useLayoutEffect(() => {
     const prev = previous.current;
     if (lastTake && lastTake.n !== prev.n) {
-      const width = prev.cols * prev.cardW + (prev.cols - 1) * GAP;
+      const width = rowWidth(prev.cols, prev.cardW);
       const rows = Math.ceil(prev.cards.length / prev.cols);
       const height = rows * prev.cardW * CARD_RATIO + (rows - 1) * GAP;
       const slots = lastTake.cards.flatMap((id) => {

@@ -7,7 +7,7 @@ import {
   thirdCardRounds,
 } from "@set/core";
 import { startTransition, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { PixelRatio, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   ReduceMotion,
   useReducedMotion,
@@ -134,6 +134,7 @@ function DrillBoard({
     }
   }
   const boardWidth = cols * width + (cols - 1) * 10;
+  const spare = 1 / PixelRatio.get();
   useLayoutEffect(() => {
     setBoardWidth?.(boardWidth);
   }, [boardWidth, setBoardWidth]);
@@ -170,7 +171,8 @@ function DrillBoard({
         {cards.options && (
           <View
             testID={displayOnly ? undefined : "drill-options"}
-            style={[styles.options, { width: cols * width + (cols - 1) * 10 }]}
+            // A spare pixel, taken back by the margin: cards that fill the row exactly can wrap.
+            style={[styles.options, { width: boardWidth + spare, marginRight: -spare }]}
           >
             {cards.options.map((id) => card(id, true))}
           </View>

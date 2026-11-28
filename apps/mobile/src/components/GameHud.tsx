@@ -63,7 +63,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
   // two-line readout, whose top corner would reach the screen's curve on the older, wider
   // notches; a home-button phone reports a zero inset with the status bar hidden, so it keeps
   // a margin there.
-  const island = insets.top >= ISLAND_INSET;
+  const island = insets.top >= ISLAND_INSET && width >= ISLAND_MIN_WIDTH;
   const ear = (width - ISLAND_WIDTH) / 2;
   const top = island
     ? insets.top - ISLAND_CENTER_ABOVE_INSET - minTarget / 2
@@ -77,7 +77,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
     : { right: hudInset, maxWidth: width / 2, alignItems: "flex-end" as const };
   const align = island ? "center" : "right";
   const alone = clock === null;
-  const counterColor = alone ? colors.label : colors.secondaryLabel;
+  const counterColor = alone ? colors.label : colors.hudSecondaryLabel;
   const counter = [alone ? styles.clock : styles.status, numeric, { color: counterColor }];
 
   return (
@@ -109,12 +109,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
       <View testID="hud-readout-slot" style={[styles.slot, { top }, rightSlot]}>
         {clock !== null && <Clock value={clock} align={align} />}
         {status !== undefined && (
-          <Text
-            testID={statusTestID}
-            {...readout}
-            minimumFontScale={0.8}
-            style={[counter, { textAlign: align }]}
-          >
+          <Text testID={statusTestID} {...readout} style={[counter, { textAlign: align }]}>
             {status}
           </Text>
         )}
@@ -154,6 +149,11 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
 const ISLAND_WIDTH = 126;
 const ISLAND_CENTER_ABOVE_INSET = 29.7;
 const ISLAND_INSET = 59;
+/**
+ * The narrowest island phones are 393pt wide. Display Zoom shrinks the Air to about 375pt with an
+ * inset still past 59pt, where the measurements above no longer hold, so it gets the bar.
+ */
+const ISLAND_MIN_WIDTH = 390;
 
 const styles = StyleSheet.create({
   // Tight leading keeps the two-line stack within the island's height at the default text size.

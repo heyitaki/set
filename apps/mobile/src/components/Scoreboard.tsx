@@ -50,7 +50,7 @@ function Column({ row, leads }: { row: Score; leads: boolean }) {
       testID={`score-${row.key}`}
       style={styles.column}
     >
-      <Text maxFontSizeMultiplier={1.3} style={[styles.name, { color: colors.secondaryLabel }]}>
+      <Text maxFontSizeMultiplier={1.3} style={[styles.name, { color: colors.hudSecondaryLabel }]}>
         {row.label}
       </Text>
       <Animated.Text

@@ -21,4 +21,5 @@ test("the in-game clock shows whole seconds, with hours once it runs that long",
   expect(formatClock(65)).toBe("1:05");
   expect(formatClock(3599)).toBe("59:59");
   expect(formatClock(3661)).toBe("1:01:01");
+  expect(formatClock(65.9)).toBe("1:05");
 });

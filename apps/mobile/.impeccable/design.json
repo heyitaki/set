@@ -57,6 +57,14 @@
         "darkPair": "secondary-label-dark",
         "sourceKeys": ["secondaryLabel"]
       },
+      "hud-secondary-label": {
+        "role": "neutral",
+        "displayName": "HUD Secondary Label",
+        "canonical": "#6A6A70",
+        "scheme": "light",
+        "darkPair": "hud-secondary-label-dark",
+        "sourceKeys": ["hudSecondaryLabel"]
+      },
       "tertiary-label": {
         "role": "neutral",
         "displayName": "Tertiary Label",
@@ -139,6 +147,13 @@
         "canonical": "rgba(235, 235, 245, 0.6)",
         "scheme": "dark",
         "sourceKeys": ["secondaryLabel"]
+      },
+      "hud-secondary-label-dark": {
+        "role": "neutral",
+        "displayName": "HUD Secondary Label (dark)",
+        "canonical": "#8D8D93",
+        "scheme": "dark",
+        "sourceKeys": ["hudSecondaryLabel"]
       },
       "tertiary-label-dark": {
         "role": "neutral",
@@ -301,7 +316,7 @@
       },
       {
         "name": "haptic-set",
-        "value": "set.wav, then impact Medium, Heavy at 45ms, Heavy at 90ms",
+        "value": "set.wav with impact Heavy plus notification Success",
         "purpose": "A set taken or a correct drill answer."
       },
       {
@@ -381,7 +396,7 @@
       "name": "Scoreboard",
       "kind": "chip",
       "refersTo": "score-column",
-      "description": "Room scores as information, not controls, and in plain text colors so the cards keep the color: each score a big numeral in label ink under the name in secondary label, leaders' bold and the rest regular, sorted by score; a rising numeral pops and settles over 700ms.",
+      "description": "Room scores as information, not controls, and in plain text colors so the cards keep the color: each score a big numeral in label ink under the name in HUD secondary label, leaders' bold and the rest regular, sorted by score; a rising numeral pops and settles over 700ms.",
       "html": "<div class=\"ds-scores\"><span class=\"ds-score\"><span class=\"ds-score-name\">You</span><span class=\"ds-score-n ds-score-lead\">4</span></span><span class=\"ds-score\"><span class=\"ds-score-name\">maya</span><span class=\"ds-score-n\">3</span></span><span class=\"ds-score\"><span class=\"ds-score-name\">theo</span><span class=\"ds-score-n\">1</span></span></div>",
       "css": ".ds-scores { display: flex; justify-content: center; gap: 20px; padding: 4px 12px; font-family: -apple-system, system-ui, sans-serif; } .ds-score { display: flex; flex-direction: column; align-items: center; } .ds-score-name { font: 600 12px/16px -apple-system, system-ui, sans-serif; color: rgba(60, 60, 67, 0.6); } .ds-score-n { font: 400 22px/28px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #000000; } .ds-score-lead { font-weight: 700; } @media (prefers-color-scheme: dark) { .ds-score-name { color: rgba(235, 235, 245, 0.6); } .ds-score-n { color: #FFFFFF; } }"
     },

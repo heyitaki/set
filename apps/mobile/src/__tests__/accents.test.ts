@@ -22,3 +22,8 @@ test.each(THEMES.flatMap((t) => [false, true].map((dark) => [t.id, dark] as cons
 test("an ink that already passes is left as the theme defines it", () => {
   expect(accentsFor("classic", false).fill[2]).toBe("#6b2aa0");
 });
+
+test("small gray in-game text reaches 4.5:1 on the game surface", () => {
+  for (const s of [LIGHT, DARK])
+    expect(contrast(s.hudSecondaryLabel, s.groupedBackground)).toBeGreaterThanOrEqual(4.5);
+});

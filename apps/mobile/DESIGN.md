@@ -8,6 +8,7 @@ colors:
   grouped-background: "#F2F2F7"
   grouped-cell: "#FFFFFF"
   secondary-label: "rgba(60, 60, 67, 0.6)"
+  hud-secondary-label: "#6A6A70"
   tertiary-label: "rgba(60, 60, 67, 0.3)"
   separator: "#C6C6C8"
   fill: "rgba(120, 120, 128, 0.16)"
@@ -19,6 +20,7 @@ colors:
   grouped-background-dark: "#000000"
   grouped-cell-dark: "#1C1C1E"
   secondary-label-dark: "rgba(235, 235, 245, 0.6)"
+  hud-secondary-label-dark: "#8D8D93"
   tertiary-label-dark: "rgba(235, 235, 245, 0.3)"
   separator-dark: "#38383A"
   fill-dark: "rgba(120, 120, 128, 0.32)"
@@ -219,8 +221,9 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 - **Background** (`background`, `background-dark`): plain screens (`Screen plain`).
 - **Grouped Background** (`grouped-background`, `grouped-background-dark`): the default screen color, the navigation header, and the game surface behind the board.
 - **Grouped Cell** (`grouped-cell`, `grouped-cell-dark`): list sections and text inputs sitting on the grouped background.
-- **Secondary Label** (`secondary-label`, `secondary-label-dark`): subtitles, row values, section headers and footers, list row icons, placeholders, the HUD status text.
-- **Tertiary Label** (`tertiary-label`, `tertiary-label-dark`): row chevrons only.
+- **Secondary Label** (`secondary-label`, `secondary-label-dark`): subtitles, row values, section headers and footers, list row icons, placeholders.
+- **HUD Secondary Label** (`hud-secondary-label`, `hud-secondary-label-dark`): small gray text in a game (the HUD counter, scoreboard names). A gray that reaches 4.5:1 on the grouped background, which Secondary Label misses in light mode.
+- **Tertiary Label** (`tertiary-label`, `tertiary-label-dark`): row chevrons, the room code placeholder, unselected circles in the friend picker.
 - **Separator** (`separator`, `separator-dark`): hairline row dividers, the lockout ring track, found-set slot outlines.
 - **Fill** (`fill`, `fill-dark`): search fields, segmented-control tracks, toasts, the player-name label on another player's take.
 - **Tertiary Fill** (`tertiary-fill`, `tertiary-fill-dark`): the pressed state of a tappable list row.
@@ -285,7 +288,7 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 - **Ears (Dynamic Island phones, top inset 59pt or more):** the HUD lives in the top inset, so the board starts right under it. The island is 125.3pt wide on every island iPhone (126 in the code) and its center sits 29.7pt above the top safe inset (measured: 59pt inset on iPhone 16, 62pt on 17 Pro and Pro Max, 68pt on Air). Each ear is `(screen width - 126) / 2` wide; the Back control is centered in the left ear and the readouts in the right one, both centered vertically on the island, which keeps them clear of the screen's corner curves.
 - **Bar (notch and home-button phones):** a 44pt row right under the top safe inset (at least 8pt from the top on a home-button phone, whose inset is zero with the status bar hidden), its sides lined up with the board's edges. Notch ears are too short for the two-line readout, and on the older, wider notches its top corner would reach the screen's curve.
 - **Back control:** an iOS back button, the `chevron.left` symbol (17pt, semibold) beside "Back" in Body, both in label ink, no background, a 44pt-tall target at least 44pt wide, 40% opacity while pressed, Dynamic Type capped at 1.3; accessibility label "Back, leave game", which starts with the visible word so Voice Control finds it. It returns to the previous screen, or home when there is none. About 60pt wide, it fits the narrowest island ear (133pt on a 393pt screen) with room on both sides.
-- **Readouts:** the clock (whole seconds, `m:ss` or `h:mm:ss` from `formatClock`; a trial's countdown rounds up so it opens on 1:00 and ends on 0:00; Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, secondary label, tabular, shrinks to 80%), centered in an ear or right-aligned in the bar. Both cap Dynamic Type at 1.3 and stay on one line. Trials show the sets taken, find-all the sets found and drills the round (the daily is a find-all board). Full deck shows the cards left in the deck as the `rectangle.portrait.on.rectangle.portrait` glyph beside the number, no word (accessibility label "N cards left"). Solo modes pass their clock and drills count from mount. Room games show no clock, since a rejoin would restart a local one, so their cards-left count takes the clock's place and style.
+- **Readouts:** the clock (whole seconds, `m:ss` or `h:mm:ss` from `formatClock`; a trial's countdown rounds up so it opens on 1:00 and ends on 0:00; Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, HUD secondary label, tabular, shrinks to fit), centered in an ear or right-aligned in the bar. Both cap Dynamic Type at 1.3 and stay on one line. Trials show the sets taken, find-all the sets found and drills the round (the daily is a find-all board). Full deck shows the cards left in the deck as the `rectangle.portrait.on.rectangle.portrait` glyph beside the number, no word (accessibility label "N cards left"). Solo modes pass their clock and drills count from mount. Room games show no clock, since a rejoin would restart a local one, so their cards-left count takes the clock's place and style.
 - **Below the HUD:** a room puts the Scoreboard row next, then a centered toast slot, then the board. A solo `notice` toast floats 8pt under the HUD with 12pt side insets and passes touches through. Find-all adds the FoundSets strip under the board.
 
 ### Named Rules
@@ -356,7 +359,7 @@ See Layout.
 
 ### Scoreboard
 
-Information, never controls: no backgrounds, capsules or player colors, so the eye stays on the board. Each player's score is a Title 2 numeral in label ink under a Caption 1 600 name in secondary label; leaders' scores (ties share it; nobody leads at 0) are bold (700) and the rest regular (400), all capped at Dynamic Type 1.3. A rising numeral pops 25% larger and settles over 700ms; under Reduce Motion it dips to 35% opacity and returns over 120ms instead. The row is centered, scrolls horizontally, and sorts by score; a re-sort jumps without animation, since sliding entries would pass through each other.
+Information, never controls: no backgrounds, capsules or player colors, so the eye stays on the board. Each player's score is a Title 2 numeral in label ink under a Caption 1 600 name in HUD secondary label; leaders' scores (ties share it; nobody leads at 0) are bold (700) and the rest regular (400), all capped at Dynamic Type 1.3. A rising numeral pops 25% larger and settles over 700ms; under Reduce Motion it dips to 35% opacity and returns over 120ms instead. The row is centered, scrolls horizontally, and sorts by score; a re-sort jumps without animation, since sliding entries would pass through each other.
 
 ### Game Toast
 
@@ -393,7 +396,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 `src/feedback.ts`; sounds and haptics each sit behind their own setting, both on by default. Sounds preload when a game HUD mounts and restart from zero on each play.
 
 - **Tap:** light impact on a selection tap (solo: the first two taps; rooms: every accepted tap), and for an already-found set in find-all.
-- **Set:** `set.wav` at once, then a rising three-tap: medium impact, heavy at 45ms, heavy at 90ms. Also a correct drill answer. Solo fires it on the completing tap; rooms on the server's `claim_result`.
+- **Set:** `set.wav` with one heavy impact on top of the success pattern's double pulse. Also a correct drill answer. Solo fires it on the completing tap; rooms on the server's `claim_result`.
 - **Haptic timing:** expo-haptics runs each impact as a task queued on the JS thread, so a synchronous render in the same touch would run (and mount) first. A tap or drill answer that fires feedback renders in `startTransition`, which queues the render behind the haptic. Room messages already render in a later task.
 - **Miss:** error notification haptic plus `miss.wav`. Also a wrong drill answer.
 - **Too slow:** a toast only; never the miss feedback.

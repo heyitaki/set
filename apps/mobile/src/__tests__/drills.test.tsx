@@ -9,6 +9,7 @@ import {
 } from "@set/core";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
+import { StyleSheet } from "react-native";
 import DevGolden from "../app/dev/golden";
 import DevSeed from "../app/dev/seed/[seed]";
 import ResultsScreen from "../app/results/[id]";
@@ -107,6 +108,17 @@ test("is-it-a-set records 20 answers with accuracy and mean ms the replay agrees
   expect(r).toMatchObject({ durationMs: 14_000, meanMs: 700, misses: 1, mode: "isset", score: 19 });
   expect(r.events[0]).toEqual({ answer: !rounds[0].isSet, round: 0, t: 700 });
   expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true, result: { score: 19 } });
+});
+
+test("the options row leaves a pixel against wrapping but centers on its cards", async () => {
+  mockParams = { mode: "third" };
+  await render(<SoloScreen />);
+  const row = StyleSheet.flatten(screen.getByTestId("drill-options").props.style);
+  const [card] = within(screen.getByTestId("drill-options")).getAllByTestId(/^card-\d+$/);
+  const cardW = StyleSheet.flatten(card.props.style).width;
+  const cols = Math.round((row.width + row.marginRight + 10) / (cardW + 10));
+  expect(row.width).toBeGreaterThan(cols * cardW + (cols - 1) * 10);
+  expect(row.width + row.marginRight).toBeCloseTo(cols * cardW + (cols - 1) * 10);
 });
 
 test("a third-card practice run keeps its mask in the seed and in Play again", async () => {

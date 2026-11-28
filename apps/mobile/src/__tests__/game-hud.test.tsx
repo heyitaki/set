@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
-import { PixelRatio, StyleSheet } from "react-native";
+import { Dimensions, PixelRatio, StyleSheet } from "react-native";
 import { getAnimatedStyle } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Board } from "../components/Board";
@@ -21,6 +21,7 @@ jest.mock("react-native-reanimated", () => ({
 afterEach(() => {
   mockReduce = false;
   jest.useRealTimers();
+  jest.restoreAllMocks();
 });
 
 const flat = (el: { props: { style?: unknown } }) =>
@@ -39,10 +40,12 @@ const renderHud = (top: number) =>
   );
 
 test.each([
-  ["a Dynamic Island phone, centered on the island inside the inset", 62, 10.3, 62],
-  ["a notch phone, as a bar under the inset", 47, 47, 91],
-  ["a home-button phone, as a bar with an 8pt margin", 0, 8, 52],
-])("the HUD sits on %s", async (_, inset, top, height) => {
+  ["a Dynamic Island phone, centered on the island inside the inset", 402, 62, 10.3, 62],
+  ["a notch phone, as a bar under the inset", 390, 47, 47, 91],
+  ["a home-button phone, as a bar with an 8pt margin", 375, 0, 8, 52],
+  ["a Display Zoomed island phone, as a bar", 375, 61, 61, 105],
+])("the HUD sits on %s", async (_, width, inset, top, height) => {
+  jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 874, scale: 3, fontScale: 1 });
   await renderHud(inset);
   const hud = screen.getByTestId("game-hud");
   expect(flat(hud).height).toBe(height);
