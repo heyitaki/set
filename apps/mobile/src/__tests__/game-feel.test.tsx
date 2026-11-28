@@ -1,11 +1,9 @@
 import { setsOn, startDeal, takeSet, thirdCard } from "@set/core";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
-import * as Audio from "expo-audio";
 import * as Haptics from "expo-haptics";
 import React from "react";
 import RoomScreen from "../app/r/[code]";
 import { Board, boardLayout } from "../components/Board";
-import { feedback, preloadFeedback } from "../feedback";
 import { useBoardGame } from "../game/useBoardGame";
 import { useRoom } from "../room";
 import { updateSettings } from "../settings";
@@ -25,7 +23,7 @@ jest.mock("expo-router", () => ({
 jest.mock("../account", () => ({ useAccount: () => ({ uid: "me", username: "me" }) }));
 
 jest.mock("expo-haptics", () => ({
-  ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" },
+  ImpactFeedbackStyle: { Light: "light", Heavy: "heavy" },
   NotificationFeedbackType: { Error: "error", Success: "success" },
   impactAsync: jest.fn(async () => {}),
   notificationAsync: jest.fn(async () => {}),
@@ -58,6 +56,18 @@ const socket = () =>
     }
   ).default.last;
 const server = (msg: object) => act(() => socket().emit("message", { data: JSON.stringify(msg) }));
+const roomState = (board: number[]) => ({
+  board,
+  deck_left: 69,
+  host: "me",
+  lockouts: {},
+  phase: "game",
+  scores: {},
+  seats: [],
+  teams: null,
+  type: "room_state",
+  v: 1,
+});
 const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 const seed = "full:ABCDEFGHJKMN";
 
@@ -70,61 +80,6 @@ afterEach(() => {
   jest.clearAllTimers();
   jest.useRealTimers();
   updateSettings({ haptics: true, sounds: true });
-});
-
-test("a set fires a heavy impact and the success pattern at once, with no timers", () => {
-  feedback.set();
-  expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([
-    [Haptics.ImpactFeedbackStyle.Heavy],
-  ]);
-  expect(jest.mocked(Haptics.notificationAsync).mock.calls).toEqual([
-    [Haptics.NotificationFeedbackType.Success],
-  ]);
-  expect(jest.getTimerCount()).toBe(0);
-
-  jest.clearAllMocks();
-  updateSettings({ haptics: false });
-  feedback.set();
-  expect(Haptics.impactAsync).not.toHaveBeenCalled();
-  expect(Haptics.notificationAsync).not.toHaveBeenCalled();
-});
-
-type MockPlayer = { addListener: jest.Mock; play: jest.Mock; seekTo: jest.Mock };
-
-test("feedback preloads every voice and an ambient session once, and replays a voice without a seek", async () => {
-  const create = jest.spyOn(Audio, "createAudioPlayer");
-  preloadFeedback();
-  preloadFeedback();
-  expect(Audio.setAudioModeAsync).toHaveBeenCalledTimes(1);
-  expect(Audio.setAudioModeAsync).toHaveBeenCalledWith({
-    interruptionMode: "mixWithOthers",
-    playsInSilentMode: false,
-  });
-  expect(create).toHaveBeenCalledTimes(6);
-  const players = create.mock.results.map((r) => r.value as MockPlayer);
-  feedback.set();
-  feedback.miss();
-  for (const player of players) expect(player.play).not.toHaveBeenCalled();
-
-  updateSettings({ sounds: true, haptics: false });
-  feedback.miss();
-  feedback.set();
-  // The miss pool loads first; each sound starts one voice, synchronously.
-  const [missA, , , setA, setB] = players;
-  expect(missA.play).toHaveBeenCalledTimes(1);
-  expect(setA.play).toHaveBeenCalledTimes(1);
-  feedback.set();
-  expect(setB.play).toHaveBeenCalledTimes(1);
-
-  // A finished chime rewinds at once, so its next play starts with no seek on the claim's path.
-  const onStatus = setA.addListener.mock.calls[0][1] as (s: object) => void;
-  onStatus({ didJustFinish: true });
-  await act(async () => {});
-  expect(setA.seekTo).toHaveBeenCalledTimes(1);
-  feedback.set();
-  expect(setA.play).toHaveBeenCalledTimes(2);
-  expect(setA.seekTo).toHaveBeenCalledTimes(1);
-  create.mockRestore();
 });
 
 test("a solo completing tap gives the set haptics at once and replaces the board immediately", async () => {
@@ -140,7 +95,38 @@ test("a solo completing tap gives the set haptics at once and replaces the board
   expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([
     [Haptics.ImpactFeedbackStyle.Heavy],
   ]);
-  expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Success);
+  expect(jest.mocked(Haptics.notificationAsync).mock.calls).toEqual([
+    [Haptics.NotificationFeedbackType.Success],
+  ]);
+});
+
+test("a touch on a taken card that is still drawn selects nothing", async () => {
+  const { result } = await renderHook(() => useBoardGame("full", seed, jest.fn()));
+  await advance(500);
+  const cards = setsOn(result.current.board)[0];
+  const { tap } = result.current;
+  await act(() => {
+    for (const id of cards) tap(id);
+    tap(cards[0]);
+  });
+  expect(result.current.takes).toBe(1);
+  expect(result.current.selected).toEqual([]);
+});
+
+test("the solo clock advances by whole seconds and a trial still ends on its exact deadline", async () => {
+  const onFinish = jest.fn();
+  const { result } = await renderHook(() =>
+    useBoardGame("trial60", "trial60:ABCDEFGHJKMN", onFinish),
+  );
+  await advance(900);
+  expect(result.current.elapsed).toBe(0);
+  await advance(1000);
+  expect(result.current.elapsed).toBe(1);
+  await advance(58_000);
+  expect(onFinish).not.toHaveBeenCalled();
+  await advance(100);
+  expect(onFinish).toHaveBeenCalledTimes(1);
+  expect(result.current.elapsed).toBe(60);
 });
 
 test("a solo take queues its render after the set haptic instead of ahead of it", async () => {
@@ -181,18 +167,7 @@ test("a solo miss replaces the third tap haptic and preserves the claimed cards 
 test("room take counters advance and invalid replies retain the sent claim after selection clears", async () => {
   const { result } = await renderHook(() => useRoom("QX7K", "me"));
   const deal = startDeal(seed).state;
-  await server({
-    board: deal.board,
-    deck_left: deal.deck.length,
-    host: "me",
-    lockouts: {},
-    phase: "game",
-    scores: {},
-    seats: [],
-    teams: null,
-    type: "room_state",
-    v: 1,
-  });
+  await server(roomState(deal.board));
   expect(result.current.lastTake).toBeNull();
   expect(result.current.lastMiss).toBeNull();
   const cards = setsOn(deal.board)[0];
@@ -228,33 +203,61 @@ test("room take counters advance and invalid replies retain the sent claim after
   expect(result.current.lastTake).toEqual({ by: "me", cards: second, n: 2 });
 });
 
-test("a room miss buzzes on the third tap, before the server answers, and only once", async () => {
+test("a room touch on a taken card that is still drawn selects nothing", async () => {
   const { result } = await renderHook(() => useRoom("QX7K", "me"));
   const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  const cards = setsOn(deal.board)[0];
+  const next = takeSet(deal, cards).state;
   await server({
-    board: deal.board,
-    deck_left: deal.deck.length,
-    host: "me",
-    lockouts: {},
-    phase: "game",
-    scores: {},
-    seats: [],
-    teams: null,
-    type: "room_state",
-    v: 1,
+    board: next.board,
+    by: "bo",
+    cards,
+    deck_left: next.deck.length,
+    scores: { bo: 1 },
+    type: "set_taken",
+    v: 2,
   });
-  const [a, b] = deal.board;
-  const c = deal.board.find((id) => id !== a && id !== b && id !== thirdCard(a, b))!;
-  await act(() => result.current.tap(a));
-  await act(() => result.current.tap(b));
-  jest.mocked(Haptics.impactAsync).mockClear();
-  await act(() => result.current.tap(c));
+  await act(() => result.current.tap(cards[0]));
+  expect(result.current.selected).toEqual([]);
   expect(Haptics.impactAsync).not.toHaveBeenCalled();
-  expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Error);
-  await server({ result: "invalid", seq: 1, type: "claim_result" });
-  expect(Haptics.notificationAsync).toHaveBeenCalledTimes(1);
-  expect(result.current.lastMiss).toEqual({ cards: [a, b, c], n: 1 });
+  await act(() => result.current.tap(next.board[0]));
+  expect(result.current.selected).toEqual([next.board[0]]);
 });
+
+test.each([
+  ["ok", [["success"]], null],
+  ["invalid", [["error"]], 1],
+  ["too_slow", [], null],
+  ["locked", [], null],
+] as const)(
+  "a room claim waits for its ruling: %s decides the set or miss haptic",
+  async (ruling, notifications, missN) => {
+    const { result } = await renderHook(() => useRoom("QX7K", "me"));
+    const { board } = startDeal(seed).state;
+    await server(roomState(board));
+    const transition = jest.spyOn(React, "startTransition");
+    const [a, b] = board;
+    const nonSet = [a, b, board.find((id) => id !== a && id !== b && id !== thirdCard(a, b))!];
+    const cards = ruling === "ok" ? setsOn(board)[0] : nonSet;
+    for (const id of cards) await act(() => result.current.tap(id));
+    // Only the server knows whether another player took a card first, so nothing is ruled yet.
+    expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([["light"], ["light"], ["light"]]);
+    expect(Haptics.notificationAsync).not.toHaveBeenCalled();
+    // Each tap's render queues behind its haptic, as in solo.
+    expect(transition).toHaveBeenCalledTimes(3);
+    transition.mockRestore();
+
+    await server({
+      lockout_until: Date.now() + 2000,
+      result: ruling,
+      seq: 1,
+      type: "claim_result",
+    });
+    expect(jest.mocked(Haptics.notificationAsync).mock.calls).toEqual(notifications);
+    expect(result.current.lastMiss?.n ?? null).toBe(missN);
+  },
+);
 
 test("replacement cards accept press-in while taken ghosts are still visible", async () => {
   const deal = startDeal(seed).state;

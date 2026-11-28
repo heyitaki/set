@@ -52,7 +52,7 @@ def write(path, samples, peak_db=-3.0):
 
 
 def main(out_dir):
-    # Set: C6, E6, G6 at 0 / 45 / 90 ms (the haptic taps land on the same beats).
+    # Set: C6, E6, G6 at 0 / 45 / 90 ms.
     s = [0.0] * int(0.55 * RATE)
     mallet(1046.5, 0.000, 0.30, 0.09, 0.55, s)
     mallet(1318.5, 0.045, 0.30, 0.09, 0.60, s)

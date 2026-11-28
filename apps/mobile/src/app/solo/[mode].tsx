@@ -1,6 +1,6 @@
 import { CODE_ALPHABET } from "@set/core";
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { Board } from "../../components/Board";
 import { IsSetDrill, ThirdCardDrill } from "../../components/Drill";
@@ -44,9 +44,16 @@ export default function SoloScreen() {
   useEffect(() => {
     if (isMode(mode) && seed) track("mode_started", { mode });
   }, [mode, seed]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   if (!isMode(mode) || !seed) return <Redirect href="/" />;
 
-  const onFinish = (r: LocalResult) => {
+  const finish = (r: LocalResult) => {
     // A signed-in result joins the sync queue; a guest result stays local (req 27).
     saveResult({ ...r, challengeId, uid: currentUid() });
     void syncResults();
@@ -55,7 +62,12 @@ export default function SoloScreen() {
     if (challengeId) track("challenge_played", { mode });
     // Req 29: a played daily drops its reminder.
     if (mode === "daily") void scheduleReminders();
-    router.replace(`/results/${r.id}`);
+    if (mounted.current) router.replace(`/results/${r.id}`);
+  };
+  // Saving and navigating in the last touch would hold its queued haptic until both were done. Back
+  // can leave in between: the game is still saved, with no Results over the screen behind it.
+  const onFinish = (r: LocalResult) => {
+    setTimeout(() => finish(r), 0);
   };
   return (
     <View style={{ flex: 1, backgroundColor: colors.groupedBackground }}>
@@ -82,10 +94,9 @@ type GameProps = { mode: BoardMode; seed: string; onFinish: (r: LocalResult) => 
 
 function BoardGame({ mode, seed, onFinish }: GameProps) {
   const game = useBoardGame(mode, seed, onFinish);
-
-  // `elapsed` is floored to whole seconds, so a trial opens on its full length and ends on 0:00.
+  // Elapsed seconds round down, so a trial opens on its full minute and ends on 0:00.
   const clock = formatClock(
-    (game.trialMs === undefined ? game.elapsed : Math.max(0, game.trialMs - game.elapsed)) / 1000,
+    game.trialMs === undefined ? game.elapsed : Math.max(0, game.trialMs / 1000 - game.elapsed),
   );
   const counter =
     game.k > 0

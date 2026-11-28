@@ -127,6 +127,9 @@ test("a game played from a challenge link records the challenge id", async () =>
       await act(() => jest.advanceTimersByTime(500));
       for (const id of set) await fireEvent(screen.getByTestId(`card-${id}`), "pressIn");
     }
+    // The save and the navigation leave the last touch, so its haptic goes first.
+    expect(router.replace).not.toHaveBeenCalled();
+    await act(() => jest.advanceTimersByTime(0));
     const id = String(jest.mocked(router.replace).mock.calls[0][0]).replace("/results/", "");
     expect(getResult(id)).toMatchObject({ challengeId: "ABCDEFGH", seed, uid: null });
   } finally {

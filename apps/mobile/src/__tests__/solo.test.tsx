@@ -25,6 +25,8 @@ function wrongTriple(board: number[]): number[] {
 
 async function claim(cards: number[]) {
   for (const id of cards) await fireEvent(screen.getByTestId(`card-${id}`), "pressIn");
+  // A finished game saves in the task after its last touch.
+  await advance(0);
 }
 
 const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));

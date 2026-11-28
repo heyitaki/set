@@ -113,10 +113,8 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
         clearInterval(id);
         finish(trialMs);
       }
-      // The clock shows whole seconds (trial lengths are whole seconds too), so the state changes
-      // once a second: a 100 ms tick re-rendered the whole board, and a touch landing mid-render
-      // waited for it.
-      setElapsed(Math.floor(t / 1000) * 1000);
+      // Whole seconds, so this tick re-renders the board only when the clock changes.
+      setElapsed(Math.floor(t / 1000));
     }, 100);
     return () => clearInterval(id);
     // The game object and mode are fixed for this hook's lifetime.
@@ -125,6 +123,8 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
   const tap = (id: number) => {
     const t = Math.floor(performance.now() - g.t0);
     if (g.over || t < g.lockoutT || (trialMs !== undefined && t > trialMs)) return;
+    // A taken card stays drawn until the transition below commits.
+    if (!g.deal.board.includes(id)) return;
     const sel = g.selected.includes(id) ? g.selected.filter((x) => x !== id) : [...g.selected, id];
     const fresh =
       sel.length === 3 &&
@@ -165,9 +165,8 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
         }
       }
     }
-    // expo-haptics runs each impact as a task queued on the JS thread, so a touch's synchronous
-    // render would hold this tap's haptic until the new board was drawn and mounted (about 80ms
-    // in a dev build). A transition renders in a task queued after it; `g` is already final.
+    // The haptic starts from a later JS task (see feedback.ts): a synchronous render would go first,
+    // and a transition queues behind it. `g` is already final.
     startTransition(rerender);
   };
 

@@ -30,6 +30,8 @@ const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 
 async function claim(cards: number[]) {
   for (const id of cards) await fireEvent(screen.getByTestId(`card-${id}`), "pressIn");
+  // A finished game saves in the task after its last touch.
+  await advance(0);
 }
 
 /** The result the screen stored and opened Results for. */
@@ -87,6 +89,21 @@ test("find-all records the time to find every set; a re-claim is free and shows 
   expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true, result: { durationMs: t } });
 });
 
+test("leaving between the last touch and the save keeps the game and opens no Results", async () => {
+  const seed = "findall:NMKJHGFEDCBA";
+  mockParams = { mode: "findall", seed };
+  const { unmount } = await render(<SoloScreen />);
+  for (const set of setsOn(findAllBoard(seed).board)) {
+    await advance(500);
+    for (const id of set) await fireEvent(screen.getByTestId(`card-${id}`), "pressIn");
+  }
+  expect(hasPlayed(seed)).toBe(false);
+  await unmount();
+  await advance(0);
+  expect(hasPlayed(seed)).toBe(true);
+  expect(router.replace).not.toHaveBeenCalled();
+});
+
 test("the daily plays today's UTC board and records it under that seed", async () => {
   jest.setSystemTime(new Date("2026-11-23T23:59:59Z"));
   mockParams = { mode: "daily" };
@@ -116,6 +133,7 @@ test("is-it-a-set records 20 answers with accuracy and mean ms the replay agrees
     const yes = i === 0 ? !round.isSet : round.isSet;
     await fireEvent(screen.getByTestId(yes ? "answer-yes" : "answer-no"), "touchStart");
   }
+  await advance(0);
   const r = finished();
   expect(r).toMatchObject({ durationMs: 14_000, meanMs: 700, misses: 1, mode: "isset", score: 19 });
   expect(r.events[0]).toEqual({ answer: !rounds[0].isSet, round: 0, t: 700 });
@@ -133,6 +151,20 @@ test("the options row leaves a pixel against wrapping but centers on its cards",
   expect(row.width + row.marginRight).toBeCloseTo(cols * cardW + (cols - 1) * 10);
 });
 
+test("a second touch before the next round renders answers nothing", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  await advance(700);
+  const yes = screen.getByTestId("answer-yes");
+  const { onTouchStart } = yes.props as { onTouchStart(): void };
+  await act(() => {
+    onTouchStart();
+    onTouchStart();
+  });
+  expect(screen.getByTestId("drill-round")).toHaveTextContent("Round 2 of 20");
+});
+
 test("a third-card practice run keeps its mask in the seed and in Play again", async () => {
   mockParams = { mode: "third", mask: "8" };
   await render(<SoloScreen />);
@@ -143,6 +175,7 @@ test("a third-card practice run keeps its mask in the seed and in Play again", a
       .map((el) => Number(el.props.testID.slice(5)));
     await fireEvent(screen.getByTestId(`card-${thirdCard(a, b)}`), "pressIn");
   }
+  await advance(0);
   const r = finished();
   expect(r.seed).toMatch(/^third:[A-Z2-9]{12}:m8$/);
   expect(r).toMatchObject({ meanMs: 1000, misses: 0, score: 20 });

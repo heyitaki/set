@@ -46,12 +46,13 @@ function useDrill(
 
   const answer = (value: Answer) => {
     const r = g.events.length;
-    if (r >= DRILL_ROUNDS) return;
+    // A second touch before the next round has rendered, or after the last.
+    if (r !== round) return;
     g.events.push({ answer: value, round: r, t: Math.floor(performance.now() - g.t0) });
     const correct = isCorrect(r, value);
     if (correct) feedback.set();
     else feedback.miss();
-    // A transition renders after the queued haptic task instead of ahead of it (see useBoardGame).
+    // A transition renders after the queued haptic task instead of ahead of it (see feedback.ts).
     startTransition(() => {
       if (!correct) setMissedRound(r);
       if (r + 1 < DRILL_ROUNDS) setRound(r + 1);
