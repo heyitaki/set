@@ -1,0 +1,129 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { PixelRatio, StyleSheet } from "react-native";
+import { getAnimatedStyle } from "react-native-reanimated";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Board } from "../components/Board";
+import { GameHud } from "../components/GameHud";
+import { Scoreboard } from "../components/Scoreboard";
+import { logoSvg, MARK_ASPECT, MARK_BOX } from "../ui/logoMark";
+
+jest.mock("expo-router", () => ({
+  router: { back: jest.fn(), canGoBack: jest.fn(), replace: jest.fn() },
+}));
+
+let mockReduce = false;
+jest.mock("react-native-reanimated", () => ({
+  ...jest.requireActual("react-native-reanimated"),
+  __esModule: true,
+  useReducedMotion: () => mockReduce,
+}));
+afterEach(() => {
+  mockReduce = false;
+  jest.useRealTimers();
+});
+
+const flat = (el: { props: { style?: unknown } }) =>
+  StyleSheet.flatten(el.props.style as never) as Record<string, unknown>;
+
+const renderHud = (top: number) =>
+  render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top, bottom: 34, left: 0, right: 0 },
+      }}
+    >
+      <GameHud clock="1:05" deckLeft={69} />
+    </SafeAreaProvider>,
+  );
+
+test.each([
+  ["a Dynamic Island phone, centered on the island inside the inset", 62, 10.3, 62],
+  ["a notch phone, as a bar under the inset", 47, 47, 91],
+  ["a home-button phone, as a bar with an 8pt margin", 0, 8, 52],
+])("the HUD sits on %s", async (_, inset, top, height) => {
+  await renderHud(inset);
+  const hud = screen.getByTestId("game-hud");
+  expect(flat(hud).height).toBe(height);
+  for (const slot of ["hud-back-slot", "hud-readout-slot"]) {
+    expect(flat(screen.getByTestId(slot)).top).toBeCloseTo(top);
+    expect(flat(screen.getByTestId(slot)).height).toBe(44);
+  }
+});
+
+test("Back's accessible name holds its visible text, and it leaves to home with no history", async () => {
+  await renderHud(62);
+  expect(screen.getByText("Back")).toBeTruthy();
+  const back = screen.getByLabelText(/^Back\b.*leave game/i);
+  jest.mocked(router.canGoBack).mockReturnValueOnce(true);
+  await fireEvent.press(back);
+  expect(router.back).toHaveBeenCalledTimes(1);
+  expect(router.replace).not.toHaveBeenCalled();
+  jest.mocked(router.canGoBack).mockReturnValueOnce(false);
+  await fireEvent.press(back);
+  expect(router.replace).toHaveBeenCalledWith("/");
+});
+
+const scores = (...n: number[]) => n.map((score, i) => ({ key: `p${i}`, label: `p${i}`, score }));
+const weight = (key: string, score: number) =>
+  flat(within(screen.getByTestId(`score-${key}`)).getByText(String(score))).fontWeight;
+
+test("the scoreboard sorts by score and bolds only the leaders", async () => {
+  await render(<Scoreboard rows={scores(1, 3, 3)} />);
+  const ids = screen.getAllByTestId(/^score-p/).map((el) => el.props.testID);
+  expect(ids).toEqual(["score-p1", "score-p2", "score-p0"]);
+  expect([weight("p1", 3), weight("p2", 3), weight("p0", 1)]).toEqual(["700", "700", "400"]);
+});
+
+test("nobody leads a scoreless board", async () => {
+  await render(<Scoreboard rows={scores(0, 0)} />);
+  expect([weight("p0", 0), weight("p1", 0)]).toEqual(["400", "400"]);
+});
+
+test.each([
+  ["pops a risen score", false],
+  ["fades a risen score in place under Reduce Motion", true],
+])("the scoreboard %s", async (_, reduce) => {
+  mockReduce = reduce;
+  jest.useFakeTimers();
+  await render(<Scoreboard rows={scores(0)} />);
+  await screen.rerender(<Scoreboard rows={scores(1)} />);
+  await act(() => jest.advanceTimersByTime(32));
+  // The package types this jest helper as taking and returning nothing.
+  const animatedStyle = getAnimatedStyle as unknown as (c: unknown) => Record<string, unknown>;
+  const style = animatedStyle(within(screen.getByTestId("score-p0")).getByText("1"));
+  if (reduce) {
+    expect(style.opacity).toBeLessThan(1);
+    expect(style.transform).toBeUndefined();
+  } else {
+    expect((style.transform as { scale: number }[])[0].scale).toBeGreaterThan(1);
+    expect(style.opacity).toBeUndefined();
+  }
+});
+
+test("the board row leaves a pixel against wrapping but centers on its cards, as take ghosts do", async () => {
+  await render(<Board cards={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]} />);
+  const row = flat(screen.getByTestId("board")) as { width: number; marginRight: number };
+  const cardW = flat(screen.getByTestId("card-0")).width as number;
+  const cards = 3 * cardW + 2 * 10;
+  expect(row.width).toBeGreaterThan(cards);
+  expect(row.width - cards).toBeLessThanOrEqual(1 / PixelRatio.get() + 1e-9);
+  expect(row.width + row.marginRight).toBeCloseTo(cards);
+});
+
+test("the logo's box holds the whole leaning capsule", () => {
+  const [x, y, w, h] = MARK_BOX.split(" ").map(Number);
+  expect(w / h).toBe(MARK_ASPECT);
+  const [, angle, cx, cy] = logoSvg({ body: "a", eye: "b", face: "c" })
+    .match(/rotate\((\S+) (\S+) (\S+)\)/)!
+    .map(Number);
+  const a = (angle * Math.PI) / 180;
+  // The head is a 30-unit circle at (50, 38); its lean sets the mark's left and top extents.
+  const headX = cx + (50 - cx) * Math.cos(a) - (38 - cy) * Math.sin(a);
+  const headY = cy + (50 - cx) * Math.sin(a) + (38 - cy) * Math.cos(a);
+  expect(x).toBeLessThan(headX - 30);
+  expect(y).toBeLessThan(headY - 30);
+  // The body's right side leans outward as it goes down, so it is widest at the box bottom.
+  expect(x + w).toBeGreaterThan(cx + 30 / Math.cos(a) - (y + h - cy) * Math.tan(a));
+});

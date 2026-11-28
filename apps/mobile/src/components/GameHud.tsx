@@ -3,12 +3,12 @@ import { type ReactNode, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { preloadFeedback } from "../feedback";
-import { formatClock } from "../modes";
-import { Icon, numeric, space, typography, useColors } from "../ui";
+import { formatClock, plural } from "../modes";
+import { Icon, minTarget, numeric, space, typography, useColors } from "../ui";
 import { BoardWidthContext } from "./GameSurface";
 
 type Props = {
-  /** Omitted: the clock stands alone (or, with no clock, the Back control). */
+  /** The counter under the clock; omitted where `deckLeft` shows instead (full deck, rooms). */
   status?: string;
   statusTestID?: string;
   /** Omitted: a local clock from mount (drills). Null: no clock (a rejoined room game would restart it). */
@@ -18,7 +18,7 @@ type Props = {
   notice?: ReactNode;
 };
 
-// Both readouts cap Dynamic Type so the stack fits an ear or the bar, and shrink rather than wrap.
+// The readouts cap Dynamic Type so the stack stays about a row tall, and shrink rather than wrap.
 const readout = {
   maxFontSizeMultiplier: 1.3,
   numberOfLines: 1,
@@ -66,9 +66,9 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
   const island = insets.top >= ISLAND_INSET;
   const ear = (width - ISLAND_WIDTH) / 2;
   const top = island
-    ? insets.top - ISLAND_CENTER_ABOVE_INSET - BAR / 2
+    ? insets.top - ISLAND_CENTER_ABOVE_INSET - minTarget / 2
     : Math.max(insets.top, space.sm);
-  const height = island ? insets.top : top + BAR;
+  const height = island ? insets.top : top + minTarget;
   const leftSlot = island
     ? { left: 0, width: ear, alignItems: "center" as const }
     : { left: hudInset };
@@ -76,14 +76,17 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
     ? { right: 0, width: ear, paddingHorizontal: space.sm, alignItems: "center" as const }
     : { right: hudInset, maxWidth: width / 2, alignItems: "flex-end" as const };
   const align = island ? "center" : "right";
-  const counter = clock === null ? colors.label : colors.secondaryLabel;
+  const alone = clock === null;
+  const counterColor = alone ? colors.label : colors.secondaryLabel;
+  const counter = [alone ? styles.clock : styles.status, numeric, { color: counterColor }];
 
   return (
-    <View style={{ height, zIndex: 2 }}>
-      <View style={[styles.slot, { top }, leftSlot]}>
+    <View testID="game-hud" style={{ height, zIndex: 2 }}>
+      <View testID="hud-back-slot" style={[styles.slot, { top }, leftSlot]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Leave game"
+          // Starts with the visible word, so Voice Control's "Tap Back" finds it.
+          accessibilityLabel="Back, leave game"
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
           style={({ pressed }) => [styles.back, { opacity: pressed ? 0.4 : 1 }]}
         >
@@ -92,50 +95,47 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
             size={17}
             weight="semibold"
             color={colors.label}
-            maxFontSizeMultiplier={1.3}
+            maxFontSizeMultiplier={readout.maxFontSizeMultiplier}
           />
-          <Text maxFontSizeMultiplier={1.3} style={[typography.body, { color: colors.label }]}>
+          <Text
+            maxFontSizeMultiplier={readout.maxFontSizeMultiplier}
+            style={[typography.body, { color: colors.label }]}
+          >
             Back
           </Text>
         </Pressable>
       </View>
       {/* The clock over the counter; without a clock the counter takes its place and style. */}
-      {(clock !== null || status !== undefined || deckLeft !== undefined) && (
-        <View style={[styles.slot, { top }, rightSlot]}>
-          {clock !== null && <Clock value={clock} align={align} />}
-          {status !== undefined && (
-            <Text
-              testID={statusTestID}
-              {...readout}
-              minimumFontScale={0.8}
-              style={[
-                clock === null ? styles.clock : styles.status,
-                numeric,
-                { color: counter, textAlign: align },
-              ]}
-            >
-              {status}
+      <View testID="hud-readout-slot" style={[styles.slot, { top }, rightSlot]}>
+        {clock !== null && <Clock value={clock} align={align} />}
+        {status !== undefined && (
+          <Text
+            testID={statusTestID}
+            {...readout}
+            minimumFontScale={0.8}
+            style={[counter, { textAlign: align }]}
+          >
+            {status}
+          </Text>
+        )}
+        {deckLeft !== undefined && (
+          <View
+            accessible
+            accessibilityLabel={`${plural(deckLeft, "card")} left`}
+            style={styles.deck}
+          >
+            <Icon
+              name="rectangle.portrait.on.rectangle.portrait"
+              size={alone ? 15 : 12}
+              color={counterColor}
+              maxFontSizeMultiplier={readout.maxFontSizeMultiplier}
+            />
+            <Text testID="deck-left" {...readout} style={counter}>
+              {deckLeft}
             </Text>
-          )}
-          {deckLeft !== undefined && (
-            <View accessible accessibilityLabel={`${deckLeft} cards left`} style={styles.deck}>
-              <Icon
-                name="rectangle.portrait.on.rectangle.portrait"
-                size={clock === null ? 15 : 12}
-                color={counter}
-                maxFontSizeMultiplier={1.3}
-              />
-              <Text
-                testID="deck-left"
-                {...readout}
-                style={[clock === null ? styles.clock : styles.status, numeric, { color: counter }]}
-              >
-                {deckLeft}
-              </Text>
-            </View>
-          )}
-        </View>
-      )}
+          </View>
+        )}
+      </View>
       {notice && (
         <View pointerEvents="box-none" style={[styles.notice, { top: height + space.sm }]}>
           {notice}
@@ -146,22 +146,27 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
 }
 
 /**
- * Measured on iOS 26 simulators: the Dynamic Island is 125pt wide on every island iPhone, and
- * its center sits 29.7pt above the top safe inset (iPhone 16 at a 59pt inset, 17 Pro and Pro Max
- * at 62pt, Air at 68pt). 59pt is the smallest island inset; notch phones report 44-50pt.
+ * Measured on iOS 26 simulators: the Dynamic Island is 125.3pt wide (rounded up here) on every
+ * island iPhone, and its center sits 29.7pt above the top safe inset (iPhone 16 at a 59pt inset,
+ * 17 Pro and Pro Max at 62pt, Air at 68pt). 59pt is the smallest island inset; notch phones
+ * report 44-50pt.
  */
 const ISLAND_WIDTH = 126;
 const ISLAND_CENTER_ABOVE_INSET = 29.7;
 const ISLAND_INSET = 59;
-/** The HUD row's height: the Back control's 44pt target. */
-const BAR = 44;
 
 const styles = StyleSheet.create({
-  // Tight leading keeps the two-line stack within the island's height and the bar.
+  // Tight leading keeps the two-line stack within the island's height at the default text size.
   clock: { ...typography.headline, lineHeight: 20 },
   deck: { flexDirection: "row", alignItems: "center", gap: 3 },
   // The chevron and "Back" read as one iOS back button; the 44pt row is the whole hit target.
-  back: { height: BAR, minWidth: BAR, flexDirection: "row", alignItems: "center", gap: 3 },
+  back: {
+    height: minTarget,
+    minWidth: minTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
   notice: {
     position: "absolute",
     left: space.md,
@@ -169,6 +174,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space.xs,
   },
-  slot: { position: "absolute", height: BAR, justifyContent: "center" },
+  slot: { position: "absolute", height: minTarget, justifyContent: "center" },
   status: { ...typography.footnote, lineHeight: 16, fontWeight: "600" },
 });

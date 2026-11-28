@@ -251,17 +251,17 @@ The card theme files in `src/themes/` (Classic table, Bold contrast) supply the 
 
 - **Large Title** (700, 34/41): the "Set" title on home, sign-in, results and the room screen; Settings, Stats and Friends get the same size from the native `headerLargeTitle`.
 - **Title 1** (700, 28/34): headings on the flow screens (play, start, daily, challenge, room).
-- **Title 2** (700, 22/28): profile headings and the lockout countdown digit.
-- **Headline** (600, 17/22): regular button labels and the game clock.
-- **Body** (400, 17/22): list row titles and values, input text.
-- **Subheadline** (400, 15/20): row subtitles, the HUD status, the streak line, theme names; small button labels use it at weight 600.
-- **Footnote** (400, 13/18): section headers and footers, toasts, the take player-name label (at 600).
-- **Caption 1** (400, 12/16): stats chart labels.
+- **Title 2** (700, 22/28): profile headings, the lockout countdown digit and scoreboard numerals.
+- **Headline** (600, 17/22): regular button labels, the game clock and a room's cards-left count.
+- **Body** (400, 17/22): list row titles and values, input text, the HUD's "Back".
+- **Subheadline** (400, 15/20): row subtitles, the streak line, theme names; small button labels use it at weight 600.
+- **Footnote** (400, 13/18): section headers and footers, toasts, and at 600 the HUD counter and the take player-name label.
+- **Caption 1** (400, 12/16): stats chart labels, and scoreboard names at 600.
 - Title 3, Callout and Caption 2 exist in the scale but no screen uses them yet.
 
 ### Named Rules
 
-**The System Style Rule.** Text uses a `typography` entry from `src/ui/type.ts`, optionally with a heavier weight; never a free font size. Dynamic Type scales these; HUD text caps at `maxFontSizeMultiplier` 1.3 and shrinks to fit.
+**The System Style Rule.** Text uses a `typography` entry from `src/ui/type.ts`, optionally with another weight; never a free font size. Dynamic Type scales these; HUD text caps at `maxFontSizeMultiplier` 1.3 and shrinks to fit.
 
 **The Steady Digits Rule.** Any number that changes while visible (clock, counters, scores, countdown) spreads `numeric` so it does not jitter.
 
@@ -282,10 +282,10 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 ### Game HUD layout
 
 - Game screens set `statusBarHidden` and hide the navigation header; the HUD replaces both.
-- **Ears (Dynamic Island phones, top inset 59pt or more):** the HUD lives in the top inset, so the board starts right under it. The island is 125pt wide on every island iPhone and its center sits 29.7pt above the top safe inset (measured: 59pt inset on iPhone 16, 62pt on 17 Pro and Pro Max, 68pt on Air). Each ear is `(screen width - 126) / 2` wide; the Back control is centered in the left ear and the readouts in the right one, both centered vertically on the island, which keeps them clear of the screen's corner curves.
+- **Ears (Dynamic Island phones, top inset 59pt or more):** the HUD lives in the top inset, so the board starts right under it. The island is 125.3pt wide on every island iPhone (126 in the code) and its center sits 29.7pt above the top safe inset (measured: 59pt inset on iPhone 16, 62pt on 17 Pro and Pro Max, 68pt on Air). Each ear is `(screen width - 126) / 2` wide; the Back control is centered in the left ear and the readouts in the right one, both centered vertically on the island, which keeps them clear of the screen's corner curves.
 - **Bar (notch and home-button phones):** a 44pt row right under the top safe inset (at least 8pt from the top on a home-button phone, whose inset is zero with the status bar hidden), its sides lined up with the board's edges. Notch ears are too short for the two-line readout, and on the older, wider notches its top corner would reach the screen's curve.
-- **Back control:** an iOS back button, the `chevron.left` symbol (17pt, semibold) beside "Back" in Body, both in label ink, no background, a 44pt-tall target at least 44pt wide, 40% opacity while pressed, Dynamic Type capped at 1.3; accessibility label "Leave game". It returns to the previous screen, or home when there is none. About 60pt wide, it fits the narrowest island ear (133pt on a 393pt screen) with room on both sides.
-- **Readouts:** the clock (whole seconds, `m:ss` or `h:mm:ss` from `formatClock`; a trial's countdown rounds up so it opens on 1:00 and ends on 0:00; Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, secondary label, tabular, shrinks to 80%), centered in an ear or right-aligned in the bar. Both cap Dynamic Type at 1.3 and stay on one line. Trials show the sets taken, find-all the sets found and drills the round. Full deck (and the daily) shows the cards left in the deck as the `rectangle.portrait.on.rectangle.portrait` glyph beside the number, no word (accessibility label "N cards left"). Solo modes pass their clock and drills count from mount. Room games show no clock, since a rejoin would restart a local one, so their cards-left count takes the clock's place and style.
+- **Back control:** an iOS back button, the `chevron.left` symbol (17pt, semibold) beside "Back" in Body, both in label ink, no background, a 44pt-tall target at least 44pt wide, 40% opacity while pressed, Dynamic Type capped at 1.3; accessibility label "Back, leave game", which starts with the visible word so Voice Control finds it. It returns to the previous screen, or home when there is none. About 60pt wide, it fits the narrowest island ear (133pt on a 393pt screen) with room on both sides.
+- **Readouts:** the clock (whole seconds, `m:ss` or `h:mm:ss` from `formatClock`; a trial's countdown rounds up so it opens on 1:00 and ends on 0:00; Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, secondary label, tabular, shrinks to 80%), centered in an ear or right-aligned in the bar. Both cap Dynamic Type at 1.3 and stay on one line. Trials show the sets taken, find-all the sets found and drills the round (the daily is a find-all board). Full deck shows the cards left in the deck as the `rectangle.portrait.on.rectangle.portrait` glyph beside the number, no word (accessibility label "N cards left"). Solo modes pass their clock and drills count from mount. Room games show no clock, since a rejoin would restart a local one, so their cards-left count takes the clock's place and style.
 - **Below the HUD:** a room puts the Scoreboard row next, then a centered toast slot, then the board. A solo `notice` toast floats 8pt under the HUD with 12pt side insets and passes touches through. Find-all adds the FoundSets strip under the board.
 
 ### Named Rules
@@ -356,7 +356,7 @@ See Layout.
 
 ### Scoreboard
 
-Information, never controls: no backgrounds, capsules or player colors, so the eye stays on the board. Each player's score is a Title 2 numeral in label ink under a Caption 1 600 name in secondary label; the leader's score is bold (700) and the rest regular (400). A rising score pops 25% larger and settles over 700ms. The row is centered, scrolls horizontally, and sorts by score; a re-sort jumps without animation, since sliding entries would pass through each other.
+Information, never controls: no backgrounds, capsules or player colors, so the eye stays on the board. Each player's score is a Title 2 numeral in label ink under a Caption 1 600 name in secondary label; leaders' scores (ties share it; nobody leads at 0) are bold (700) and the rest regular (400), all capped at Dynamic Type 1.3. A rising numeral pops 25% larger and settles over 700ms; under Reduce Motion it dips to 35% opacity and returns over 120ms instead. The row is centered, scrolls horizontally, and sorts by score; a re-sort jumps without animation, since sliding entries would pass through each other.
 
 ### Game Toast
 

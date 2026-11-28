@@ -75,10 +75,13 @@ export function Board({
   });
   const layout = boardLayout(area.width, area.height, cards.length);
   const cols = layout.cols;
-  // Cards a pixel under the exact fit, in a row sized from the exact fit: cards that fill the
-  // row exactly can round past it in Yoga's float math and wrap the last card to the next line.
+  // Cards sit a pixel under the exact fit, so the row below still fits the area with its spare.
   const cardW = (Math.floor(layout.cardW * PixelRatio.get()) - 1) / PixelRatio.get();
-  const boardWidth = cols * layout.cardW + (cols - 1) * GAP;
+  const boardWidth = cols * cardW + (cols - 1) * GAP;
+  // Cards that fill the row exactly can round past it in Yoga's float math and wrap the last card
+  // to the next line, so the row gets one spare pixel. The margin takes it back, so the cards
+  // still center where the take ghosts are drawn.
+  const spare = 1 / PixelRatio.get();
   const setBoardWidth = useContext(BoardWidthContext)?.setWidth;
   const previous = useRef({ cards, cols, cardW, area, n: lastTake?.n });
   const [ghosts, setGhosts] = useState<TakeSnapshot[]>([]);
@@ -178,7 +181,8 @@ export function Board({
         layout={reduce ? undefined : LinearTransition.duration(200)}
         style={[
           {
-            width: boardWidth,
+            width: boardWidth + spare,
+            marginRight: -spare,
             flexDirection: "row",
             flexWrap: "wrap",
             gap: GAP,

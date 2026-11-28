@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ScrollView, StyleSheet, Text } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing,
   ReduceMotion,
@@ -11,10 +11,13 @@ import Animated, {
 } from "react-native-reanimated";
 import { numeric, space, typography, useColors } from "../ui";
 
-export type Score = { key: string; label: string; score: number };
+type Score = { key: string; label: string; score: number };
 
-/** 0 to 1 and back over 700ms each time `score` rises; drives a score's pop. */
-function useRise(score: number) {
+/**
+ * A score's style as it rises: scaled up 25% and settling over 700ms, or under Reduce Motion
+ * fading up from 35% over 120ms. Reanimated's own handling is off so that fade still runs.
+ */
+function useRisenStyle(score: number) {
   const reduce = useReducedMotion();
   const previous = useRef(score);
   const rise = useSharedValue(0);
@@ -31,30 +34,37 @@ function useRise(score: number) {
     }
     previous.current = score;
   }, [reduce, rise, score]);
-  return rise;
+  return useAnimatedStyle(() =>
+    reduce ? { opacity: 1 - rise.value * 0.65 } : { transform: [{ scale: 1 + rise.value * 0.25 }] },
+  );
 }
 
-/** A name over its score, both in plain text colors so the board keeps the color; the leader's score is bold. */
+/** A name over its score, both in plain text colors so the cards keep the color; leaders' scores are bold. */
 function Column({ row, leads }: { row: Score; leads: boolean }) {
   const colors = useColors();
-  const rise = useRise(row.score);
-  const pop = useAnimatedStyle(() => ({ transform: [{ scale: 1 + rise.value * 0.25 }] }));
+  const risen = useRisenStyle(row.score);
   return (
-    <Animated.View style={pop}>
-      <Text testID={`score-${row.key}`} style={styles.column}>
-        <Text style={[styles.name, { color: colors.secondaryLabel }]}>{row.label}</Text>
-        {"\n"}
-        <Text
-          style={[
-            styles.score,
-            numeric,
-            { color: colors.label, fontWeight: leads ? "700" : "400" },
-          ]}
-        >
-          {row.score}
-        </Text>
+    <View
+      accessible
+      accessibilityLabel={`${row.label} ${row.score}`}
+      testID={`score-${row.key}`}
+      style={styles.column}
+    >
+      <Text maxFontSizeMultiplier={1.3} style={[styles.name, { color: colors.secondaryLabel }]}>
+        {row.label}
       </Text>
-    </Animated.View>
+      <Animated.Text
+        maxFontSizeMultiplier={1.3}
+        style={[
+          typography.title2,
+          numeric,
+          { color: colors.label, fontWeight: leads ? "700" : "400" },
+          risen,
+        ]}
+      >
+        {row.score}
+      </Animated.Text>
+    </View>
   );
 }
 
@@ -79,9 +89,8 @@ export function Scoreboard({ rows }: { rows: Score[] }) {
 }
 
 const styles = StyleSheet.create({
-  column: { textAlign: "center" },
+  column: { alignItems: "center" },
   name: { ...typography.caption1, fontWeight: "600" },
-  score: { ...typography.title2 },
   row: {
     flexGrow: 1,
     flexDirection: "row",

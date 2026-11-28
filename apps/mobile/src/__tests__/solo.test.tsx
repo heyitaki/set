@@ -151,3 +151,36 @@ test("a take under 400 ms after the last one is held back, so the log still repl
   expect(r.events).toMatchObject([{ t: 500 }, { t: 900 }]);
   expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true, result: { score: 2 } });
 });
+
+test("a trial counts down whole seconds from its full length and shows no deck count", async () => {
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  const clock = () => screen.getByTestId("game-clock");
+  expect(clock()).toHaveTextContent("1:00");
+  await advance(900);
+  expect(clock()).toHaveTextContent("1:00");
+  await advance(200);
+  expect(clock()).toHaveTextContent("0:59");
+  expect(screen.queryByTestId("deck-left")).toBeNull();
+  await advance(58_800);
+  expect(clock()).toHaveTextContent("0:01");
+});
+
+test("full deck counts up whole seconds over the cards left in the deck", async () => {
+  mockParams = { mode: "full", seed: "full:ABCDEFGHJKMN" };
+  await render(<SoloScreen />);
+  const dealt = boardIds().length;
+  expect(screen.getByTestId("game-clock")).toHaveTextContent("0:00");
+  expect(screen.getByTestId("deck-left")).toHaveTextContent(String(81 - dealt));
+  await advance(1500);
+  expect(screen.getByTestId("game-clock")).toHaveTextContent("0:01");
+  await claim(setsOn(boardIds())[0]);
+  expect(screen.getByTestId("deck-left")).toHaveTextContent(String(81 - 3 - boardIds().length));
+});
+
+test.each(["findall", "daily"])("%s shows the sets found and no deck count", async (mode) => {
+  mockParams = { mode };
+  await render(<SoloScreen />);
+  expect(screen.getByTestId("game-status")).toHaveTextContent(/^Found 0 of \d$/);
+  expect(screen.queryByTestId("deck-left")).toBeNull();
+});

@@ -128,7 +128,7 @@ test("a set_taken that removes a selected card clears the whole selection", asyn
   });
   expect(screen.getByTestId(`card-${keep}`)).not.toBeSelected();
   expect(screen.queryByTestId(`card-${a}`)).toBeNull();
-  expect(screen.getByTestId("score-bo")).toHaveTextContent("bo 1");
+  expect(screen.getByTestId("score-bo")).toHaveAccessibleName("bo 1");
   expect(socket().reconnect).not.toHaveBeenCalled();
 });
 
@@ -316,4 +316,21 @@ test("the invite picker leaves out friends already seated and marks the chosen o
   expect(cy).not.toBeChecked();
   await fireEvent.press(cy);
   expect(cy).toBeChecked();
+});
+
+test("a room game shows the cards left, following takes, and no clock", async () => {
+  await inGame();
+  expect(screen.queryByTestId("game-clock")).toBeNull();
+  expect(screen.getByTestId("deck-left")).toHaveTextContent("69");
+  const cards = setsOn(board)[0];
+  await server({
+    board: board.filter((c) => !cards.includes(c)),
+    by: "bo",
+    cards,
+    deck_left: 66,
+    scores: { bo: 1, me: 0 },
+    type: "set_taken",
+    v: 4,
+  });
+  expect(screen.getByTestId("deck-left")).toHaveTextContent("66");
 });

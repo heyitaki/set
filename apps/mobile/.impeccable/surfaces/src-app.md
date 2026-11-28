@@ -15,7 +15,7 @@ OWN-WORLD: iOS system neutrals (label, secondaryLabel, systemBackground, grouped
 
 STORY: A player opens the app, starts or joins a game in one or two taps, and spends all their attention on the board. Finding a set feels instant and rewarding; a miss is clear without drama.
 
-FIRST VIEWPORT: In a game, the status bar is hidden; a close button and the clock sit in the ears beside the Dynamic Island; the board fills everything below down to the home indicator. On home, the Spotter logo and a large "Set" title, Play with friends as the one primary button, then Daily, Solo and Drills as list rows.
+FIRST VIEWPORT: In a game, the status bar is hidden; the Back control and the clock sit in the ears beside the Dynamic Island; the board fills everything below down to the home indicator. On home, the Spotter logo and a large "Set" title, Play with friends as the one primary button, then Daily, Solo and Drills as list rows.
 
 FORM: native iOS minimalism; seed: none (pinned) "looks really minimalist and clean for ios. we want things to feel snappy and elegant. getting a set should feel really satifying - sound + quick but nice animation + haptics". Signature interaction: the set take, a spring pop and glow on the three cards, then shrink and fade (about 250 ms) over replacements already in place, with a rising three-tap haptic and a bright chime; game state updates instantly underneath.
 

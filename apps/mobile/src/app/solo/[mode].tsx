@@ -82,24 +82,21 @@ type GameProps = { mode: BoardMode; seed: string; onFinish: (r: LocalResult) => 
 
 function BoardGame({ mode, seed, onFinish }: GameProps) {
   const game = useBoardGame(mode, seed, onFinish);
-  // A countdown rounds up, so a trial opens on its full minute and ends on 0:00.
-  const clock =
-    game.trialMs === undefined
-      ? formatClock(Math.floor(game.elapsed / 1000))
-      : formatClock(Math.ceil(Math.max(0, game.trialMs - game.elapsed) / 1000));
-  // Full deck shows the cards left under its clock instead of a counter.
-  const status =
+  // `elapsed` is floored to whole seconds, so a trial opens on its full length and ends on 0:00.
+  const clock = formatClock(
+    (game.trialMs === undefined ? game.elapsed : Math.max(0, game.trialMs - game.elapsed)) / 1000,
+  );
+  const counter =
     game.k > 0
-      ? `Found ${game.found.length} of ${game.k}`
+      ? { status: `Found ${game.found.length} of ${game.k}` }
       : game.trialMs === undefined
-        ? undefined
-        : `Sets ${game.takes}`;
+        ? { deckLeft: game.deckLeft }
+        : { status: `Sets ${game.takes}` };
 
   return (
     <GameSurface>
       <GameHud
-        status={status}
-        deckLeft={status === undefined ? game.deckLeft : undefined}
+        {...counter}
         clock={clock}
         notice={game.notice && <GameToast text={game.notice} testID="game-notice" />}
       />
