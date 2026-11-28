@@ -14,13 +14,14 @@ const RECORD_ATTEMPTS = 3;
  * stored with uid NULL, its timeline takes with `by` null, and it gets no user-keyed write,
  * though it still sits in the `rate` call so the others' ranks are unchanged. An early end is
  * stored unrated. `matchId` is stable across retries: a match already stored writes nothing.
- * Returns the rounded ordinals for `game_over`, or null for an early end or an already stored match.
+ * Returns the saved rating changes as rounded ordinals for `game_over`, or null for an early
+ * end or an already stored match.
  *
  * Another room can rate the same players between this read and write (a retry overlapping a
- * new game), so each rating write checks that the row is still the one read (`mu` too: after a stats reset
- * `games` counts up from 1 again); a mismatch
- * aborts the batch and the whole read-rate-write runs again on the newer ratings. A player who
- * reset their stats after the game started keeps no rating or type stats from it.
+ * new game), so each rating write checks the row's presence, games, mu, and sigma. After a reset,
+ * games counts up from 1 again, and ties can repeat mu with a different sigma. A mismatch aborts
+ * the batch and the whole read-rate-write runs again on the newer ratings. A player who reset
+ * their stats after the game started keeps no rating or type stats from it.
  */
 export async function recordGame(
   code: string,
@@ -96,6 +97,7 @@ async function recordOnce(
     ),
   ];
   const ratings: Ratings = {};
+  const ratingWrites = new Map<string, number>();
   for (const p of players) {
     const kept = live.has(p.uid);
     const next = kept ? after.get(p.uid) : undefined;
@@ -124,14 +126,23 @@ async function recordOnce(
     ratings[p.uid] = { after: Math.round(ordAfter!), before: Math.round(ordBefore!) };
     stmts.push(
       // The version check: a row inserted with NULL mu fails NOT NULL and aborts the batch.
+      // Compared loosely, so a value rounded on its way through D1 still matches.
       env.DB.prepare(
-        "INSERT INTO ratings (uid, mu, sigma) SELECT ?1, NULL, NULL WHERE (SELECT games FROM ratings WHERE uid = ?1) IS NOT ?2 OR (SELECT mu FROM ratings WHERE uid = ?1) IS NOT ?3",
-      ).bind(p.uid, gamesRead.get(p.uid) ?? null, before.get(p.uid)?.mu ?? null),
+        `INSERT INTO ratings (uid, mu, sigma) SELECT ?1, NULL, NULL
+         WHERE COALESCE((SELECT games IS NOT ?2 OR ABS(mu - ?3) > 1e-9 OR ABS(sigma - ?4) > 1e-9
+           FROM ratings WHERE uid = ?1), ?2 IS NOT NULL)`,
+      ).bind(
+        p.uid,
+        gamesRead.get(p.uid) ?? null,
+        before.get(p.uid)?.mu ?? null,
+        before.get(p.uid)?.sigma ?? null,
+      ),
       env.DB.prepare(
         `INSERT INTO ratings (uid, mu, sigma, games) SELECT ?1, ?2, ?3, 1 WHERE ${afterReset("?4")}
          ON CONFLICT (uid) DO UPDATE SET mu = excluded.mu, sigma = excluded.sigma, games = games + 1`,
       ).bind(p.uid, next.mu, next.sigma, end.startedAt),
     );
+    ratingWrites.set(p.uid, stmts.length - 1);
   }
   // An account deleted after the read above would get its rows back from this batch, so the
   // batch ends by re-applying req 30's anonymization to any uid whose users row is now gone.
@@ -153,6 +164,7 @@ async function recordOnce(
       ),
     );
   }
-  await env.DB.batch(stmts);
+  const writes = await env.DB.batch(stmts);
+  for (const [uid, i] of ratingWrites) if (!writes[i].meta.changes) delete ratings[uid];
   return breakdown.early ? null : ratings;
 }

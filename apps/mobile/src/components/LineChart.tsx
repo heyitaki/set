@@ -75,15 +75,16 @@ export function LineChart({ xs, series, format, steps, max, color, testID }: Pro
   const x = (t: number) => (t1 === t0 ? left + plotW / 2 : left + ((t - t0) / (t1 - t0)) * plotW);
   const y = (v: number) => TOP + ((hi - v) / (hi - lo)) * (H - TOP - BOTTOM);
 
-  // First and last dates, plus the middle one when all three fit without touching; each date once.
+  // Keep the last date, adding the first and centred middle only with room on both sides.
   const mid = (t0 + t1) / 2;
   const [d0, dMid, d1] = [t0, mid, t1].map((t) => formatDate(t));
-  const midFits = (d0 + dMid + d1).length * CHAR + 4 * space.md < plotW;
+  const endsFit = (d0 + d1).length * CHAR + 2 * space.md < plotW;
+  const midFits = (dMid.length + 2 * Math.max(d0.length, d1.length)) * CHAR + 4 * space.md < plotW;
   const xLabels: { anchor: "start" | "middle" | "end"; text: string; x: number }[] =
     d0 === d1
       ? [{ anchor: "middle", text: d0, x: x(mid) }]
       : [
-          { anchor: "start", text: d0, x: left },
+          ...(endsFit ? [{ anchor: "start" as const, text: d0, x: left }] : []),
           ...(midFits && dMid !== d0 && dMid !== d1
             ? [{ anchor: "middle" as const, text: dMid, x: x(mid) }]
             : []),
@@ -167,7 +168,9 @@ export function LineChart({ xs, series, format, steps, max, color, testID }: Pro
               <Svg width={22} height={8}>
                 <Line x1={1} x2={21} y1={4} y2={4} stroke={color} {...STROKES[k]} />
               </Svg>
-              <RNText style={[typography.caption1, { color: colors.secondaryLabel }]}>
+              <RNText
+                style={[typography.caption1, { color: colors.secondaryLabel, flexShrink: 1 }]}
+              >
                 {s.label}
               </RNText>
             </View>
@@ -179,8 +182,8 @@ export function LineChart({ xs, series, format, steps, max, color, testID }: Pro
 }
 
 const styles = StyleSheet.create({
-  key: { flexDirection: "row", alignItems: "center", gap: space.xs },
-  legend: { flexDirection: "row", gap: space.lg },
+  key: { flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" },
+  legend: { flexDirection: "row", flexWrap: "wrap", columnGap: space.lg, rowGap: space.sm },
   // Holds the chart's height until its width is known, so the page doesn't jump.
   plot: { minHeight: H },
   wrap: { gap: space.sm },

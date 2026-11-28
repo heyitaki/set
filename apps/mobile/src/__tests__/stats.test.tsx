@@ -187,6 +187,19 @@ test("tabs render fixture data", async () => {
   expect(screen.getByTestId("activity-heatmap")).toBeTruthy();
 });
 
+test("one day with several games shows one series and describes both best and average", async () => {
+  await signedInStats({ ...emptyStats, trends: fixtureStats().trends.slice(0, 1) });
+  const chart = screen.getByTestId("trend-full-time");
+  const plot = chart.queryAll((n) => !!n.props.onLayout)[0];
+  await act(async () => fireEvent(plot, "layout", { nativeEvent: { layout: { width: 300 } } }));
+  expect(chart.queryAll((n) => n.type === "RNSVGPath")).toHaveLength(1);
+  expect(chart.queryAll((n) => n.type === "RNSVGCircle")).toHaveLength(1);
+  expect(screen.queryByText("Day's average")).toBeNull();
+  expect(screen.getByTestId("trend-full-time")).toHaveTextContent(
+    /best 4:00\.0, average 5:00\.0 \(2 games\)/,
+  );
+});
+
 test("tabs with data come first, and Multiplayer leads for a mostly multiplayer player", async () => {
   const s = fixtureStats();
   await signedInStats({
@@ -494,6 +507,26 @@ describe("reset stats", () => {
     expect(getResult("old")).toBeNull();
     expect(getResult("new")).not.toBeNull();
     expect(playedDates()).toEqual(["2026-01-01", today]);
+  });
+
+  test("a second reset keeps a new game after upload cleanup reuses the old rowid", async () => {
+    await signIn("me");
+    ackAll = false;
+    upload = () => Response.json({ acked: [] });
+    saveResult(result("reset-old", "me"));
+    await act(async () => resetStats("me"));
+    expect(playedDates()).toEqual([]);
+    expect(queuedResultIds()).toEqual(["reset-old"]);
+
+    ackAll = true;
+    reset = () => {
+      expect(getResult("reset-old")).toBeNull();
+      saveResult(result("reset-new", null));
+      return Response.json({ reset: true });
+    };
+    await act(async () => resetStats("me"));
+    expect(getResult("reset-new")).not.toBeNull();
+    expect(playedDates()).toEqual([today]);
   });
 
   test("a played daily stays done", async () => {

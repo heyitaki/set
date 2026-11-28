@@ -607,7 +607,8 @@ describe("game end", () => {
     await env.DB.exec(
       "CREATE TRIGGER late_reset BEFORE INSERT ON matches BEGIN INSERT INTO stats_resets VALUES ('lr-a', 1000); END",
     );
-    await recordGame("LRAA", end, "lr-match", env);
+    const ratings = await recordGame("LRAA", end, "lr-match", env);
+    expect(Object.keys(ratings!)).toEqual(["lr-b"]);
     await env.DB.exec("DROP TRIGGER late_reset");
     for (const table of ["ratings", "type_stats"])
       expect(
@@ -632,6 +633,31 @@ describe("game end", () => {
     const games = gameEnd("aba-a", "aba-b");
     await expect(recordGame("ABAA", games, "aba-2", env)).rejects.toThrow("NOT NULL");
     await env.DB.exec("DROP TRIGGER aba");
+  });
+
+  it("a reset followed by a different tie cannot overwrite a changed sigma", async () => {
+    await addUsers("tie-a", "tie-b");
+    const end = gameEnd("tie-a", "tie-b");
+    end.breakdown.players.forEach((p) => Object.assign(p, { rank: 1, sets: 1 }));
+    await recordGame("TIEA", end, "tie-1", env);
+    const [[two]] = rate([[rating()], [rating()]], { rank: [1, 1] });
+    const [[three]] = rate([[rating()], [rating()], [rating()]], { rank: [1, 1, 1] });
+    expect(two.mu).toBe(three.mu);
+    expect(two.sigma).not.toBe(three.sigma);
+    expect(await rows("SELECT games, mu, sigma FROM ratings WHERE uid = 'tie-a'")).toEqual([
+      { games: 1, mu: two.mu, sigma: two.sigma },
+    ]);
+
+    // A reset and a three-player tie leave games and mu equal, but change sigma.
+    await env.DB.exec(
+      `CREATE TRIGGER tie_reset BEFORE INSERT ON matches WHEN NEW.id = 'tie-2' BEGIN UPDATE ratings SET sigma = ${three.sigma} WHERE uid = 'tie-a'; END`,
+    );
+    try {
+      await expect(recordGame("TIEA", end, "tie-2", env)).rejects.toThrow("NOT NULL");
+      expect(await rows("SELECT id FROM matches WHERE id = 'tie-2'")).toEqual([]);
+    } finally {
+      await env.DB.exec("DROP TRIGGER tie_reset");
+    }
   });
 
   it("an account deleted while the game-end write is in flight gets none of its rows back", async () => {

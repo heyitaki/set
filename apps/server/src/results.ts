@@ -8,8 +8,6 @@ const MAX_BATCH = 100;
 const MAX_EVENTS = 2000;
 const DAY_MS = 86_400_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-// A phone clock off by less than this is left as is: the request's own delay looks the same.
-const MAX_SKEW_MS = 60_000;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 interface Submission {
@@ -171,10 +169,13 @@ export async function submitResults(uid: string, body: unknown, env: Env): Promi
   if (subs.some((s) => s === null)) {
     return Response.json({ error: "results_invalid" }, { status: 400 });
   }
-  // `sentAt` is the phone's clock now (older apps send none): start times from a phone whose clock
-  // is off are moved to the server's, which stats resets compare them with.
-  const off = typeof sentAt === "number" && Number.isSafeInteger(sentAt) ? Date.now() - sentAt : 0;
-  const skew = Math.abs(off) > MAX_SKEW_MS ? off : 0;
+  // Delivery delay only increases now minus sentAt, so correct only a phone clock ahead of the
+  // server. A phone clock running behind stays uncorrected.
+  // Known limit: an ahead clock is corrected up to the delivery delay late.
+  const skew =
+    typeof sentAt === "number" && Number.isSafeInteger(sentAt)
+      ? Math.min(Date.now() - sentAt, 0)
+      : 0;
   const acked: string[] = [];
   for (const s of subs as Submission[]) {
     s.startedAt += skew;

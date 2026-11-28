@@ -194,11 +194,11 @@ export function markSynced(uid: string, ids: string[]): void {
   changed();
 }
 
-/** The newest stored games, for `clearGames` to leave any that finish later. */
-export function lastGames(): { multiplayer: number; results: number } {
-  const last = (table: string) =>
-    getDb().getFirstSync<{ n: number }>(`SELECT COALESCE(MAX(rowid), 0) AS n FROM ${table}`)!.n;
-  return { multiplayer: last("multiplayer_games"), results: last("results") };
+/** Immutable ids of stored games, for `clearGames` to leave any that finish later. */
+export function gameIds(): { multiplayer: string; results: string } {
+  const ids = (table: string) =>
+    getDb().getFirstSync<{ ids: string }>(`SELECT json_group_array(id) AS ids FROM ${table}`)!.ids;
+  return { multiplayer: ids("multiplayer_games"), results: ids("results") };
 }
 
 const NOT_CLEARED = "id NOT IN (SELECT id FROM cleared_results)";
@@ -211,24 +211,27 @@ function deleteCleared(d: SQLiteDatabase): void {
 }
 
 /**
- * Reset stats: deletes the games stored on this device up to `last`, so personal bests and the
+ * Reset stats: deletes the games in `snapshot`, so personal bests and the
  * streak start over. A game still queued, perhaps for another account, is kept out of both and
  * deleted once it uploads, so its leaderboard entry still counts. The guest import record stays
  * (req 27: once per device).
  */
-export function clearGames(last: ReturnType<typeof lastGames>): void {
+export function clearGames(snapshot: ReturnType<typeof gameIds>): void {
   const d = getDb();
   d.withTransactionSync(() => {
     d.runSync(
-      "INSERT OR IGNORE INTO cleared_dailies SELECT seed FROM results WHERE rowid <= ? AND mode = 'daily'",
-      last.results,
+      "INSERT OR IGNORE INTO cleared_dailies SELECT seed FROM results WHERE id IN (SELECT value FROM json_each(?)) AND mode = 'daily'",
+      snapshot.results,
     );
     d.runSync(
-      "INSERT OR IGNORE INTO cleared_results SELECT id FROM results WHERE rowid <= ?",
-      last.results,
+      "INSERT OR IGNORE INTO cleared_results SELECT id FROM results WHERE id IN (SELECT value FROM json_each(?))",
+      snapshot.results,
     );
     deleteCleared(d);
-    d.runSync("DELETE FROM multiplayer_games WHERE rowid <= ?", last.multiplayer);
+    d.runSync(
+      "DELETE FROM multiplayer_games WHERE id IN (SELECT value FROM json_each(?))",
+      snapshot.multiplayer,
+    );
   });
   changed();
 }

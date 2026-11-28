@@ -205,7 +205,7 @@ it("a reset committing while a result uploads leaves nothing of it behind", asyn
   });
 });
 
-it("a phone whose clock is off counts games by the server's clock", async () => {
+it("a phone whose clock is ahead counts games by the server's clock", async () => {
   const send = (uid: string, hours: number, startedAgo: number) => {
     const fa = newSeed("findall");
     const clock = Date.now() + hours * 3_600_000;
@@ -214,14 +214,32 @@ it("a phone whose clock is off counts games by the server's clock", async () => 
       sentAt: clock,
     });
   };
-  const uids = ["skew-behind", "skew-ahead"];
-  for (const uid of uids) {
-    await env.DB.exec(`INSERT INTO stats_resets VALUES ('${uid}', ${Date.now() - 1000})`);
-    await send(uid, uid === "skew-behind" ? -2 : 2, 100_000);
-    expect((await stats(uid)).activity, uid).toEqual([]);
-    await send(uid, uid === "skew-behind" ? -2 : 2, 0);
-    expect((await stats(uid)).activity, uid).toEqual([{ games: 1, localDate: today }]);
-  }
+  const uid = "skew-ahead";
+  await env.DB.exec(`INSERT INTO stats_resets VALUES ('${uid}', ${Date.now() - 1000})`);
+  await send(uid, 2, 100_000);
+  expect((await stats(uid)).activity).toEqual([]);
+  await send(uid, 2, 0);
+  expect((await stats(uid)).activity).toEqual([{ games: 1, localDate: today }]);
+});
+
+it.each([
+  ["a phone clock running behind", 2 * 3_600_000],
+  ["a delayed upload with a correct clock", 90_000],
+])("%s leaves pre-reset games excluded", async (_, delay) => {
+  const uid = `late-${delay}`;
+  const now = Date.now();
+  const sentAt = now - delay;
+  const startedAt = sentAt - 10_000;
+  const fa = newSeed("findall");
+  await env.DB.exec(`INSERT INTO stats_resets VALUES ('${uid}', ${now - 80_000})`);
+  await api(uid, "/results", "POST", {
+    results: [result(fa, findAllLog(fa), { localDate: today, startedAt })],
+    sentAt,
+  });
+  expect(await rows(`SELECT started_at FROM results WHERE uid = '${uid}'`)).toEqual([
+    { started_at: startedAt },
+  ]);
+  expect((await stats(uid)).activity).toEqual([]);
 });
 
 it("a deleted account gets no reset row back", async () => {
@@ -238,6 +256,15 @@ it("a deleted account gets no reset row back", async () => {
   await env.DB.exec("INSERT INTO users (uid, username, created_at) VALUES ('gone', 'gone', 0)");
   await api("gone", "/stats", "DELETE");
   expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone'")).toHaveLength(1);
+  await env.DB.exec("DELETE FROM users WHERE uid = 'gone'");
+  expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone'")).toEqual([]);
+
+  // An old Worker deletes an account with results but no users row.
+  await submit("gone", result(fa, findAllLog(fa)));
+  await api("gone", "/stats", "DELETE");
+  expect(await rows("SELECT * FROM users WHERE uid = 'gone'")).toEqual([]);
+  expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone'")).toHaveLength(1);
+  await env.DB.exec("DELETE FROM results WHERE uid = 'gone'");
   await env.DB.exec("DELETE FROM users WHERE uid = 'gone'");
   expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone'")).toEqual([]);
 });

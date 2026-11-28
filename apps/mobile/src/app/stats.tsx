@@ -312,8 +312,8 @@ function TrendChart({
   const colors = useColors();
   const best = rows.map(m.best);
   const avg = rows.map(m.avg);
-  // With one game a day, the day's best is its average: a second line would only repeat it.
-  const single = rows.every((r) => r.games === 1);
+  // One day cannot draw a line; with one game a day, best and average coincide.
+  const single = rows.length === 1 || rows.every((r) => r.games === 1);
   const known = best.filter((v): v is number => v !== null);
   const bestEver = known.length ? (m.better === "lower" ? Math.min : Math.max)(...known) : null;
   const last = rows.at(-1)!;

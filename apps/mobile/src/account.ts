@@ -5,7 +5,7 @@ import { api } from "./api";
 import { deleteFirebaseUser, signOut, watchUser } from "./auth";
 import { registerPush, unregisterPush } from "./notifications";
 import { closeRooms } from "./room";
-import { changed, clearGames, dropQueued, lastGames } from "./db";
+import { changed, clearGames, dropQueued, gameIds } from "./db";
 import { onSignedIn, syncResults } from "./sync";
 
 /** `username` is undefined until GET /me answers, and null until the first pick (req 26). */
@@ -70,10 +70,11 @@ let resetting = false;
  * Starts the stats of `uid`, the account the player confirmed for, over (null: signed out). An
  * account first uploads its queued games, then the server starts its stats over (DELETE /stats),
  * and last this device's games are deleted. A game that can't upload yet does so later, for its
- * leaderboard entry only: the server leaves games from before the reset out of the stats. Rejects with this device's games left in place; trying again is always safe.
+ * leaderboard entry only: the server leaves games from before the reset out of the stats. Rejects
+ * with this device's games left in place; trying again is always safe.
  */
 export async function resetStats(uid: string | null): Promise<void> {
-  // Rowids start over once a table is empty, so a second reset's `last` would reach newer games.
+  // A reopened Settings screen must not start a second reset over one still running.
   if (resetting) throw new ResetRefused("A reset is already running.");
   resetting = true;
   try {
@@ -84,7 +85,7 @@ export async function resetStats(uid: string | null): Promise<void> {
 }
 
 async function reset(uid: string | null): Promise<void> {
-  const last = lastGames();
+  const snapshot = gameIds();
   if (current === undefined || (current?.uid ?? null) !== uid)
     throw new ResetRefused("The signed-in account changed, so nothing was reset. Try again.");
   if (uid) {
@@ -97,7 +98,7 @@ async function reset(uid: string | null): Promise<void> {
       throw e;
     }
   }
-  clearGames(last);
+  clearGames(snapshot);
 }
 
 /** Signs out after dropping this device's push token for the account. */

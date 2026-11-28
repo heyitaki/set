@@ -7,3 +7,6 @@ CREATE TABLE stats_resets (
 CREATE TRIGGER stats_resets_user_deleted AFTER DELETE ON users BEGIN
   DELETE FROM stats_resets WHERE uid = OLD.uid;
 END;
+CREATE TRIGGER stats_resets_results_deleted AFTER DELETE ON results BEGIN
+  DELETE FROM stats_resets WHERE uid = OLD.uid;
+END;
