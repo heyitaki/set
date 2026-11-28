@@ -150,7 +150,8 @@ jobs:
 
       # Xcode asks App Store Connect for the next build number, so CI and local uploads never
       # collide. The internal group "Aki" has access to all builds, so it gets this one once
-      # processing finishes.
+      # processing finishes. Export then upload, because only an export writes
+      # DistributionSummary.plist, which holds the build number the tag needs.
       - name: Upload to App Store Connect
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -161,7 +162,7 @@ jobs:
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
           <key>method</key><string>app-store-connect</string>
-          <key>destination</key><string>upload</string>
+          <key>destination</key><string>export</string>
           <key>teamID</key><string>$TEAM_ID</string>
           <key>signingStyle</key><string>manual</string>
           <key>signingCertificate</key><string>Apple Distribution</string>
@@ -173,12 +174,16 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          xcrun altool --upload-package "$RUNNER_TEMP/export/Set.ipa" \
+            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" --p8-file-path "$RUNNER_TEMP/AuthKey.p8"
 
       # The tag is the record the ota job compares against. The build number comes from the export
       # summary; the run id stands in if Xcode ever stops writing it.
       - name: Record the build's fingerprint
         run: |
-          build=$(/usr/libexec/PlistBuddy -c 'Print :Set.ipa:0:buildNumber' "$RUNNER_TEMP/export/DistributionSummary.plist" 2>/dev/null || echo "run$GITHUB_RUN_ID")
+          # PlistBuddy prints its errors to stdout, so the fallback must replace the capture.
+          build=$(/usr/libexec/PlistBuddy -c 'Print :Set.ipa:0:buildNumber' "$RUNNER_TEMP/export/DistributionSummary.plist") ||
+            build="run$GITHUB_RUN_ID"
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
             tag -a "store/ios/$build" -m "$FINGERPRINT"
           git push origin "store/ios/$build"
