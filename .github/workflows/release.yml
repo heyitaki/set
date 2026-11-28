@@ -143,11 +143,10 @@ jobs:
             -clonedSourcePackagesDirPath ~/spm archive | xcbeautify --quieter
 
       # The Release build embeds the fingerprint it computes itself; it must be the one the ota job
-      # decided on, or JS-only pushes would publish bundles this build never accepts.
+      # decided on, or JS-only pushes would publish bundles this build never accepts. grep reads the
+      # binary itself: piping strings into grep -q fails under pipefail on a match (broken pipe).
       - name: Check the embedded fingerprint
-        run: |
-          strings -a "$RUNNER_TEMP/Set.xcarchive/Products/Applications/Set.app/Frameworks/HotUpdater.framework/HotUpdater" |
-            grep -qF "$FINGERPRINT"
+        run: grep -aqF "$FINGERPRINT" "$RUNNER_TEMP/Set.xcarchive/Products/Applications/Set.app/Frameworks/HotUpdater.framework/HotUpdater"
 
       # Xcode asks App Store Connect for the next build number, so CI and local uploads never
       # collide. The internal group "Aki" has access to all builds, so it gets this one once
