@@ -13,3 +13,4 @@
 - `compatibility_date` in `apps/server/wrangler.jsonc` is pinned because the workerd bundled with vitest-pool-workers rejects later dates.
 - Adding a native module: `npx expo prebuild`, `pod install`, then `node scripts/check-pods.mjs`.
 - Never run `hot-updater init`; `docs/SETUP.md` covers the OTA setup.
+- `.github/workflows/release.yml` ships a push to main as an OTA bundle when the iOS native fingerprint matches the newest TestFlight build's (tag `store/ios/<build>`), else as a TestFlight build. A file that changes the native build without changing a native package must be in `fingerprint.extraSources` in `apps/mobile/hot-updater.config.ts`, or its change ships OTA to builds that lack it. Never create or move `store/ios/*` tags by hand.

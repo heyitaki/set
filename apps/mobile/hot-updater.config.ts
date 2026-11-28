@@ -1,5 +1,6 @@
-// hot-updater CLI config for OTA deploys (req 41). Never run by the loop; the owner fills
-// .env.hotupdater (gitignored) on Node 24.22.1+ per docs/SETUP.md.
+// hot-updater CLI config for OTA deploys (req 41). CI publishes on push to main with the
+// HOT_UPDATER_* env from GitHub secrets; a local deploy reads .env.hotupdater (gitignored) per
+// docs/SETUP.md.
 import { d1Database, r2Storage } from "@hot-updater/cloudflare";
 import { expo } from "@hot-updater/expo";
 import { defineConfig } from "hot-updater";
@@ -27,5 +28,11 @@ export default defineConfig({
   }),
   // Matches the prebuilt OTA Worker's plugin list; `api-key create` refuses a config without apiKeys().
   plugins: [insights(), apiKeys(), remoteConfig()],
-  updateStrategy: "appVersion",
+  // A bundle reaches only builds whose native fingerprint matches. hot-updater's Expo fingerprint
+  // covers native package versions, patches, and engine settings, but not what prebuild writes from
+  // the app config (Info.plist, entitlements, icon), so those inputs are added; CI rebuilds the app
+  // whenever any of them change (.github/workflows/release.yml). Node modules and the generated
+  // ios/ and android/ folders are never hashed, so CI and the Xcode build compute the same hash.
+  updateStrategy: "fingerprint",
+  fingerprint: { extraSources: ["app.config.ts", "GoogleService-Info.plist", "assets/icon.png"] },
 });

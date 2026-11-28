@@ -142,6 +142,13 @@ HOT_UPDATER_CLOUDFLARE_API_TOKEN=<D1 API token>
 
 Keep `apiKeys()` in the `plugins` of `hot-updater.config.ts`: `api-key create` refuses a config without it.
 
+The OTA Worker signs bundle download URLs with the same R2 credentials, read from Worker secrets; without them every download fails with HTTP 400 and no update ever installs. Set both (done):
+
+```sh
+npx wrangler secret put R2_ACCESS_KEY_ID -c apps/ota/wrangler.jsonc
+npx wrangler secret put R2_SECRET_ACCESS_KEY -c apps/ota/wrangler.jsonc
+```
+
 7. Provision the app's client key:
 
 ```sh
@@ -156,7 +163,7 @@ npx hot-updater api-key create --name ios
 curl -s -o /dev/null -w '%{http_code}\n' -H 'x-api-key: <key>' <OTA_URL>/release-catalogs/app-version/ios/production/1.0.0
 ```
 
-10. Publish an update after a JS change: `cd apps/mobile && npx hot-updater deploy -p ios`.
+10. Updates publish from CI (section 7). To publish by hand, write `.env.hotupdater` and run `cd apps/mobile && npx hot-updater fingerprint create && npx hot-updater deploy -p ios`; `deploy` refuses when `fingerprint.json` (gitignored, written by `fingerprint create` and by prebuild) differs from the project.
 
 ## 6. PostHog and Sentry
 
@@ -179,6 +186,15 @@ gh secret set CLOUDFLARE_API_TOKEN
 ```
 
 3. `.github/workflows/ci.yml` runs typecheck, lint, and tests on pull requests. `.github/workflows/deploy.yml` runs on pushes to `main`: it runs the same checks, then applies the API Worker's D1 migrations and deploys it (the OTA Worker is deployed by hand with `npm run deploy:ota`).
+   `.github/workflows/release.yml` runs on pushes to `main` that touch the app. It compares the iOS native fingerprint at HEAD with the newest TestFlight build's, which it records as an annotated tag `store/ios/<build>` (message: the fingerprint) after each upload. When they match it publishes an OTA bundle to the `production` channel on Ubuntu; otherwise it builds and uploads to TestFlight. The fingerprint covers native package versions and patches plus the files listed under `fingerprint.extraSources` in `apps/mobile/hot-updater.config.ts`; add any new file that changes the native build there. Publishing needs three secrets derived from the Cloudflare API token (R2 S3 credentials are the token's id and the SHA-256 of its value), so recompute them, and the OTA Worker's `R2_*` secrets (section 5), whenever the token rotates:
+
+```sh
+T=$(security find-generic-password -s claude-local-cloudflare-set -a aki -w)
+printf '%s' "$T" | gh secret set HOT_UPDATER_CLOUDFLARE_API_TOKEN
+curl -s -H "Authorization: Bearer $T" https://api.cloudflare.com/client/v4/user/tokens/verify | node -pe 'JSON.parse(require("fs").readFileSync(0)).result.id' | tr -d '\n' | gh secret set HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID
+printf '%s' "$T" | shasum -a 256 | cut -d' ' -f1 | tr -d '\n' | gh secret set HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY
+```
+
 4. Push a commit to `main` and confirm the Deploy run is green:
 
 ```sh
@@ -211,6 +227,6 @@ Install the TestFlight build on at least two phones and check:
 - Universal links: open `https://<DOMAIN>/r/<code>`, `https://<DOMAIN>/c/<id>`, and `https://<DOMAIN>/u/<username>` from Messages; each opens the app, and on a phone without the app shows the fallback page with the TestFlight link.
 - QR: scan a friend's profile QR from Friends and confirm the request arrives.
 - Push: friend request and accept, room invite, challenge received, and challenge beaten each arrive; the 10:00 daily reminder fires.
-- OTA: publish a visible JS change with `npx hot-updater deploy -p ios`, relaunch the app twice, and confirm it shows.
+- OTA: push a visible JS change to `main`, wait for the Release run to publish it, then quit and reopen the app twice (the first launch downloads, the next runs it) and confirm it shows.
 - Password reset: request one from the email sign-in screen and complete it from the email.
 - Sign-in: Apple, Google, Facebook, and email each sign in, and a guest's local results import after the first sign-in.

@@ -50,10 +50,12 @@ function RootLayout() {
 }
 
 // Req 41: OTA update checks send the client API key, and are skipped when the
-// update server URL or the key is empty.
+// update server URL or the key is empty. A new bundle downloads in the background
+// and runs at the next cold start; native crash recovery rolls back one that
+// crashes before its first screen.
 export default HOT_UPDATER_URL && HOT_UPDATER_API_KEY
   ? HotUpdater.init({
       baseURL: HOT_UPDATER_URL,
       requestHeaders: { "x-api-key": HOT_UPDATER_API_KEY },
-    }).wrap({ updateStrategy: "appVersion" })(RootLayout)
+    }).wrap({ updateStrategy: "fingerprint" })(RootLayout)
   : RootLayout;

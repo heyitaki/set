@@ -1,5 +1,12 @@
-name: TestFlight
+name: Release
 
+# A push to main that touches the app ships it one way. The `ota` job computes the iOS native
+# fingerprint at HEAD (hot-updater.config.ts says what it hashes) and compares it with the
+# fingerprint of the newest TestFlight build, which the `testflight` job records after each upload
+# as an annotated tag `store/ios/<build>` whose message is the fingerprint.
+# - Same fingerprint: publish an OTA bundle to the production channel, on Ubuntu.
+# - Different, or no build recorded yet: build and upload to TestFlight instead, and tag it.
+# Server-only pushes match no path below and run neither.
 on:
   push:
     branches: [main]
@@ -8,25 +15,74 @@ on:
       - packages/**
       - package.json
       - package-lock.json
-      - .github/workflows/testflight.yml
+      - .github/workflows/release.yml
   workflow_dispatch:
-
-# One upload at a time; a newer push replaces any run still queued behind it.
-concurrency: testflight
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  ota:
+    runs-on: ubuntu-latest
+    # One at a time; a newer push replaces any run still queued behind it.
+    concurrency: ota
+    outputs:
+      native: ${{ steps.decide.outputs.native }}
+      fingerprint: ${{ steps.decide.outputs.fingerprint }}
+    env:
+      HOT_UPDATER_CLOUDFLARE_ACCOUNT_ID: 9bdc7b059bbd6f7e6204d2d23e03e025
+      HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME: set-ota
+      HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID: 64a53770-e6e8-4d6d-9ef7-78d92ef599a8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+
+      - name: Decide
+        id: decide
+        run: |
+          (cd apps/mobile && npx hot-updater fingerprint create)
+          fp=$(node -p 'require("./apps/mobile/fingerprint.json").ios.hash')
+          git fetch origin 'refs/tags/store/ios/*:refs/tags/store/ios/*'
+          store=$(git for-each-ref --sort=-creatordate --count=1 --format='%(contents:subject)' refs/tags/store/ios/)
+          native=$([[ "$fp" == "$store" ]] && echo false || echo true)
+          echo "HEAD fingerprint $fp, newest TestFlight build ${store:-none}: native=$native"
+          echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+
+      # A direct push to main skips the PR checks; no bundle ships unchecked.
+      - name: Check
+        if: steps.decide.outputs.native == 'false'
+        run: npm run typecheck && npm test -w @set/core && npm test -w @set/mobile
+
+      - name: Publish the bundle
+        if: steps.decide.outputs.native == 'false'
+        working-directory: apps/mobile
+        env:
+          HOT_UPDATER_CLOUDFLARE_API_TOKEN: ${{ secrets.HOT_UPDATER_CLOUDFLARE_API_TOKEN }}
+          HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.HOT_UPDATER_CLOUDFLARE_R2_ACCESS_KEY_ID }}
+          HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
+        run: npx hot-updater deploy -p ios -c production
+
   testflight:
+    needs: ota
+    if: needs.ota.outputs.native == 'true'
     runs-on: macos-26
+    concurrency: testflight
+    # Pushes the store/ios tag.
+    permissions:
+      contents: write
     timeout-minutes: 60
     env:
       TEAM_ID: 7Q3YBVM9K4
       PROFILE_NAME: Set App Store
       # No Sentry auth token exists, so the debug-symbol upload phase must not run.
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      FINGERPRINT: ${{ needs.ota.outputs.fingerprint }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -86,6 +142,13 @@ jobs:
             -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/Set.xcarchive" \
             -clonedSourcePackagesDirPath ~/spm archive | xcbeautify --quieter
 
+      # The Release build embeds the fingerprint it computes itself; it must be the one the ota job
+      # decided on, or JS-only pushes would publish bundles this build never accepts.
+      - name: Check the embedded fingerprint
+        run: |
+          strings -a "$RUNNER_TEMP/Set.xcarchive/Products/Applications/Set.app/Frameworks/HotUpdater.framework/HotUpdater" |
+            grep -qF "$FINGERPRINT"
+
       # Xcode asks App Store Connect for the next build number, so CI and local uploads never
       # collide. The internal group "Aki" has access to all builds, so it gets this one once
       # processing finishes.
@@ -111,3 +174,12 @@ jobs:
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      # The tag is the record the ota job compares against. The build number comes from the export
+      # summary; the run id stands in if Xcode ever stops writing it.
+      - name: Record the build's fingerprint
+        run: |
+          build=$(/usr/libexec/PlistBuddy -c 'Print :Set.ipa:0:buildNumber' "$RUNNER_TEMP/export/DistributionSummary.plist" 2>/dev/null || echo "run$GITHUB_RUN_ID")
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            tag -a "store/ios/$build" -m "$FINGERPRINT"
+          git push origin "store/ios/$build"

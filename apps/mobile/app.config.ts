@@ -16,8 +16,8 @@ const config: ExpoConfig = {
   name: APP_NAME,
   slug: "set",
   scheme: SCHEME,
-  // OTA bundles target this exact version (updateStrategy "appVersion"), so bump it with every
-  // native change; Xcode export assigns the build number.
+  // OTA bundles target the native fingerprint (hot-updater.config.ts), which hashes this file, so
+  // any edit here ships as a new TestFlight build; Xcode export assigns the build number.
   version: "1.1.0",
   icon: "./assets/icon.png",
   orientation: "portrait",

@@ -9,3 +9,4 @@ apps/mobile/ios/
 .env.hotupdater
 *-debug.log
 expo-env.d.ts
+apps/mobile/fingerprint.json
