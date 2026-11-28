@@ -75,10 +75,10 @@ export function Board({
   });
   const layout = boardLayout(area.width, area.height, cards.length);
   const cols = layout.cols;
-  // One pixel under the exact fit: three cards that fill the row exactly can round past it
-  // and wrap the third card to the next line.
+  // Cards a pixel under the exact fit, in a row sized from the exact fit: cards that fill the
+  // row exactly can round past it in Yoga's float math and wrap the last card to the next line.
   const cardW = (Math.floor(layout.cardW * PixelRatio.get()) - 1) / PixelRatio.get();
-  const boardWidth = cols * cardW + (cols - 1) * GAP;
+  const boardWidth = cols * layout.cardW + (cols - 1) * GAP;
   const setBoardWidth = useContext(BoardWidthContext)?.setWidth;
   const previous = useRef({ cards, cols, cardW, area, n: lastTake?.n });
   const [ghosts, setGhosts] = useState<TakeSnapshot[]>([]);

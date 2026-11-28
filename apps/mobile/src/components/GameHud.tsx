@@ -15,7 +15,7 @@ type Props = {
   notice?: ReactNode;
 };
 
-// Both readouts cap Dynamic Type so the stack fits an ear, and shrink rather than wrap.
+// Both readouts cap Dynamic Type so the stack fits the bar, and shrink rather than wrap.
 const readout = {
   maxFontSizeMultiplier: 1.3,
   numberOfLines: 1,
@@ -44,35 +44,20 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
   const { width } = useWindowDimensions();
   const boardWidth = useContext(BoardWidthContext)?.width;
   const hudInset = boardWidth === undefined ? space.md : (width - boardWidth) / 2;
-  const ears = insets.top >= 59;
-
-  // The Dynamic Island is about 126 pt wide on every iPhone that has one; each ear gets the rest.
-  const earWidth = (width - 126) / 2 - space.sm;
-  // Island phones' screen corner radius roughly equals the top inset (55-62pt). The close button
-  // and the readouts, centered on the island, clear that curve by about 6pt from 0.4 of it.
-  const earEdge = insets.top * 0.4;
-  const height = ears ? insets.top : insets.top + space.sm + 44;
+  // A 44pt bar right under the top safe inset on every iPhone, like a navigation bar: below
+  // the Dynamic Island or notch, and with the controls below where the screen corners curve.
+  // A home-button iPhone reports a zero inset with the status bar hidden; keep a margin there.
+  const top = Math.max(insets.top, space.sm);
+  const height = top + BAR;
   useEffect(preloadFeedback, []);
 
   return (
     <View style={{ height, zIndex: 2 }}>
-      <View
-        style={[
-          styles.row,
-          ears
-            ? { height: insets.top, paddingHorizontal: earEdge }
-            : {
-                top: insets.top + space.sm,
-                height: 44,
-                left: hudInset,
-                right: hudInset,
-              },
-        ]}
-      >
+      <View style={[styles.row, { top, left: hudInset, right: hudInset }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close"
-          hitSlop={(44 - CLOSE) / 2}
+          hitSlop={(BAR - CLOSE) / 2}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
           style={({ pressed }) => [
             styles.close,
@@ -88,14 +73,8 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
           />
         </Pressable>
         {/* The clock over the counter, right aligned; without a clock the counter takes its
-            place and style. The stack is taller than the button, so its top corner sits nearer
-            the screen's curve; another 0.1 of the inset keeps the same clearance. */}
-        <View
-          style={[
-            styles.readouts,
-            ears && { maxWidth: earWidth - earEdge * 1.25, marginRight: earEdge * 0.25 },
-          ]}
-        >
+            place and style. */}
+        <View style={styles.readouts}>
           {clock !== null && <Clock value={clock} />}
           <Text
             testID={statusTestID}
@@ -122,9 +101,11 @@ export function GameHud({ status, statusTestID = "game-status", clock, notice }:
 
 /** The close button's diameter: the system close button's size, with hit slop to 44pt. */
 const CLOSE = 30;
+/** The HUD bar's height: the close button's 44pt target, so its hit slop stays off the board. */
+const BAR = 44;
 
 const styles = StyleSheet.create({
-  // Tight leading keeps the two-line stack within an island ear's height.
+  // Tight leading keeps the two-line stack within the bar.
   clock: { ...typography.headline, lineHeight: 20, textAlign: "right" },
   close: {
     width: CLOSE,
@@ -143,9 +124,7 @@ const styles = StyleSheet.create({
   readouts: { flexShrink: 1, alignItems: "flex-end" },
   row: {
     position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
+    height: BAR,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
