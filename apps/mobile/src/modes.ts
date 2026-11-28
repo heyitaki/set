@@ -129,5 +129,10 @@ export function bestDelta(mode: Mode, r: RankedResult, best: RankedResult | null
 const ATTRIBUTES = ["count", "shape", "color", "fill"];
 
 /** A set type (req 2's mask, count as bit 3) named by its all-different attributes. */
-export const typeName = (mask: number) =>
-  `Different ${ATTRIBUTES.filter((_, i) => mask & (8 >> i)).join(", ")}`;
+export function typeName(mask: number): string {
+  const differ = ATTRIBUTES.filter((_, i) => mask & (8 >> i));
+  if (differ.length === 1) return `Only ${differ[0]} differs`;
+  if (differ.length === ATTRIBUTES.length) return "All four differ";
+  const list = `${differ.slice(0, -1).join(", ")} and ${differ.at(-1)}`;
+  return `${list[0].toUpperCase()}${list.slice(1)} differ`;
+}

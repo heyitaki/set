@@ -15,6 +15,7 @@ export async function deleteAccount(uid: string, env: Env): Promise<Response> {
     run("DELETE FROM results WHERE uid = ?1"),
     run("DELETE FROM type_stats WHERE uid = ?1"),
     run("DELETE FROM ratings WHERE uid = ?1"),
+    run("DELETE FROM stats_resets WHERE uid = ?1"),
     run("DELETE FROM daily_entries WHERE uid = ?1"),
     run("DELETE FROM challenge_entries WHERE uid = ?1"),
     // Before the match_players update, which is how these matches are found.

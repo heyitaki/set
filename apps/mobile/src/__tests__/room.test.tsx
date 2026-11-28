@@ -273,7 +273,7 @@ test("game_over shows the breakdown, writes the local game row, and the host can
   expect(standing).toHaveTextContent("1.me1 set, 0 missesRating 2 → 4");
   expect(standing).toHaveAccessibleName("1. me, 1 set, 0 misses, Rating 2 → 4");
   expect(screen.getByTestId("result-bo")).toHaveTextContent("2.bo0 sets, 2 missesRating 2 → 1");
-  expect(screen.getByTestId("post-game")).toHaveTextContent(/Different count, shape, color, fill/);
+  expect(screen.getByTestId("post-game")).toHaveTextContent(/All four differ/);
   expect(screen.getByTestId(`timeline-card-${set[0]}`)).toBeTruthy();
   expect(playedDates()).toContain(localDate(new Date()));
 

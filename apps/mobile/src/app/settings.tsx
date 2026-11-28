@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { nativeApplicationVersion } from "expo-application";
-import { deleteAccount, signOutAccount, useAccount } from "../account";
+import { deleteAccount, resetStats, signOutAccount, useAccount } from "../account";
 import { Card } from "../components/Card";
 import { APP_NAME } from "../config";
 import { reminderEnabled, setReminderEnabled } from "../notifications";
@@ -58,6 +58,7 @@ export default function SettingsScreen() {
   );
   const [reminder, setReminder] = useState(reminderEnabled);
   const [status, setStatus] = useState("");
+  const [statsStatus, setStatsStatus] = useState("");
   const toggleReminder = (on: boolean) => {
     setReminder(on);
     void setReminderEnabled(on);
@@ -83,6 +84,28 @@ export default function SettingsScreen() {
           },
           style: "destructive",
           text: "Delete",
+        },
+      ],
+    );
+  const confirmReset = () =>
+    Alert.alert(
+      "Reset stats?",
+      account
+        ? "Your trends, weak spots, multiplayer record, rating, and activity start over on every device. Games saved on this phone are deleted, so personal bests and your streak restart. Leaderboard places and other players' records stay. This can't be undone."
+        : "Every game saved on this phone is deleted, so personal bests and your streak start over. This can't be undone.",
+      [
+        { style: "cancel", text: "Cancel" },
+        {
+          onPress: () => {
+            setStatsStatus("Resetting…");
+            resetStats().then(
+              () => setStatsStatus("Stats reset"),
+              () =>
+                setStatsStatus("Couldn't reset your stats. Check your connection and try again."),
+            );
+          },
+          style: "destructive",
+          text: "Reset",
         },
       ],
     );
@@ -178,6 +201,26 @@ export default function SettingsScreen() {
           }
         />
       </ListSection>
+      <View style={styles.account}>
+        <ListSection header="Stats">
+          <ListRow
+            testID="reset-stats"
+            title="Reset stats"
+            icon="arrow.counterclockwise"
+            tint={colors.destructive}
+            destructive
+            onPress={confirmReset}
+          />
+        </ListSection>
+        {statsStatus !== "" && (
+          <Text
+            testID="stats-status"
+            style={[typography.footnote, styles.footer, { color: colors.secondaryLabel }]}
+          >
+            {statsStatus}
+          </Text>
+        )}
+      </View>
       <View style={styles.account}>
         <ListSection header="Account">
           {account && (

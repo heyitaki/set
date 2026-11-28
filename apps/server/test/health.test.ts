@@ -22,6 +22,7 @@ it("applies the schema", async () => {
     "push_tokens",
     "ratings",
     "results",
+    "stats_resets",
     "type_stats",
     "users",
   ]);

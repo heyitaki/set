@@ -1,11 +1,19 @@
 import { DRILL_ROUNDS, type Mode, type WeaknessRow } from "@set/core";
 import { router, Stack } from "expo-router";
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import Svg, { Rect } from "react-native-svg";
+import { useRef, useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import Svg, { Rect, Text as SvgText } from "react-native-svg";
 import { useAccount } from "../account";
 import { LineChart } from "../components/LineChart";
 import { PracticeCard } from "../components/PracticeCard";
+import { formatDate, formatMonth, formatWeekday, parseDay } from "../dates";
 import { localDate } from "../db";
 import { formatMs, MODE_INK, MODE_TITLES, plural, typeName } from "../modes";
 import { type Stats, type TrendRow, useStats } from "../stats";
@@ -40,13 +48,37 @@ const TAB_INK: Record<Tab, Ink> = {
 
 const EMPTY = "Play a game to start tracking";
 
+const HAS_DATA: Record<Tab, (s: Stats) => boolean> = {
+  Activity: (s) => s.activity.some((a) => a.games > 0),
+  Multiplayer: (s) => s.multiplayer.games > 0,
+  Trends: (s) => s.trends.length > 0,
+  Weakness: (s) => s.weakness.rows.some((r) => r.opportunities > 0 || r.drillAccuracy !== null),
+};
+
+/**
+ * Tabs with data first, in TABS order, except that Multiplayer leads when most of the player's
+ * games are multiplayer; tabs with nothing to show go last.
+ */
+function tabOrder(s: Stats): Tab[] {
+  const solo = s.trends.reduce((n, r) => n + (r.mode === "multiplayer" ? 0 : r.games), 0);
+  const rank = (t: Tab) =>
+    (t === "Multiplayer" && s.multiplayer.games > solo ? -1 : TABS.indexOf(t)) +
+    (HAS_DATA[t](s) ? 0 : TABS.length);
+  return [...TABS].sort((a, b) => rank(a) - rank(b));
+}
+
 /** Reqs 31-34. Sign-in required; guests see the teaser (spec UI/UX). */
 export default function StatsScreen() {
   const account = useAccount();
   const colors = useColors();
   const accents = useAccents();
   const { error, stats } = useStats(account?.uid);
-  const [tab, setTab] = useState<Tab>("Trends");
+  // Ordered once per visit, when stats first arrive, so tabs never jump while being read.
+  const [order, setOrder] = useState<readonly Tab[] | null>(null);
+  if (stats && !order) setOrder(tabOrder(stats));
+  const tabs = order ?? TABS;
+  const [picked, setPicked] = useState<Tab | null>(null);
+  const tab = picked ?? tabs[0];
 
   let body;
   if (!account) {
@@ -82,13 +114,13 @@ export default function StatsScreen() {
       <Stack.Screen options={{ title: "Stats", headerLargeTitle: true }} />
       {account && (
         <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: colors.fill }]}>
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <Pressable
               key={t}
               testID={`stats-tab-${t.toLowerCase()}`}
               accessibilityRole="tab"
               accessibilityState={{ selected: tab === t }}
-              onPress={() => setTab(t)}
+              onPress={() => setPicked(t)}
               style={({ pressed }) => [
                 styles.tab,
                 { opacity: pressed ? 0.6 : 1 },
@@ -135,114 +167,180 @@ function Empty({ ink }: { ink: Ink }) {
 type Metric = {
   avg: (r: TrendRow) => number | null;
   best: (r: TrendRow) => number | null;
+  better: "higher" | "lower";
+  /** Values in captions. */
   format: (n: number) => string;
-  label: string;
+  /** testID suffix. */
+  key: string;
+  steps: number[];
+  /** Y-axis labels; coarser than `format`. */
+  tick: (n: number) => string;
+  title: string;
 };
 
 const sets = (n: number) => `${n.toFixed(n % 1 ? 1 : 0)} sets`;
-const time: Pick<Metric, "avg" | "best" | "format"> = {
+const clock = (ms: number) => {
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+const pct = (n: number | null) => (n === null ? "-" : `${Math.round(n * 100)}%`);
+const secs = (n: number | null) => (n === null ? "-" : `${(n / 1000).toFixed(1)} s`);
+
+const time = (title: string): Metric => ({
   avg: (r) => r.avgDurationMs,
   best: (r) => r.minDurationMs,
+  better: "lower",
   format: formatMs,
-};
-const score = { avg: (r: TrendRow) => r.avgScore, best: (r: TrendRow) => r.maxScore };
+  key: "time",
+  steps: [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].map((s) => s * 1000),
+  tick: clock,
+  title,
+});
+const found = (title: string, key: string): Metric => ({
+  avg: (r) => r.avgScore,
+  best: (r) => r.maxScore,
+  better: "higher",
+  format: sets,
+  key,
+  steps: [1, 2, 5, 10, 20, 50],
+  tick: sets,
+  title,
+});
 const accuracy: Metric = {
   avg: (r) => (r.avgScore === null ? null : r.avgScore / DRILL_ROUNDS),
   best: (r) => (r.maxScore === null ? null : r.maxScore / DRILL_ROUNDS),
-  format: (n) => `${Math.round(n * 100)}%`,
-  label: "accuracy",
+  better: "higher",
+  format: pct,
+  key: "accuracy",
+  steps: [0.05, 0.1, 0.2, 0.25, 0.5],
+  tick: pct,
+  title: "Answers right",
 };
-const meanMs: Metric = {
+const answerTime: Metric = {
   avg: (r) => r.avgMeanMs,
   best: (r) => r.minMeanMs,
+  better: "lower",
   format: (n) => `${(n / 1000).toFixed(2)} s`,
-  label: "mean answer time",
+  key: "answer-time",
+  steps: [100, 200, 500, 1000, 2000, 5000],
+  tick: secs,
+  title: "Time per answer",
 };
 
-/** Req 31: each mode's primary metric; drills chart accuracy and mean ms. */
+/** Req 31: each mode's primary metric; drills chart accuracy and answer time. */
 const TRENDS: { metrics: Metric[]; mode: string; title: string }[] = [
-  { metrics: [{ ...time, label: "time" }], mode: "full", title: MODE_TITLES.full },
+  { metrics: [time("Time to clear the deck")], mode: "full", title: MODE_TITLES.full },
+  { metrics: [found("Sets found", "sets")], mode: "trial60", title: MODE_TITLES.trial60 },
+  { metrics: [found("Sets found", "sets")], mode: "trial180", title: MODE_TITLES.trial180 },
+  { metrics: [time("Time to find every set")], mode: "findall", title: MODE_TITLES.findall },
+  { metrics: [time("Time to find every set")], mode: "daily", title: MODE_TITLES.daily },
+  { metrics: [accuracy, answerTime], mode: "isset", title: MODE_TITLES.isset },
+  { metrics: [accuracy, answerTime], mode: "third", title: MODE_TITLES.third },
   {
-    metrics: [{ ...score, format: sets, label: "sets" }],
-    mode: "trial60",
-    title: MODE_TITLES.trial60,
-  },
-  {
-    metrics: [{ ...score, format: sets, label: "sets" }],
-    mode: "trial180",
-    title: MODE_TITLES.trial180,
-  },
-  { metrics: [{ ...time, label: "time" }], mode: "findall", title: MODE_TITLES.findall },
-  { metrics: [{ ...time, label: "time" }], mode: "daily", title: MODE_TITLES.daily },
-  { metrics: [accuracy, meanMs], mode: "isset", title: MODE_TITLES.isset },
-  { metrics: [accuracy, meanMs], mode: "third", title: MODE_TITLES.third },
-  {
-    metrics: [{ ...score, format: sets, label: "sets per game" }],
+    metrics: [found("Sets per game", "sets-per-game")],
     mode: "multiplayer",
     title: "Multiplayer",
   },
 ];
 
+const games = (rows: TrendRow[]) => rows.reduce((n, r) => n + r.games, 0);
+
+/** Most-played modes first. */
 function Trends({ stats }: { stats: Stats }) {
-  const colors = useColors();
   const accents = useAccents();
-  const shown = TRENDS.map((t) => ({
-    ...t,
-    rows: stats.trends.filter((r) => r.mode === t.mode),
-  })).filter((t) => t.rows.length > 0);
+  const shown = TRENDS.map((t) => ({ ...t, rows: stats.trends.filter((r) => r.mode === t.mode) }))
+    .filter((t) => t.rows.length > 0)
+    .sort((a, b) => games(b.rows) - games(a.rows));
   if (shown.length === 0) return <Empty ink={TAB_INK.Trends} />;
   return (
     <View testID="stats-trends" style={styles.section}>
-      <Text style={[typography.footnote, styles.inset, { color: colors.secondaryLabel }]}>
-        Solid: best per day. Dashed: average per day.
-      </Text>
-      {shown.map((t) =>
-        t.metrics.map((m) => {
-          const best = t.rows.map(m.best);
-          const avg = t.rows.map(m.avg);
-          const lastBest = best.at(-1);
-          const lastAvg = avg.at(-1);
-          const ink =
-            accents.text[t.mode === "multiplayer" ? ACTION_INK : MODE_INK[t.mode as Mode]];
-          return (
-            <ListSection
-              key={`${t.mode}-${m.label}`}
-              header={`${t.title}, ${m.label}`}
-              headerColor={ink}
-            >
-              <View testID={`trend-${t.mode}-${m.label}`} style={styles.chart}>
-                <LineChart
-                  color={ink}
-                  series={[{ values: best }, { dashed: true, values: avg }]}
-                  format={m.format}
-                />
-                <Text style={[typography.caption1, { color: colors.secondaryLabel }]}>
-                  {t.rows.at(-1)!.localDate}: best {lastBest == null ? "-" : m.format(lastBest)},
-                  average {lastAvg == null ? "-" : m.format(lastAvg)}
-                </Text>
-              </View>
-            </ListSection>
-          );
-        }),
-      )}
+      {shown.map((t) => {
+        const ink = accents.text[t.mode === "multiplayer" ? ACTION_INK : MODE_INK[t.mode as Mode]];
+        return (
+          <ListSection
+            key={t.mode}
+            header={`${t.title} · ${plural(games(t.rows), "game")}`}
+            headerColor={ink}
+          >
+            {t.metrics.map((m) => (
+              <TrendChart key={m.key} color={ink} metric={m} mode={t.mode} rows={t.rows} />
+            ))}
+          </ListSection>
+        );
+      })}
     </View>
   );
 }
 
-const pct = (n: number | null) => (n === null ? "-" : `${Math.round(n * 100)}%`);
-const secs = (n: number | null) => (n === null ? "-" : `${(n / 1000).toFixed(1)} s`);
+function TrendChart({
+  color,
+  metric: m,
+  mode,
+  rows,
+}: {
+  color: string;
+  metric: Metric;
+  mode: string;
+  rows: TrendRow[];
+}) {
+  const colors = useColors();
+  const best = rows.map(m.best);
+  const avg = rows.map(m.avg);
+  // With one game a day, the day's best is its average: a second line would only repeat it.
+  const single = rows.every((r) => r.games === 1);
+  const known = best.filter((v): v is number => v !== null);
+  const bestEver = known.length ? (m.better === "lower" ? Math.min : Math.max)(...known) : null;
+  const last = rows.at(-1)!;
+  const lastBest = best.at(-1);
+  const lastAvg = avg.at(-1);
+  const latest =
+    lastBest == null
+      ? "-"
+      : last.games === 1
+        ? m.format(lastBest)
+        : `best ${m.format(lastBest)}, average ${lastAvg == null ? "-" : m.format(lastAvg)} (${last.games} games)`;
+  return (
+    <View testID={`trend-${mode}-${m.key}`} style={styles.chart}>
+      <View style={styles.chartTitle}>
+        <Text style={[typography.headline, { color: colors.label }]}>{m.title}</Text>
+        <Text style={[typography.footnote, { color: colors.secondaryLabel }]}>
+          {m.better === "lower" ? "Lower is better" : "Higher is better"}
+        </Text>
+      </View>
+      <LineChart
+        color={color}
+        xs={rows.map((r) => parseDay(r.localDate).getTime())}
+        series={
+          single
+            ? [{ values: best }]
+            : [
+                { label: "Best of the day", values: best },
+                { label: "Day's average", values: avg },
+              ]
+        }
+        format={m.tick}
+        steps={m.steps}
+      />
+      <Text style={[typography.footnote, numeric, { color: colors.secondaryLabel }]}>
+        {`Best ever: ${bestEver === null ? "-" : m.format(bestEver)}\nLast played ${formatDate(last.localDate)}: ${latest}`}
+      </Text>
+    </View>
+  );
+}
 
-/** Req 32: per-type take rates, weak flags, drill stats, and "Practice this". */
+/** Req 32: per-type find rates, weak flags, drill stats, and "Practice this". Weakest first. */
 function Weakness({ stats }: { stats: Stats }) {
   const accents = useAccents();
   const { overallRate, practice, rows } = stats.weakness;
-  const shown = rows.filter((r) => r.opportunities > 0 || r.drillAccuracy !== null);
+  const shown = rows
+    .filter((r) => r.opportunities > 0 || r.drillAccuracy !== null)
+    .sort((a, b) => (a.rate ?? Infinity) - (b.rate ?? Infinity));
   if (shown.length === 0) return <Empty ink={TAB_INK.Weakness} />;
   return (
     <View testID="stats-weakness" style={styles.section}>
-      <ListSection>
+      <ListSection footer="How often you took a set of each kind while one was on the board. Kinds well below your overall rate are marked weak.">
         <ListRow
-          title="Overall take rate"
+          title="Sets you found"
           accessory={
             <Text style={[typography.headline, numeric, { color: accents.text[TAB_INK.Weakness] }]}>
               {pct(overallRate)}
@@ -251,9 +349,9 @@ function Weakness({ stats }: { stats: Stats }) {
         />
       </ListSection>
       {practice.map((mask) => (
-        <PracticeCard key={mask} mask={mask} />
+        <PracticeCard key={mask} mask={mask} title="Practice a weak spot" />
       ))}
-      <ListSection>
+      <ListSection header="Each kind of set">
         {shown.map((r) => (
           <TypeRow key={r.mask} row={r} />
         ))}
@@ -263,11 +361,17 @@ function Weakness({ stats }: { stats: Stats }) {
 }
 
 function TypeRow({ row: r }: { row: WeaknessRow }) {
+  const accents = useAccents();
   return (
     <ListRow
       testID={`weakness-${r.mask}`}
-      title={`${typeName(r.mask)}${r.flagged ? " (weak)" : ""}`}
+      title={typeName(r.mask)}
       subtitle={typeSubtitle(r)}
+      accessory={
+        r.flagged ? (
+          <Text style={[typography.subheadline, { color: accents.text[DRILL_INK] }]}>Weak</Text>
+        ) : undefined
+      }
     />
   );
 }
@@ -277,25 +381,28 @@ function typeSubtitle(r: WeaknessRow): string {
   const lines = [];
   if (r.opportunities > 0)
     lines.push(
-      `Take rate ${pct(r.rate)} of ${plural(r.opportunities, "chance")}` +
-        (r.meanMs === null ? "" : `, ${secs(r.meanMs)} per take`),
+      `Found ${pct(r.rate)} of ${plural(r.opportunities, "chance")}` +
+        (r.meanMs === null ? "" : `, ${secs(r.meanMs)} to spot`),
     );
   if (r.drillAccuracy !== null)
     lines.push(
-      `Drills ${pct(r.drillAccuracy)} correct` +
+      `Drills: ${pct(r.drillAccuracy)} right` +
         (r.drillMeanMs === null ? "" : `, ${secs(r.drillMeanMs)} per answer`),
     );
   return lines.join("\n");
 }
 
-function StatRow({ children, testID }: { children: string; testID?: string }) {
+function StatRow({ label, testID, value }: { label: string; testID?: string; value: string }) {
   const colors = useColors();
   return (
-    <View style={styles.row}>
-      <Text testID={testID} style={[typography.body, numeric, { color: colors.label }]}>
-        {children}
-      </Text>
-    </View>
+    <ListRow
+      title={label}
+      accessory={
+        <Text testID={testID} style={[typography.headline, numeric, { color: colors.label }]}>
+          {value}
+        </Text>
+      }
+    />
   );
 }
 
@@ -306,19 +413,22 @@ function Multiplayer({ stats }: { stats: Stats }) {
   if (m.games === 0) return <Empty ink={TAB_INK.Multiplayer} />;
   return (
     <View testID="stats-multiplayer" style={styles.section}>
-      <ListSection>
-        <StatRow>{`Games ${m.games}`}</StatRow>
-        <StatRow>{`Wins ${m.wins}`}</StatRow>
-        <StatRow>{`Sets per game ${(m.setsPerGame ?? 0).toFixed(1)}`}</StatRow>
-        <StatRow testID="stats-rating">{`Rating ${m.rating ?? "-"}`}</StatRow>
+      <ListSection footer="Your rating goes up when you win and down when you lose. Results against higher-rated players count for more.">
+        <StatRow label="Games played" value={String(m.games)} />
+        <StatRow label="Wins" value={`${m.wins} (${Math.round((m.wins / m.games) * 100)}%)`} />
+        <StatRow label="Sets per game" value={(m.setsPerGame ?? 0).toFixed(1)} />
+        <StatRow label="Rating" testID="stats-rating" value={String(m.rating ?? "-")} />
       </ListSection>
       {m.ratingHistory.length > 1 && (
-        <ListSection>
+        <ListSection header="Rating over time" headerColor={accents.text[ACTION_INK]}>
           <View style={styles.chart}>
             <LineChart
               color={accents.text[ACTION_INK]}
               testID="rating-history"
+              xs={m.ratingHistory.map((h) => h.at)}
               series={[{ values: m.ratingHistory.map((h) => h.rating) }]}
+              format={String}
+              steps={[1, 2, 5, 10, 20, 50, 100]}
             />
           </View>
         </ListSection>
@@ -327,50 +437,118 @@ function Multiplayer({ stats }: { stats: Stats }) {
   );
 }
 
-const DAY_MS = 86_400_000;
 const WEEKS = 52;
-const CELL = 11;
+const CELL = 13;
+const PITCH = CELL + 3;
+const LABEL_H = 18;
+// Games in a day mapped to a shade; 4 or more is the full color.
+const SHADES = [0, 0.35, 0.6, 0.8, 1];
 
-/** Req 34: games per local day over the last 52 weeks, one column per week. */
+/** Req 34: games per local day over the last 52 weeks, one column per week, scrolled to today. */
 function Activity({ stats }: { stats: Stats }) {
   const colors = useColors();
   const accents = useAccents();
+  const ink = accents.text[TAB_INK.Activity];
+  const scroll = useRef<ScrollViewInstance>(null);
 
-  // yyyy-mm-dd parsed as UTC, so day arithmetic has no DST shifts.
-  const today = Date.parse(`${localDate(new Date())}T00:00:00Z`);
-  const start = today - (new Date(today).getUTCDay() + (WEEKS - 1) * 7) * DAY_MS;
-  const day = (i: number) => new Date(start + i * DAY_MS).toISOString().slice(0, 10);
+  // Local calendar arithmetic (new Date(y, m, d + i)) has no DST drift; row 0 is Sunday.
+  const now = new Date();
+  const start = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - now.getDay() - (WEEKS - 1) * 7,
+  );
+  const dayAt = (i: number) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+  const count = now.getDay() + (WEEKS - 1) * 7 + 1;
   const byDate = new Map(stats.activity.map((a) => [a.localDate, a.games]));
-  const days = Math.round((today - start) / DAY_MS) + 1;
-  let total = 0;
-  for (let i = 0; i < days; i++) total += byDate.get(day(i)) ?? 0;
+  const days = Array.from({ length: count }, (_, i) => byDate.get(localDate(dayAt(i))) ?? 0);
+  const total = days.reduce((a, b) => a + b, 0);
   if (total === 0) return <Empty ink={TAB_INK.Activity} />;
+  const played = days.filter((g) => g > 0).length;
+  const shade = (g: number) => SHADES[Math.min(g, SHADES.length - 1)];
+
+  // A month's label sits over the first week column that starts in its first seven days.
+  const months = Array.from({ length: WEEKS }, (_, w) => dayAt(w * 7)).flatMap((d, w) =>
+    d.getDate() <= 7 ? [{ label: formatMonth(d), w }] : [],
+  );
+  const gridH = LABEL_H + 7 * PITCH;
   return (
     <View testID="stats-activity" style={styles.section}>
       <ListSection>
-        <StatRow>{`${plural(total, "game")} in the last year`}</StatRow>
+        <StatRow label="Games in the last year" value={String(total)} />
+        <StatRow label="Days played" value={String(played)} />
+      </ListSection>
+      <ListSection header="Games per day" headerColor={ink}>
         <View style={styles.chart}>
-          <Svg
-            testID="activity-heatmap"
-            width="100%"
-            height={7 * CELL}
-            viewBox={`0 0 ${WEEKS * CELL} ${7 * CELL}`}
-          >
-            {Array.from({ length: days }, (_, i) => {
-              const games = byDate.get(day(i)) ?? 0;
-              return (
+          <View style={styles.heatmap}>
+            <Svg width={30} height={gridH}>
+              {[1, 3, 5].map((row) => (
+                <SvgText
+                  key={row}
+                  x={0}
+                  y={LABEL_H + row * PITCH + CELL - 2}
+                  fill={colors.secondaryLabel}
+                  fontSize={typography.caption1.fontSize}
+                >
+                  {formatWeekday(dayAt(row))}
+                </SvgText>
+              ))}
+            </Svg>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              ref={scroll}
+              onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+            >
+              <Svg
+                testID="activity-heatmap"
+                accessibilityLabel={`${plural(total, "game")} on ${plural(played, "day")} in the last year`}
+                width={WEEKS * PITCH}
+                height={gridH}
+              >
+                {months.map(({ label, w }) => (
+                  <SvgText
+                    key={w}
+                    x={w * PITCH}
+                    y={typography.caption1.fontSize}
+                    fill={colors.secondaryLabel}
+                    fontSize={typography.caption1.fontSize}
+                  >
+                    {label}
+                  </SvgText>
+                ))}
+                {days.map((g, i) => (
+                  <Rect
+                    key={i}
+                    x={Math.floor(i / 7) * PITCH}
+                    y={LABEL_H + (i % 7) * PITCH}
+                    width={CELL}
+                    height={CELL}
+                    rx={3}
+                    fill={g === 0 ? colors.fill : ink}
+                    fillOpacity={g === 0 ? 1 : shade(g)}
+                  />
+                ))}
+              </Svg>
+            </ScrollView>
+          </View>
+          <View style={styles.scale}>
+            <Text style={[typography.caption1, { color: colors.secondaryLabel }]}>None</Text>
+            <Svg width={SHADES.length * PITCH} height={CELL}>
+              {SHADES.map((o, k) => (
                 <Rect
-                  key={i}
-                  x={Math.floor(i / 7) * CELL}
-                  y={(i % 7) * CELL}
-                  width={CELL - 2}
-                  height={CELL - 2}
-                  fill={games === 0 ? colors.fill : accents.text[TAB_INK.Activity]}
-                  fillOpacity={games === 0 ? 1 : Math.min(games, 4) / 4}
+                  key={k}
+                  x={k * PITCH}
+                  width={CELL}
+                  height={CELL}
+                  rx={3}
+                  fill={k === 0 ? colors.fill : ink}
+                  fillOpacity={k === 0 ? 1 : o}
                 />
-              );
-            })}
-          </Svg>
+              ))}
+            </Svg>
+            <Text style={[typography.caption1, { color: colors.secondaryLabel }]}>4+ games</Text>
+          </View>
         </View>
       </ListSection>
     </View>
@@ -392,15 +570,11 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: space.xl,
   },
-  chart: { padding: space.lg, gap: space.sm },
-  inset: { marginHorizontal: space.lg },
+  chart: { padding: space.lg, gap: space.md },
+  chartTitle: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  heatmap: { flexDirection: "row" },
   note: { textAlign: "center" },
-  row: {
-    minHeight: 52,
-    justifyContent: "center",
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-  },
+  scale: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.sm },
   screen: { flexGrow: 1, paddingTop: space.lg },
   section: { gap: space.lg },
   // flexGrow, not flex: 1. Each tab starts at its label's width and shares out the spare width,

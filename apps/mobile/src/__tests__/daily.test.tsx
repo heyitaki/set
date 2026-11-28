@@ -27,14 +27,14 @@ test("across UTC midnight the screen moves to today on foregrounding and on Play
     return { remove: () => {} };
   });
   await render(<DailyScreen />);
-  expect(screen.getByText("2026-11-23 UTC")).toBeTruthy();
+  expect(screen.getByText("Nov 23")).toBeTruthy();
 
   jest.setSystemTime(new Date("2026-11-24T00:01:00Z"));
   await act(async () => listeners.forEach((l) => l("active")));
-  expect(screen.getByText("2026-11-24 UTC")).toBeTruthy();
+  expect(screen.getByText("Nov 24")).toBeTruthy();
 
   jest.setSystemTime(new Date("2026-11-25T00:01:00Z"));
   await fireEvent.press(screen.getByTestId("daily-play"));
-  expect(screen.getByText("2026-11-25 UTC")).toBeTruthy();
+  expect(screen.getByText("Nov 25")).toBeTruthy();
   expect(router.push).toHaveBeenCalledWith("/solo/daily");
 });

@@ -5,7 +5,7 @@ import { api } from "./api";
 import { deleteFirebaseUser, signOut, watchUser } from "./auth";
 import { registerPush, unregisterPush } from "./notifications";
 import { closeRooms } from "./room";
-import { dropQueued } from "./db";
+import { clearGames, dropQueued } from "./db";
 import { onSignedIn, syncResults } from "./sync";
 
 /** `username` is undefined until GET /me answers, and null until the first pick (req 26). */
@@ -59,6 +59,20 @@ export async function deleteAccount(password: () => Promise<string | null>): Pro
   });
   if (!deleted) await signOut();
   return deleted;
+}
+
+/**
+ * Starts the player's stats over. A signed-in account first uploads its queued games (so their
+ * leaderboard entries still count), then has the server start its stats over (DELETE /stats);
+ * every device then deletes the games it stores. Rejects, leaving this device's games, when the
+ * server reset fails.
+ */
+export async function resetStats(): Promise<void> {
+  if (current) {
+    await syncResults().catch(() => {});
+    await api("/stats", { method: "DELETE" });
+  }
+  clearGames();
 }
 
 /** Signs out after dropping this device's push token for the account. */

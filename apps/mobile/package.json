@@ -7,7 +7,7 @@
     "start": "expo start",
     "ios": "expo run:ios",
     "typecheck": "tsc -p .",
-    "test": "jest"
+    "test": "TZ=America/Los_Angeles jest"
   },
   "dependencies": {
     "@hot-updater/expo": "^1.1.18",

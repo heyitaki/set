@@ -1,11 +1,12 @@
 import * as fb from "@react-native-firebase/auth";
 import { emptyTypeStats, weaknessProfile } from "@set/core";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Text as MockText } from "react-native";
+import { Alert, Text as MockText } from "react-native";
 import { startAccount } from "../account";
 import Home from "../app/index";
+import SettingsScreen from "../app/settings";
 import StatsScreen from "../app/stats";
-import { localDate, saveMultiplayerGame } from "../db";
+import { localDate, playedDates, saveMultiplayerGame } from "../db";
 import type { Stats } from "../stats";
 
 jest.mock("expo-router", () => ({
@@ -142,32 +143,51 @@ test("tabs render fixture data", async () => {
 
   // Trends: each mode with rows charts its primary metric; drills chart accuracy and mean ms.
   expect(screen.getByTestId("trend-full-time")).toBeTruthy();
-  expect(screen.getByText(/2026-11-02: best 3:20\.0,\s+average 4:10\.0/)).toBeTruthy();
+  expect(screen.getByTestId("trend-full-time")).toHaveTextContent(
+    /Best ever: 3:20\.0\s*Last played Nov 2(, 2026)?: best 3:20\.0, average 4:10\.0 \(2 games\)/,
+  );
   expect(screen.getByTestId("trend-isset-accuracy")).toBeTruthy();
-  expect(screen.getByText(/best 90%,\s+average 75%/)).toBeTruthy();
-  expect(screen.getByTestId("trend-isset-mean answer time")).toBeTruthy();
-  expect(screen.getByTestId("trend-multiplayer-sets per game")).toBeTruthy();
+  expect(screen.getByTestId("trend-isset-accuracy")).toHaveTextContent(/best 90%, average 75%/);
+  expect(screen.getByTestId("trend-isset-answer-time")).toBeTruthy();
+  expect(screen.getByTestId("trend-multiplayer-sets-per-game")).toBeTruthy();
   expect(screen.queryByTestId("trend-trial60-sets")).toBeNull();
 
   await act(async () => openTab("weakness"));
   expect(screen.getByTestId("weakness-1")).toBeTruthy();
-  expect(screen.getByText("Different fill (weak)")).toBeTruthy();
-  expect(screen.getByText(/Take rate 25% of 40 chances/)).toBeTruthy();
-  expect(screen.getByText(/Drills 70% correct, 1\.5 s per answer/)).toBeTruthy();
+  expect(screen.getByTestId("weakness-1")).toHaveTextContent(/Only fill differs.*Weak/);
+  expect(screen.getByText(/Found 25% of 40 chances/)).toBeTruthy();
+  expect(screen.getByText(/Drills: 70% right, 1\.5 s per answer/)).toBeTruthy();
   expect(screen.getByTestId("practice-1-findall")).toBeTruthy();
   expect(screen.getByTestId("practice-1-third")).toBeTruthy();
 
   await act(async () => openTab("multiplayer"));
-  expect(screen.getByText("Games 4")).toBeTruthy();
-  expect(screen.getByText("Wins 1")).toBeTruthy();
-  expect(screen.getByText("Sets per game 5.3")).toBeTruthy();
-  expect(screen.getByTestId("stats-rating")).toHaveTextContent("Rating 12");
+  expect(screen.getByTestId("stats-multiplayer")).toHaveTextContent(
+    /Games played\s*4\s*Wins\s*1 \(25%\)\s*Sets per game\s*5\.3\s*Rating\s*12/,
+  );
+  expect(screen.getByTestId("stats-rating")).toHaveTextContent("12");
   expect(screen.getByTestId("rating-history")).toBeTruthy();
 
   // Activity counts only the last 52 weeks.
   await act(async () => openTab("activity"));
-  expect(screen.getByText("3 games in the last year")).toBeTruthy();
+  expect(screen.getByTestId("stats-activity")).toHaveTextContent(
+    /Games in the last year\s*3\s*Days played\s*1/,
+  );
   expect(screen.getByTestId("activity-heatmap")).toBeTruthy();
+});
+
+test("tabs with data come first, and Multiplayer leads for a mostly multiplayer player", async () => {
+  const s = fixtureStats();
+  await signedInStats({
+    ...emptyStats,
+    activity: [{ games: 4, localDate: today }],
+    multiplayer: s.multiplayer,
+    trends: s.trends.filter((r) => r.mode !== "full"),
+  });
+  const order = screen
+    .getAllByRole("tab")
+    .map((t) => (t.props as { testID: string }).testID.replace("stats-tab-", ""));
+  expect(order).toEqual(["multiplayer", "trends", "activity", "weakness"]);
+  expect(screen.getByTestId("stats-multiplayer")).toBeTruthy();
 });
 
 test("a type with chances but no takes shows its take rate without a per-take placeholder", async () => {
@@ -176,8 +196,8 @@ test("a type with chances but no takes shows its take rate without a per-take pl
   Object.assign(types[2], { opportunities: 1, takes: 1, totalMs: 2_000 });
   await signedInStats({ ...emptyStats, weakness: weaknessProfile(types) });
   await act(async () => openTab("weakness"));
-  expect(screen.getByTestId("weakness-1")).toHaveTextContent(/Take rate 0% of 7 chances$/);
-  expect(screen.getByTestId("weakness-2")).toHaveTextContent(/of 1 chance, 2\.0 s per take$/);
+  expect(screen.getByTestId("weakness-1")).toHaveTextContent(/Found 0% of 7 chances$/);
+  expect(screen.getByTestId("weakness-2")).toHaveTextContent(/of 1 chance, 2\.0 s to spot$/);
 });
 
 test("home shows the streak and the weakest-type practice card", async () => {
@@ -192,4 +212,58 @@ test("home shows the streak and the weakest-type practice card", async () => {
   await act(async () => saveMultiplayerGame({ rank: 1, sets: 3 }));
   await flush();
   expect(screen.getByTestId("home-streak")).toHaveTextContent("1 day streak");
+});
+
+describe("reset stats", () => {
+  const confirmReset = async () => {
+    const alert = jest.spyOn(Alert, "alert");
+    await render(<SettingsScreen />);
+    await act(async () => fireEvent.press(screen.getByTestId("reset-stats")));
+    const [title, message, buttons] = alert.mock.calls.at(-1)!;
+    expect(title).toBe("Reset stats?");
+    await act(async () => buttons!.find((b) => b.style === "destructive")!.onPress!());
+    await flush();
+    return message!;
+  };
+
+  test("signed out, it deletes this device's games and calls no server", async () => {
+    const calls: string[] = [];
+    const prev = global.fetch;
+    global.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${url}`);
+      return prev(url);
+    }) as typeof fetch;
+    saveMultiplayerGame({ rank: 1, sets: 3 });
+    expect(playedDates()).not.toHaveLength(0);
+    expect(await confirmReset()).toMatch(/Every game saved on this phone is deleted/);
+    expect(playedDates()).toEqual([]);
+    expect(calls.filter((c) => c.includes("/stats"))).toEqual([]);
+    expect(screen.getByTestId("stats-status")).toHaveTextContent("Stats reset");
+  });
+
+  test("signed in, it resets the server's stats, then this device's games", async () => {
+    const calls: string[] = [];
+    let fail = false;
+    global.fetch = (async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? "GET"} ${url.replace(/^.*\/\/[^/]+/, "")}`);
+      if (url.endsWith("/me")) return Response.json({ username: "me", usernameChangedAt: null });
+      if (url.endsWith("/stats") && init?.method === "DELETE")
+        return fail ? new Response("", { status: 500 }) : Response.json({ reset: true });
+      return Response.json({ error: "not_found" }, { status: 404 });
+    }) as typeof fetch;
+    await act(async () => mockAuthState.setUser("me"));
+    await flush();
+    saveMultiplayerGame({ rank: 1, sets: 3 });
+
+    fail = true;
+    expect(await confirmReset()).toMatch(/start over on every device/);
+    expect(playedDates()).not.toHaveLength(0);
+    expect(screen.getByTestId("stats-status")).toHaveTextContent(/Couldn't reset/);
+
+    fail = false;
+    await confirmReset();
+    expect(calls).toContain("DELETE /stats");
+    expect(playedDates()).toEqual([]);
+    expect(screen.getByTestId("stats-status")).toHaveTextContent("Stats reset");
+  });
 });

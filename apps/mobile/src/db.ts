@@ -189,6 +189,20 @@ export function markSynced(uid: string, ids: string[]): void {
   changed();
 }
 
+/**
+ * Reset stats: deletes every game stored on this device, queued uploads included, so personal
+ * bests and the streak start over. The guest import record stays (req 27: once per device).
+ */
+export function clearGames(): void {
+  const d = getDb();
+  d.withTransactionSync(() => {
+    d.runSync("DELETE FROM sync_queue");
+    d.runSync("DELETE FROM results");
+    d.runSync("DELETE FROM multiplayer_games");
+  });
+  changed();
+}
+
 /** Drops every row queued for `uid`, whose server account was deleted (req 30). */
 export function dropQueued(uid: string): void {
   getDb().runSync("DELETE FROM sync_queue WHERE uid = ?", uid);

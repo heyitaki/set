@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text } from "react-native";
 import { type Me, setUsername, useAccount } from "../account";
 import { api, ApiError } from "../api";
+import { formatDate } from "../dates";
 import { Button, Input, Screen, space, typography, useColors } from "../ui";
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
@@ -13,7 +14,7 @@ function errorText(e: unknown): string {
   if (e.code === "username_taken") return "That username is taken.";
   if (e.code === "username_locked") {
     const until = (e.body as { until?: number }).until;
-    return `You can change your username again on ${new Date(until ?? 0).toLocaleDateString()}.`;
+    return `You can change your username again on ${formatDate(until ?? 0)}.`;
   }
   if (e.code === "username_invalid") return RULES;
   return "Couldn't save the username. Try again.";

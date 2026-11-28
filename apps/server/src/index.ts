@@ -14,7 +14,7 @@ import { challengeLeaderboard, dailyLeaderboard } from "./leaderboard";
 import { appleAppSiteAssociation, basePath, linkFallbackPage, privacyPage } from "./links";
 import { checkReceipts, deletePushToken, registerPushToken } from "./push";
 import { submitResults } from "./results";
-import { getStats } from "./stats";
+import { getStats, resetStats } from "./stats";
 import { createRoom, joinRoom, type RoomDO } from "./room/room-do";
 import { getMe, setUsername } from "./users";
 
@@ -59,6 +59,8 @@ const handler = {
     switch (route) {
       case "DELETE /me":
         return deleteAccount(uid, env);
+      case "DELETE /stats":
+        return resetStats(uid, env);
       case "DELETE /push-tokens":
         return deletePushToken(uid, await readJson(request), env);
       case "GET /friends":

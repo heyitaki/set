@@ -3,6 +3,7 @@ import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { Leaderboard } from "../components/Leaderboard";
+import { formatDate, formatTime } from "../dates";
 import { hasPlayed } from "../db";
 import { MODE_ICONS, MODE_INK } from "../modes";
 import { Button, IconTile, numeric, Screen, space, typography, useAccents, useColors } from "../ui";
@@ -35,13 +36,16 @@ export default function DailyScreen() {
           <IconTile name={MODE_ICONS.daily} color={accents.fill[MODE_INK.daily]} size={72} />
         </View>
         <Text style={[typography.title1, numeric, styles.center, { color: colors.label }]}>
-          {seed.slice("daily:".length)} UTC
+          {formatDate(seed.slice("daily:".length))}
         </Text>
         <Text
           testID="daily-status"
           style={[typography.body, styles.center, { color: colors.secondaryLabel }]}
         >
           {done ? "Done today" : "Not played yet"}
+        </Text>
+        <Text style={[typography.footnote, styles.center, { color: colors.secondaryLabel }]}>
+          {`Next puzzle at ${formatTime(nextDaily())}`}
         </Text>
       </View>
       <View style={styles.action}>
@@ -57,6 +61,13 @@ export default function DailyScreen() {
       <Leaderboard mode="daily" path={`/daily/${seed.slice("daily:".length)}/leaderboard`} />
     </Screen>
   );
+}
+
+/** The daily changes at UTC midnight, which is some other hour on the device's clock. */
+function nextDaily(): Date {
+  const at = new Date();
+  at.setUTCHours(24, 0, 0, 0);
+  return at;
 }
 
 const styles = StyleSheet.create({
