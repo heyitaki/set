@@ -17,6 +17,6 @@ STORY: A player opens the app, starts or joins a game in one or two taps, and sp
 
 FIRST VIEWPORT: In a game, the status bar is hidden; the Back control and the clock sit in the ears beside the Dynamic Island; the board fills everything below down to the home indicator. On home, the Spotter logo and a large "Set" title, Play with friends as the one primary button, then Daily, Solo and Drills as list rows.
 
-FORM: native iOS minimalism; seed: none (pinned) "looks really minimalist and clean for ios. we want things to feel snappy and elegant. getting a set should feel really satifying - sound + quick but nice animation + haptics". Signature interaction: the set take, a spring pop and glow on the three cards, then shrink and fade (about 250 ms) over replacements already in place, with a rising three-tap haptic and a bright chime; game state updates instantly underneath.
+FORM: native iOS minimalism; seed: none (pinned) "looks really minimalist and clean for ios. we want things to feel snappy and elegant. getting a set should feel really satifying - sound + quick but nice animation + haptics". Signature interaction: the set take, a spring pop and glow on the three cards, then shrink and fade (about 250 ms) over replacements already in place, with a heavy haptic impact plus the success notification and a bright chime; game state updates instantly underneath.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

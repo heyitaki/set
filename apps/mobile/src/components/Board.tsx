@@ -76,9 +76,11 @@ export function Board({
   });
   const layout = boardLayout(area.width, area.height, cards.length);
   const cols = layout.cols;
+
   // Cards sit a pixel under the exact fit, so the row below still fits the area with its spare.
   const cardW = (Math.floor(layout.cardW * PixelRatio.get()) - 1) / PixelRatio.get();
   const boardWidth = rowWidth(cols, cardW);
+
   // Cards that fill the row exactly can round past it in Yoga's float math and wrap the last card
   // to the next line, so the row gets one spare pixel. The margin takes it back, so the cards
   // still center where the take ghosts are drawn.

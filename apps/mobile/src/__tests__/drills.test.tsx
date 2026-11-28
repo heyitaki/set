@@ -46,6 +46,18 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
+test("the drill clock counts whole seconds from mount", async () => {
+  mockParams = { mode: "isset" };
+  await render(<SoloScreen />);
+  expect(screen.getByTestId("game-clock")).toHaveTextContent(/^0:00$/);
+  await advance(900);
+  expect(screen.getByTestId("game-clock")).toHaveTextContent(/^0:00$/);
+  await advance(200);
+  expect(screen.getByTestId("game-clock")).toHaveTextContent(/^0:01$/);
+  await advance(60_000);
+  expect(screen.getByTestId("game-clock")).toHaveTextContent(/^1:01$/);
+});
+
 test("find-all records the time to find every set; a re-claim is free and shows already found", async () => {
   const seed = "findall:ABCDEFGHJKMN";
   mockParams = { mode: "findall", seed };

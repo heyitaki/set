@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
+import { type ComponentProps } from "react";
 import { Dimensions, PixelRatio, StyleSheet } from "react-native";
 import { getAnimatedStyle } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Board } from "../components/Board";
 import { GameHud } from "../components/GameHud";
+import { BoardWidthContext } from "../components/GameSurface";
 import { Scoreboard } from "../components/Scoreboard";
+import { LIGHT } from "../ui/colors";
 import { logoSvg, MARK_ASPECT, MARK_BOX } from "../ui/logoMark";
 
 jest.mock("expo-router", () => ({
@@ -27,7 +30,10 @@ afterEach(() => {
 const flat = (el: { props: { style?: unknown } }) =>
   StyleSheet.flatten(el.props.style as never) as Record<string, unknown>;
 
-const renderHud = (top: number) =>
+const renderHud = (
+  top: number,
+  props: ComponentProps<typeof GameHud> = { clock: "1:05", deckLeft: 69 },
+) =>
   render(
     <SafeAreaProvider
       initialMetrics={{
@@ -35,16 +41,27 @@ const renderHud = (top: number) =>
         insets: { top, bottom: 34, left: 0, right: 0 },
       }}
     >
-      <GameHud clock="1:05" deckLeft={69} />
+      <BoardWidthContext.Provider value={{ width: 300, setWidth: jest.fn() }}>
+        <GameHud {...props} />
+      </BoardWidthContext.Provider>
     </SafeAreaProvider>,
   );
 
 test.each([
-  ["a Dynamic Island phone, centered on the island inside the inset", 402, 62, 10.3, 62],
-  ["a notch phone, as a bar under the inset", 390, 47, 47, 91],
-  ["a home-button phone, as a bar with an 8pt margin", 375, 0, 8, 52],
-  ["a Display Zoomed island phone, as a bar", 375, 61, 61, 105],
-])("the HUD sits on %s", async (_, width, inset, top, height) => {
+  [
+    "a Dynamic Island phone, centered on the island inside the inset",
+    402,
+    62,
+    10.3,
+    62,
+    0,
+    138,
+    88,
+  ],
+  ["a notch phone, as a bar under the inset", 390, 47, 47, 91, 45, undefined, undefined],
+  ["a home-button phone, as a bar with an 8pt margin", 375, 0, 8, 52, 37.5, undefined, undefined],
+  ["a Display Zoomed island phone, as a bar", 375, 61, 61, 105, 37.5, undefined, undefined],
+])("the HUD sits on %s", async (_, width, inset, top, height, edge, earWidth, clockWidth) => {
   jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 874, scale: 3, fontScale: 1 });
   await renderHud(inset);
   const hud = screen.getByTestId("game-hud");
@@ -52,8 +69,42 @@ test.each([
   for (const slot of ["hud-back-slot", "hud-readout-slot"]) {
     expect(flat(screen.getByTestId(slot)).top).toBeCloseTo(top);
     expect(flat(screen.getByTestId(slot)).height).toBe(44);
+    expect(flat(screen.getByTestId(slot)).width).toBe(earWidth);
   }
+  expect(flat(screen.getByTestId("hud-back-slot")).left).toBe(edge);
+  expect(flat(screen.getByTestId("hud-back-slot")).alignItems).toBe(
+    earWidth === undefined ? undefined : "center",
+  );
+  expect(flat(screen.getByTestId("hud-readout-slot")).right).toBe(edge);
+  expect(flat(screen.getByTestId("hud-readout-slot")).alignItems).toBe(
+    earWidth === undefined ? "flex-end" : "center",
+  );
+  expect(flat(screen.getByTestId("game-clock")).maxWidth).toBe(clockWidth);
 });
+
+test.each([
+  { status: "Found 0 of 5", testID: "game-status" },
+  { deckLeft: 69, testID: "deck-left" },
+])("the $testID counter under a clock uses HUD secondary label", async ({ testID, ...props }) => {
+  await renderHud(62, { clock: "1:05", ...props });
+  expect(flat(screen.getByTestId(testID)).color).toBe(LIGHT.hudSecondaryLabel);
+});
+
+test.each([
+  [69, "69 cards left"],
+  [1, "1 card left"],
+])(
+  "without a clock, deck count %i uses the clock style and an accessible name",
+  async (count, label) => {
+    await renderHud(62, { clock: null, deckLeft: count });
+    expect(flat(screen.getByTestId("deck-left"))).toMatchObject({
+      color: LIGHT.label,
+      fontSize: 17,
+      fontWeight: "600",
+    });
+    expect(screen.getByLabelText(label)).toBeTruthy();
+  },
+);
 
 test("Back's accessible name holds its visible text, and it leaves to home with no history", async () => {
   await renderHud(62);
@@ -77,6 +128,7 @@ test("the scoreboard sorts by score and bolds only the leaders", async () => {
   const ids = screen.getAllByTestId(/^score-p/).map((el) => el.props.testID);
   expect(ids).toEqual(["score-p1", "score-p2", "score-p0"]);
   expect([weight("p1", 3), weight("p2", 3), weight("p0", 1)]).toEqual(["700", "700", "400"]);
+  expect(flat(screen.getByText("p1")).color).toBe(LIGHT.hudSecondaryLabel);
 });
 
 test("nobody leads a scoreless board", async () => {
@@ -93,6 +145,7 @@ test.each([
   await render(<Scoreboard rows={scores(0)} />);
   await screen.rerender(<Scoreboard rows={scores(1)} />);
   await act(() => jest.advanceTimersByTime(32));
+
   // The package types this jest helper as taking and returning nothing.
   const animatedStyle = getAnimatedStyle as unknown as (c: unknown) => Record<string, unknown>;
   const style = animatedStyle(within(screen.getByTestId("score-p0")).getByText("1"));
@@ -122,11 +175,13 @@ test("the logo's box holds the whole leaning capsule", () => {
     .match(/rotate\((\S+) (\S+) (\S+)\)/)!
     .map(Number);
   const a = (angle * Math.PI) / 180;
+
   // The head is a 30-unit circle at (50, 38); its lean sets the mark's left and top extents.
   const headX = cx + (50 - cx) * Math.cos(a) - (38 - cy) * Math.sin(a);
   const headY = cy + (50 - cx) * Math.sin(a) + (38 - cy) * Math.cos(a);
   expect(x).toBeLessThan(headX - 30);
   expect(y).toBeLessThan(headY - 30);
+
   // The body's right side leans outward as it goes down, so it is widest at the box bottom.
   expect(x + w).toBeGreaterThan(cx + 30 / Math.cos(a) - (y + h - cy) * Math.tan(a));
 });

@@ -28,6 +28,7 @@ const readout = {
 function Clock({ value, align }: { value?: string; align: "center" | "right" }) {
   const colors = useColors();
   const [start] = useState(() => performance.now());
+
   // Whole seconds, so the 100ms tick re-renders only when the readout changes.
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -42,7 +43,15 @@ function Clock({ value, align }: { value?: string; align: "center" | "right" }) 
     <Text
       testID="game-clock"
       {...readout}
-      style={[styles.clock, numeric, { color: colors.label, textAlign: align }]}
+      style={[
+        styles.clock,
+        numeric,
+        {
+          color: colors.label,
+          textAlign: align,
+          maxWidth: align === "center" ? ISLAND_CLOCK_MAX_WIDTH : undefined,
+        },
+      ]}
     >
       {value ?? formatClock(elapsed)}
     </Text>
@@ -105,6 +114,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
           </Text>
         </Pressable>
       </View>
+
       {/* The clock over the counter; without a clock the counter takes its place and style. */}
       <View testID="hud-readout-slot" style={[styles.slot, { top }, rightSlot]}>
         {clock !== null && <Clock value={clock} align={align} />}
@@ -149,16 +159,21 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
 const ISLAND_WIDTH = 126;
 const ISLAND_CENTER_ABOVE_INSET = 29.7;
 const ISLAND_INSET = 59;
+
 /**
  * The narrowest island phones are 393pt wide. Display Zoom shrinks the Air to about 375pt with an
  * inset still past 59pt, where the measurements above no longer hold, so it gets the bar.
  */
 const ISLAND_MIN_WIDTH = 390;
 
+/** Fits 9:59:59 at the 1.3 text cap; a wider clock would reach the screen's rounded corner. */
+const ISLAND_CLOCK_MAX_WIDTH = 88;
+
 const styles = StyleSheet.create({
   // Tight leading keeps the two-line stack within the island's height at the default text size.
   clock: { ...typography.headline, lineHeight: 20 },
   deck: { flexDirection: "row", alignItems: "center", gap: 3 },
+
   // The chevron and "Back" read as one iOS back button; the 44pt row is the whole hit target.
   back: {
     height: minTarget,

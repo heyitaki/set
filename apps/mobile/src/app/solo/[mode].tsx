@@ -82,6 +82,7 @@ type GameProps = { mode: BoardMode; seed: string; onFinish: (r: LocalResult) => 
 
 function BoardGame({ mode, seed, onFinish }: GameProps) {
   const game = useBoardGame(mode, seed, onFinish);
+
   // `elapsed` is floored to whole seconds, so a trial opens on its full length and ends on 0:00.
   const clock = formatClock(
     (game.trialMs === undefined ? game.elapsed : Math.max(0, game.trialMs - game.elapsed)) / 1000,

@@ -134,6 +134,8 @@ function DrillBoard({
     }
   }
   const boardWidth = cols * width + (cols - 1) * 10;
+
+  // A spare pixel, taken back by the margin: cards that fill the row exactly can wrap.
   const spare = 1 / PixelRatio.get();
   useLayoutEffect(() => {
     setBoardWidth?.(boardWidth);
@@ -171,7 +173,6 @@ function DrillBoard({
         {cards.options && (
           <View
             testID={displayOnly ? undefined : "drill-options"}
-            // A spare pixel, taken back by the margin: cards that fill the row exactly can wrap.
             style={[styles.options, { width: boardWidth + spare, marginRight: -spare }]}
           >
             {cards.options.map((id) => card(id, true))}
