@@ -211,7 +211,7 @@
       },
       "footnote": {
         "displayName": "Footnote",
-        "purpose": "Section headers and footers, toasts, score capsules and the take name label at 600."
+        "purpose": "Section headers and footers, toasts, and the take name label at 600."
       },
       "caption1": {
         "displayName": "Caption 1",
@@ -252,7 +252,7 @@
       {
         "name": "layout-reflow",
         "value": "LinearTransition.duration(200)",
-        "purpose": "Board, card and score capsule reflow."
+        "purpose": "Board, card and scoreboard reflow."
       },
       {
         "name": "take-pop",
@@ -282,7 +282,7 @@
       {
         "name": "score-flash",
         "value": "label ink to fill over 700ms, Easing.out(Easing.quad); 120ms under Reduce Motion",
-        "purpose": "A score capsule whose score rose."
+        "purpose": "A scoreboard score that rose."
       },
       {
         "name": "found-set-in",
@@ -367,18 +367,18 @@
     {
       "name": "Game HUD",
       "kind": "nav",
-      "refersTo": "hud-close",
-      "description": "Close button on the left, the clock over the status on the right, in a 44pt bar under the top safe inset; nothing between the bar and the board.",
-      "html": "<div class=\"ds-hud\"><div class=\"ds-hud-ear\"><button class=\"ds-hud-close\" aria-label=\"Close\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M5 5l14 14M19 5L5 19\"/></svg></button></div><div class=\"ds-hud-ear ds-hud-right\"><span class=\"ds-hud-clock\">0:17.6</span><span class=\"ds-hud-status\">Found 0 of 5</span></div></div>",
-      "css": ".ds-hud { display: flex; align-items: center; height: 44px; background: #F2F2F7; font-family: -apple-system, system-ui, sans-serif; } .ds-hud-ear { flex: 1; display: flex; align-items: center; padding-left: 12px; min-width: 0; } .ds-hud-right { flex-direction: column; align-items: flex-end; justify-content: center; padding: 0 12px 0 0; } .ds-hud-close { width: 30px; height: 30px; border: none; border-radius: 9999px; background: rgba(120, 120, 128, 0.16); color: rgba(60, 60, 67, 0.6); display: flex; align-items: center; justify-content: center; cursor: pointer; } .ds-hud-close:active { background: rgba(60, 60, 67, 0.3); } .ds-hud-close:focus-visible { outline: 2px solid #000000; outline-offset: 2px; } .ds-hud-clock { font: 600 17px/20px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #000000; } .ds-hud-status { font: 600 13px/16px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: rgba(60, 60, 67, 0.6); white-space: nowrap; } @media (prefers-color-scheme: dark) { .ds-hud { background: #000000; } .ds-hud-close { background: rgba(120, 120, 128, 0.32); color: rgba(235, 235, 245, 0.6); } .ds-hud-status { color: rgba(235, 235, 245, 0.6); } .ds-hud-clock { color: #FFFFFF; } }"
+      "refersTo": "hud-home",
+      "description": "On Dynamic Island phones, the home icon centered in the left ear and the clock over the status centered in the right ear; a 44pt bar under the top safe inset elsewhere. Nothing between the HUD and the board.",
+      "html": "<div class=\"ds-hud\"><div class=\"ds-hud-ear\"><button class=\"ds-hud-home\" aria-label=\"Leave game\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 11l9-7 9 7M5 9.5V20h5v-6h4v6h5V9.5\"/></svg></button></div><div class=\"ds-hud-island\"></div><div class=\"ds-hud-ear\"><span class=\"ds-hud-clock\">0:17.6</span><span class=\"ds-hud-status\">Found 0 of 5</span></div></div>",
+      "css": ".ds-hud { display: flex; align-items: center; height: 62px; padding-top: 0; background: #F2F2F7; font-family: -apple-system, system-ui, sans-serif; } .ds-hud-ear { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; } .ds-hud-island { width: 126px; height: 37px; border-radius: 9999px; background: #000000; flex: none; } .ds-hud-home { width: 44px; height: 44px; border: none; background: none; color: rgba(60, 60, 67, 0.6); display: flex; align-items: center; justify-content: center; cursor: pointer; } .ds-hud-home:active { opacity: 0.4; } .ds-hud-home:focus-visible { outline: 2px solid #000000; outline-offset: 2px; } .ds-hud-clock { font: 600 17px/20px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #000000; } .ds-hud-status { font: 600 13px/16px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: rgba(60, 60, 67, 0.6); white-space: nowrap; } @media (prefers-color-scheme: dark) { .ds-hud { background: #000000; } .ds-hud-island { background: #1C1C1E; } .ds-hud-home { color: rgba(235, 235, 245, 0.6); } .ds-hud-status { color: rgba(235, 235, 245, 0.6); } .ds-hud-clock { color: #FFFFFF; } }"
     },
     {
       "name": "Scoreboard",
       "kind": "chip",
-      "refersTo": "score-capsule",
-      "description": "Room scores as fill capsules sorted by score; a rising score flashes to that player's lobby ink and fades back over 700ms.",
-      "html": "<div class=\"ds-scores\"><span class=\"ds-score ds-score-flash\">You 4</span><span class=\"ds-score\">maya 3</span><span class=\"ds-score\">theo 1</span></div>",
-      "css": ".ds-scores { display: flex; justify-content: center; gap: 8px; padding: 4px 12px; } .ds-score { padding: 4px 12px; border-radius: 9999px; background: rgba(120, 120, 128, 0.16); color: #000000; font: 600 13px/18px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; transition: background 700ms cubic-bezier(0.5, 1, 0.89, 1), color 700ms cubic-bezier(0.5, 1, 0.89, 1); } .ds-score-flash { background: #6b2aa0; color: #FFFFFF; } .ds-score:hover { background: #6b2aa0; color: #FFFFFF; transition-duration: 0ms; } @media (prefers-color-scheme: dark) { .ds-score { background: rgba(120, 120, 128, 0.32); color: #FFFFFF; } .ds-score-flash, .ds-score:hover { background: #6b2aa0; color: #FFFFFF; } }"
+      "refersTo": "score-column",
+      "description": "Room scores as information, not controls: each player's score as a big numeral in their lobby ink under their name, sorted by score; a rising score pops and settles over 700ms. Ledger and ears variants exist behind SCOREBOARD_STYLE until one is picked.",
+      "html": "<div class=\"ds-scores\"><span class=\"ds-score\"><span class=\"ds-score-name\">You</span><span class=\"ds-score-n\" style=\"color:#e0262f\">4</span></span><span class=\"ds-score\"><span class=\"ds-score-name\">maya</span><span class=\"ds-score-n\" style=\"color:#139245\">3</span></span><span class=\"ds-score\"><span class=\"ds-score-name\">theo</span><span class=\"ds-score-n\" style=\"color:#6c2ea2\">1</span></span></div>",
+      "css": ".ds-scores { display: flex; justify-content: center; gap: 20px; padding: 4px 12px; font-family: -apple-system, system-ui, sans-serif; } .ds-score { display: flex; flex-direction: column; align-items: center; } .ds-score-name { font: 600 12px/16px -apple-system, system-ui, sans-serif; color: rgba(60, 60, 67, 0.6); } .ds-score-n { font: 700 22px/28px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; } @media (prefers-color-scheme: dark) { .ds-score-name { color: rgba(235, 235, 245, 0.6); } }"
     },
     {
       "name": "Game Toast",
@@ -399,8 +399,8 @@
   ],
   "narrative": {
     "northStar": "The Table, Dealt In",
-    "overview": "The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards fall behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.\n\nDensity is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in a slim bar just under the Dynamic Island or notch, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.\n\nThe app is light by default whatever the phone's own appearance; dark is a \"Dark mode\" switch under Theme in Settings. Both modes stay first class: every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.",
-    "keyCharacteristics": ["Neutral iOS surfaces and text; the three card inks are the only accent hues.", "Each ink owns a family: purple for friends and the daily, green for solo play and progress, red for drills and practice. A screen's filled button wears its family's ink.", "The logo is Spotter: a green capsule from the deck peeking up and glancing sideways, as if it just spotted a set.", "SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.", "Grouped inset lists for anything settings shaped, with 26pt continuous corners.", "A full-bleed game surface with a slim HUD bar under the Dynamic Island.", "Snappy motion on the UI thread that never delays game state."],
+    "overview": "The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards fall behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.\n\nDensity is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the home icon and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.\n\nThe app is light by default whatever the phone's own appearance; dark is a \"Dark mode\" switch under Theme in Settings. Both modes stay first class: every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.",
+    "keyCharacteristics": ["Neutral iOS surfaces and text; the three card inks are the only accent hues.", "Each ink owns a family: purple for friends and the daily, green for solo play and progress, red for drills and practice. A screen's filled button wears its family's ink.", "The logo is Spotter: a green capsule from the deck peeking up and glancing sideways, as if it just spotted a set.", "SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.", "Grouped inset lists for anything settings shaped, with 26pt continuous corners.", "A full-bleed game surface with the HUD in the Dynamic Island's ears.", "Snappy motion on the UI thread that never delays game state."],
     "rules": [
       {
         "name": "The Three Inks Rule",
@@ -419,12 +419,12 @@
       },
       {
         "name": "The Steady Digits Rule",
-        "body": "Any number that changes while visible (clock, deck count, scores, countdown) spreads `numeric` so it does not jitter.",
+        "body": "Any number that changes while visible (clock, counters, scores, countdown) spreads `numeric` so it does not jitter.",
         "section": "typography"
       },
       {
-        "name": "The One Bar Rule",
-        "body": "In a game nothing sits between the HUD bar and the board. Add a HUD element only to the bar or to the strip under it, never as a new bar.",
+        "name": "The Ears Rule",
+        "body": "In a game nothing sits between the HUD and the board. Add a HUD element only to an ear (the bar off island phones) or to the strip under the HUD, never as a new bar.",
         "section": "layout"
       },
       {
@@ -439,6 +439,6 @@
       }
     ],
     "dos": ["take every chrome color from `useColors()` and every accent from `useAccents()` so both schemes and both themes work; pair each new neutral role with a light and a dark value in `src/ui/colors.ts`.", "use one filled ink Button for a screen's main action and grouped list rows for the choices around it, as home does.", "use a `typography` style for every text and spread `numeric` on any number that changes in place.", "keep controls capsule shaped (`radius.control`) and grouped surfaces at `radius.cell` (26).", "keep 44pt minimum targets and 52pt rows and buttons.", "give every new animation a Reduce Motion path that keeps the information as a 120ms opacity change.", "pair a game event with its feedback call (`feedback.tap`, `set`, `miss`) at the moment state changes, not when an animation ends."],
-    "donts": ["add a hue outside the three inks and `destructive`: no separate brand tint, no gradients.", "put the falling backdrop on a game screen or a dense list screen, or raise its opacity to where text over a card loses contrast.", "put shadows on chrome; the only glow is the own-take glow.", "add a bar, banner, or counter over the board; HUD content goes in the HUD bar or the strip under it.", "add hints, an on-board set count, or a \"no set\" button.", "gate game state, input, or the lockout deadline on an animation callback.", "tint native controls to fake an accent; leave the Switch in its system state colors."]
+    "donts": ["add a hue outside the three inks and `destructive`: no separate brand tint, no gradients.", "put the falling backdrop on a game screen or a dense list screen, or raise its opacity to where text over a card loses contrast.", "put shadows on chrome; the only glow is the own-take glow.", "add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears (the bar elsewhere) or the strip under the HUD.", "add hints, an on-board set count, or a \"no set\" button.", "gate game state, input, or the lockout deadline on an animation callback.", "tint native controls to fake an accent; leave the Switch in its system state colors."]
   }
 }

@@ -9,7 +9,7 @@ import { FriendPicker, sentTo } from "../../components/FriendPicker";
 import { GameHud } from "../../components/GameHud";
 import { GameSurface } from "../../components/GameSurface";
 import { GameToast } from "../../components/GameToast";
-import { Scoreboard } from "../../components/Scoreboard";
+import { SCOREBOARD_STYLE, Scoreboard, earScore } from "../../components/Scoreboard";
 import { roomUrl } from "../../links";
 import { formatMs, plural, typeName } from "../../modes";
 import { type GameOver, type PublicSeat, useRoom } from "../../room";
@@ -289,10 +289,12 @@ function Game({ room, uid }: { room: RoomApi; uid: string }) {
         label: s.uid === uid ? "You" : s.username,
         score: room.scores[s.uid] ?? 0,
       }));
+  const mine = room.teams ? `team-${room.teams.findIndex((t) => t.includes(uid))}` : uid;
+  const ear = SCOREBOARD_STYLE === "ears" ? earScore(scoreRows, mine) : null;
   return (
     <GameSurface>
-      <GameHud status={`Deck ${room.deckLeft}`} clock={null} />
-      <Scoreboard rows={scoreRows} />
+      {ear ? <GameHud clock={ear.you} status={ear.race} /> : <GameHud clock={null} />}
+      {!ear && <Scoreboard rows={scoreRows} />}
       <View pointerEvents="box-none" style={styles.gameMessages}>
         {room.reconnecting && <GameToast text="Reconnecting…" testID="reconnecting" busy />}
         {room.toast && <GameToast text={room.toast} testID="toast" />}

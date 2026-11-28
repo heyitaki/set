@@ -268,7 +268,7 @@ test("native game chrome restores on the lobby and on a terminal room error", as
     statusBarHidden: true,
     gestureEnabled: false,
   });
-  expect(screen.getByLabelText("Close")).toBeTruthy();
+  expect(screen.getByLabelText("Leave game")).toBeTruthy();
   await server({ ...state, phase: "lobby", v: 2 });
   expect(mockScreenOptions.mock.lastCall?.[0]).toMatchObject({
     headerShown: true,

@@ -86,11 +86,12 @@ function BoardGame({ mode, seed, onFinish }: GameProps) {
     game.trialMs === undefined
       ? formatMs(game.elapsed)
       : formatMs(Math.max(0, game.trialMs - game.elapsed));
+  // Full deck shows only its clock: the game ends on its own when the deck runs out.
   const status =
     game.k > 0
       ? `Found ${game.found.length} of ${game.k}`
       : game.trialMs === undefined
-        ? `Deck ${game.deckLeft}`
+        ? undefined
         : `Sets ${game.takes}`;
 
   return (

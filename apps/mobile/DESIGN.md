@@ -154,20 +154,12 @@ components:
     height: "52px"
   input-search:
     backgroundColor: "{colors.fill}"
-  hud-close:
-    backgroundColor: "{colors.fill}"
+  hud-home:
     textColor: "{colors.secondary-label}"
-    rounded: "{rounded.control}"
-    size: "30px"
-  score-capsule:
-    backgroundColor: "{colors.fill}"
-    textColor: "{colors.label-ink}"
-    typography: "{typography.footnote}"
-    rounded: "{rounded.control}"
-    padding: "4px 12px"
-  score-capsule-flash:
-    backgroundColor: "the player's lobby ink"
-    textColor: "#FFFFFF"
+    size: "22px"
+  score-column:
+    textColor: "the player's lobby ink"
+    typography: "{typography.title2}"
   game-toast:
     backgroundColor: "{colors.fill}"
     textColor: "{colors.label-ink}"
@@ -188,7 +180,7 @@ components:
 
 The app is a native iOS table dealt in the cards' own three inks. Structure stays native (iOS system neutrals for surfaces and text, SF Pro at the system text styles, SF Symbols, grouped inset lists), and the inks of the chosen card theme carry every accent: actions, icon tiles, selection, progress, headings of emphasis and empty states. Off the board, a few faint cards fall behind the open screens. The colorful, gamified category default (badges, gradients, decorated frames around the board) stays rejected: color comes only from the three inks, never from a separate brand palette.
 
-Density is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the close button and clock sit in a slim bar just under the Dynamic Island or notch, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.
+Density is native and relaxed outside the game and total inside it: in a game the status bar is hidden, the home icon and clock sit in the ears beside the Dynamic Island, and the board takes everything else down to the home indicator. The one place the system gets loud is the set take, which spends its energy on motion, sound and haptics rather than on color or chrome.
 
 The app is light by default whatever the phone's own appearance; dark is a "Dark mode" switch under Theme in Settings (`appearance` in `src/settings.ts`, applied with `Appearance.setColorScheme` so native headers, switches and alerts follow it). Both modes stay first class: every chrome color has a light and a dark value, and the inks are lifted toward white for text and strokes in dark mode.
 
@@ -199,7 +191,7 @@ The app is light by default whatever the phone's own appearance; dark is a "Dark
 - The logo is Spotter: a green capsule from the deck peeking up and glancing sideways, as if it just spotted a set.
 - SF Pro at the iOS text style sizes, with tabular numerals wherever a number changes in place.
 - Grouped inset lists for anything settings shaped, with 26pt continuous corners.
-- A full-bleed game surface with a slim HUD bar under the Dynamic Island.
+- A full-bleed game surface with the HUD in the Dynamic Island's ears.
 - Snappy motion on the UI thread that never delays game state.
 
 ## Colors
@@ -213,7 +205,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 - **Purple ink** (`ink-purple`, `ACTION_INK`; blue `#2f5bff` in Bold): friends, the daily, account and generic actions. "Play with friends", the daily screen and its leaderboard, sign-in, Challenge and Share buttons, the nav back chevron, the selected theme frame, the multiplayer stats tab.
 - **Green ink** (`ink-green`, `SOLO_INK`): solo play, progress and success. The Solo header and tiles, the Play and Play again buttons of solo modes, solo scores, the whole stats screen (its Stats button on home, sign-in prompt, Trends and Activity tabs, heatmap), filled found-set slots, drill "Yes".
 - **Red ink** (`ink-red`, `DRILL_INK`): drills, practice and misses. The Drills and practice headers and tiles, the Play buttons and scores of drills, the Weakness tab and overall take rate, the streak flame, the lockout ring and countdown, drill "No".
-- **All three, in turn:** the room code letters, lobby seats by join order, teams by number, and each player's score capsule flash (the same ink as their seat).
+- **All three, in turn:** the room code letters, lobby seats by join order, teams by number, and each player's score on the scoreboard (the same ink as their seat).
 - `useAccents()` (`accentsFor` in `src/ui/accents.ts`) derives three versions of each ink. `.fill` is for surfaces under white text: the theme's ink, darkened in 4% steps toward black until white reaches 4.5:1 (Classic green becomes `#128441`; red and purple already pass). `.text` is for text, icons and strokes: darkened until it reaches 4.5:1 on both the page and a list cell in light mode, and lifted at least 35% toward white in dark mode. `.tint[ink]` is that ink washed solid into the grouped background (14% light, 24% dark) for tinted buttons and round icon buttons; it is opaque so backdrop cards never show through. `src/__tests__/accents.test.ts` holds every theme and scheme to these ratios.
 - Mode families map to inks in `MODE_INK` (`src/modes.ts`): solo green, drills red, daily purple.
 
@@ -230,7 +222,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 - **Secondary Label** (`secondary-label`, `secondary-label-dark`): subtitles, row values, section headers and footers, list row icons, placeholders, the HUD status text.
 - **Tertiary Label** (`tertiary-label`, `tertiary-label-dark`): row chevrons only.
 - **Separator** (`separator`, `separator-dark`): hairline row dividers, the lockout ring track, found-set slot outlines.
-- **Fill** (`fill`, `fill-dark`): the HUD close button, search fields, score capsules, segmented-control tracks, toasts, the player-name label on another player's take.
+- **Fill** (`fill`, `fill-dark`): search fields, segmented-control tracks, toasts, the player-name label on another player's take.
 - **Tertiary Fill** (`tertiary-fill`, `tertiary-fill-dark`): the pressed state of a tappable list row.
 
 ### Semantic
@@ -263,7 +255,7 @@ The card theme files in `src/themes/` (Classic table, Bold contrast) supply the 
 - **Headline** (600, 17/22): regular button labels and the game clock.
 - **Body** (400, 17/22): list row titles and values, input text.
 - **Subheadline** (400, 15/20): row subtitles, the HUD status, the streak line, theme names; small button labels use it at weight 600.
-- **Footnote** (400, 13/18): section headers and footers, toasts, score capsules (at 600), the take player-name label (at 600).
+- **Footnote** (400, 13/18): section headers and footers, toasts, the take player-name label (at 600).
 - **Caption 1** (400, 12/16): stats chart labels.
 - Title 3, Callout and Caption 2 exist in the scale but no screen uses them yet.
 
@@ -271,7 +263,7 @@ The card theme files in `src/themes/` (Classic table, Bold contrast) supply the 
 
 **The System Style Rule.** Text uses a `typography` entry from `src/ui/type.ts`, optionally with a heavier weight; never a free font size. Dynamic Type scales these; HUD text caps at `maxFontSizeMultiplier` 1.3 and shrinks to fit.
 
-**The Steady Digits Rule.** Any number that changes while visible (clock, deck count, scores, countdown) spreads `numeric` so it does not jitter.
+**The Steady Digits Rule.** Any number that changes while visible (clock, counters, scores, countdown) spreads `numeric` so it does not jitter.
 
 ## Layout
 
@@ -288,14 +280,15 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 ### Game HUD layout
 
 - Game screens set `statusBarHidden` and hide the navigation header; the HUD replaces both.
-- **Bar:** a 44pt row placed right under the top safe inset on every iPhone (at least 8pt from the top on a home-button phone, whose inset is zero with the status bar hidden), with its sides lined up with the board's edges. Under the inset, the controls clear the Dynamic Island or notch and sit below where the screen's corners curve, the way a navigation bar does. The 44pt height keeps the close button's hit slop off the board.
-- **Left:** the 30pt round close button, sized like the system close button: fill background, `xmark` at 12pt bold in secondary label, hit slop to 44pt, a tertiary-label background while pressed.
-- **Right:** a right-aligned readout stack centered on the row: the clock (Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, secondary label, tabular, shrinks to 80%). Both cap Dynamic Type at 1.3 and stay on one line. Solo modes pass their clock and drills count from mount; room games show no clock, since a rejoin would restart a local one, and their counter takes the clock's style and place.
-- **Below the HUD:** a room puts the Scoreboard capsule row next, then a centered toast slot, then the board. A solo `notice` toast floats 8pt under the HUD with 12pt side insets and passes touches through. Find-all adds the FoundSets strip under the board.
+- **Ears (Dynamic Island phones, top inset 59pt or more):** the HUD lives in the top inset, so the board starts right under it. The island is 125pt wide on every island iPhone and its center sits 29.7pt above the top safe inset (measured: 59pt inset on iPhone 16, 62pt on 17 Pro and Pro Max, 68pt on Air). Each ear is `(screen width - 126) / 2` wide; the home icon is centered in the left ear and the readouts in the right one, both centered vertically on the island, which keeps them clear of the screen's corner curves.
+- **Bar (notch and home-button phones):** a 44pt row right under the top safe inset (at least 8pt from the top on a home-button phone, whose inset is zero with the status bar hidden), its sides lined up with the board's edges. Notch ears are too short for the two-line readout, and on the older, wider notches its top corner would reach the screen's curve.
+- **Home icon:** the `house` symbol at 22pt in secondary label, no background, a 44pt target, 40% opacity while pressed; accessibility label "Leave game". It returns to the previous screen, or home when there is none.
+- **Readouts:** the clock (Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, secondary label, tabular, shrinks to 80%), centered in an ear or right-aligned in the bar. Both cap Dynamic Type at 1.3 and stay on one line. Trials show the sets taken, find-all the sets found and drills the round; full deck shows the clock alone, with no cards-left count, since the game ends on its own when the deck runs out. Solo modes pass their clock and drills count from mount. Room games show no clock, since a rejoin would restart a local one.
+- **Below the HUD:** a room puts the Scoreboard row next, then a centered toast slot, then the board. A solo `notice` toast floats 8pt under the HUD with 12pt side insets and passes touches through. Find-all adds the FoundSets strip under the board.
 
 ### Named Rules
 
-**The One Bar Rule.** In a game nothing sits between the HUD bar and the board. Add a HUD element only to the bar or to the strip under it, never as a new bar.
+**The Ears Rule.** In a game nothing sits between the HUD and the board. Add a HUD element only to an ear (the bar off island phones) or to the strip under the HUD, never as a new bar.
 
 ## Elevation & Depth
 
@@ -313,7 +306,7 @@ The chrome is flat. Depth comes from tonal layering (grouped cells on the groupe
 
 ## Shapes
 
-- **Capsule** (`control`, 9999): every button, round icon button, score capsule, toast, and the take name label.
+- **Capsule** (`control`, 9999): every button, round icon button, toast, and the take name label.
 - **Continuous large corner** (`cell`, 26): grouped list sections and text inputs; sections clip their rows.
 - **Theme preview frame** (`card`, 14): the theme picker tiles in Settings, with a 2pt border in label ink when chosen.
 - **Playing cards:** corner radius is 7.2% of the card's height, set in `Card.tsx`, so it scales with the board.
@@ -357,11 +350,11 @@ Native stack. Opaque header on the grouped background, no shadow, minimal back b
 
 ### Game HUD
 
-See Layout. The close button returns to the previous screen, or to home when there is none.
+See Layout.
 
 ### Scoreboard
 
-A centered, horizontally scrolling row of fill capsules (Footnote 600, tabular, "Name score"), sorted by score. When a score rises, that capsule flashes to its player's or team's lobby ink with white text and fades back over 700ms; a re-sort jumps without animation, since sliding capsules would pass through each other.
+Information, never controls: no backgrounds or capsules. Three looks are built behind `SCOREBOARD_STYLE` in `src/components/Scoreboard.tsx` while one is picked: **columns** (each player's score as a Title 2 numeral in their lobby ink under a Caption 1 600 name in secondary label, popping 25% larger and settling over 700ms when it rises), **ledger** (one Subheadline line of names in secondary label and Headline scores in label, the leader's name and score in their ink at 600, a rising score flashing its ink), and **ears** (no row: the room HUD's right ear shows "You n" over the race, such as "maya leads by 2"). The row forms are centered, scroll horizontally, and sort by score; a re-sort jumps without animation, since sliding entries would pass through each other.
 
 ### Game Toast
 
@@ -385,7 +378,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 
 - **Select:** the selection ring appears instantly; the card does not move.
 - **Deal in:** every card of a board's first deal flips in at once (`FlipInEasyY`, rotateY 90 to 0 degrees over 200ms, ease-out cubic) and then stays still: no stagger, no spring. Cards that replace a take or fill out the board appear in place with no motion, under the take's ghosts.
-- **Reflow:** board and cards use a 200ms linear layout transition; score capsules re-sort without one.
+- **Reflow:** board and cards use a 200ms linear layout transition; scoreboard entries re-sort without one.
 - **Set take (yours):** ghost copies of the three cards sit over the board, staggered 25ms; each springs from 1 to 1.04 (perceptual 40ms, settling in about 60ms, damping ratio 0.7) with the own-take glow, then shrinks to 0.6 over 140ms (ease-in quad) while fading out from 60ms over 140ms. Ghosts are removed after 260ms.
 - **Set take (another player's):** ghosts make the same swell without glow and fade; the player's name rises 12pt in a fill capsule and fades over 600ms.
 - **Miss:** the three cards shake horizontally (7, 7, 5, 5, 2pt, about 260ms), then the board dims to 35% over 120ms and returns at the lockout deadline.
@@ -420,7 +413,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 - **Don't** add a hue outside the three inks and `destructive`: no separate brand tint, no gradients.
 - **Don't** put the falling backdrop on a game screen or a dense list screen, or raise its opacity to where text over a card loses contrast.
 - **Don't** put shadows on chrome; the only glow is the own-take glow.
-- **Don't** add a bar, banner, or counter over the board; HUD content goes in the HUD bar or the strip under it.
+- **Don't** add a bar, banner, or counter over the board; HUD content goes in the Dynamic Island ears (the bar elsewhere) or the strip under the HUD.
 - **Don't** add hints, an on-board set count, or a "no set" button.
 - **Don't** gate game state, input, or the lockout deadline on an animation callback.
 - **Don't** tint native controls to fake an accent; leave the Switch in its system state colors.
