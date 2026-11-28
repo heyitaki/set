@@ -53,7 +53,38 @@ export default function Home() {
         <Text style={[typography.largeTitle, styles.title, { color: colors.label }]}>
           {APP_NAME}
         </Text>
-        <HeaderButton label="Stats" icon="chart.bar" testID="stats" href="/stats" ink={SOLO_INK} />
+        {/* Signing in unlocks stats and multiplayer, so a guest sees only the pill; nothing
+            shows while Firebase restores the session (undefined), so no pill flashes. */}
+        {account === null && (
+          <View style={styles.pill}>
+            <Button
+              testID="sign-in"
+              title="Sign in"
+              variant="secondary"
+              size="small"
+              inline
+              onPress={() => router.push("/sign-in")}
+            />
+          </View>
+        )}
+        {account && (
+          <>
+            <HeaderButton
+              label="Stats"
+              icon="chart.bar"
+              testID="stats"
+              href="/stats"
+              ink={SOLO_INK}
+            />
+            <HeaderButton
+              label="Profile"
+              icon="person.crop.circle"
+              testID="friends"
+              href="/friends"
+              ink={ACTION_INK}
+            />
+          </>
+        )}
         <HeaderButton
           label="Settings"
           icon="gearshape"
@@ -61,23 +92,6 @@ export default function Home() {
           href="/settings"
           ink={ACTION_INK}
         />
-        {account ? (
-          <HeaderButton
-            label="Profile"
-            icon="person.crop.circle"
-            testID="friends"
-            href="/friends"
-            ink={ACTION_INK}
-          />
-        ) : (
-          <Button
-            testID="sign-in"
-            title="Sign in"
-            variant="plain"
-            inline
-            onPress={() => router.push("/sign-in")}
-          />
-        )}
       </View>
       {days > 0 && (
         <View style={styles.streak}>
@@ -192,6 +206,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  // The 32pt capsule plus Button's 8pt hitSlop gives a 48pt target. The 4pt end margin matches
+  // the 8pt gap between the 36pt circles in their 44pt targets.
+  pill: { height: minTarget, justifyContent: "center", marginEnd: space.xs },
   screen: { paddingTop: space.lg, gap: space.xl },
   streak: { flexDirection: "row", alignItems: "center", gap: space.sm, marginHorizontal: space.lg },
   title: { flex: 1, marginStart: space.sm },

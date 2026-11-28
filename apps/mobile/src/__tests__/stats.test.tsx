@@ -105,6 +105,30 @@ test("guests see the sign-in teaser and no tabs", async () => {
   expect(screen.queryByTestId("stats-tab-trends")).toBeNull();
 });
 
+test("home header trades the sign-in pill for stats as the account changes", async () => {
+  reply = emptyStats;
+  await render(<Home />);
+  // Header buttons in render order, so the last one is the rightmost.
+  const ids = ["sign-in", "stats", "friends", "settings"];
+  type Node = { props: { testID?: string }; children: (Node | string)[] | null };
+  const walk = (n: Node | string): string[] =>
+    typeof n === "string"
+      ? []
+      : [
+          ...(ids.includes(n.props.testID ?? "") ? [n.props.testID!] : []),
+          ...(n.children ?? []).flatMap(walk),
+        ];
+  const header = () => walk(screen.toJSON() as Node);
+  expect(header()).toEqual(["sign-in", "settings"]);
+
+  await act(async () => mockAuthState.setUser("me"));
+  await flush();
+  expect(header()).toEqual(["stats", "friends", "settings"]);
+
+  await act(async () => mockAuthState.setUser(null));
+  expect(header()).toEqual(["sign-in", "settings"]);
+});
+
 test("every tab shows the empty state with no data", async () => {
   await signedInStats(emptyStats);
   for (const tab of ["trends", "weakness", "multiplayer", "activity"]) {
