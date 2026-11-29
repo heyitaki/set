@@ -6,7 +6,7 @@ import {
   replay,
   thirdCardRounds,
 } from "@set/core";
-import { startTransition, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useContext, useLayoutEffect, useRef, useState } from "react";
 import { PixelRatio, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   ReduceMotion,
@@ -21,7 +21,7 @@ import { useSettings } from "../settings";
 import { themeById } from "../themes";
 import { hitSlop, radius, space, typography, useAccents } from "../ui";
 import { CARD_RATIO, Card } from "./Card";
-import { CardMotion } from "./CardMotion";
+import { BRIEF_MISS_MS, CardMotion } from "./CardMotion";
 import { GameHud } from "./GameHud";
 import { BoardWidthContext, GameSurface } from "./GameSurface";
 
@@ -112,12 +112,18 @@ function DrillBoard({
   const missedN = missed?.n;
   const setBoardWidth = useContext(BoardWidthContext)?.setWidth;
 
+  // The missed round shows (dimmed, shaking) in place of the next one, which deals in only once
+  // it has gone: the two drawn together put one card's symbols over another's.
+  const missMs = reduce ? 120 : BRIEF_MISS_MS;
+  const dealDelay = missed?.n === round ? missMs : 0;
+
   // A round number identifies the snapshot even when its parent rerenders. Only a new miss shows
   // it: `missed` stays set after its ghost is gone, so a Reduce Motion change must not replay it.
-  useEffect(() => {
+  // A layout effect, so the ghost mounts in the same frame as the round it times against.
+  useLayoutEffect(() => {
     if (!missed) return;
     setGhost(missed);
-    const timer = setTimeout(() => setGhost(null), reduce ? 120 : 250);
+    const timer = setTimeout(() => setGhost(null), missMs);
     return () => clearTimeout(timer);
   }, [missedN]);
 
@@ -151,7 +157,7 @@ function DrillBoard({
           cards.shown.slice(i * cols, (i + 1) * cols),
         );
     const card = (id: number, answerable = false) => (
-      <CardMotion key={id} entering={!displayOnly}>
+      <CardMotion key={id} entering={!displayOnly} delay={dealDelay}>
         <Card
           id={id}
           width={width}
@@ -184,14 +190,15 @@ function DrillBoard({
       </View>
     );
   };
+  const fadeMs = reduce ? 120 : 60;
   const missFade = () => {
     "worklet";
     return {
       initialValues: { opacity: 0.5 },
       animations: {
         opacity: withDelay(
-          reduce ? 0 : 130,
-          withTiming(0, { duration: 120, reduceMotion: ReduceMotion.Never }),
+          missMs - fadeMs,
+          withTiming(0, { duration: fadeMs, reduceMotion: ReduceMotion.Never }),
         ),
       },
     };
@@ -200,7 +207,8 @@ function DrillBoard({
   return (
     <View style={styles.board} onLayout={(e) => setArea(e.nativeEvent.layout)}>
       <View key={round}>{renderCards({ shown, options })}</View>
-      {ghost && (
+      {/* An answer while it shows moves on past it: drop it rather than draw it over that round. */}
+      {ghost?.n === round && (
         <Animated.View
           // Prefixed: the miss of round n - 1 has n, the board's key for the round after it.
           key={`miss-${ghost.n}`}
@@ -210,7 +218,7 @@ function DrillBoard({
           entering={missFade}
           style={styles.missed}
         >
-          <CardMotion miss={ghost.n} entering={false}>
+          <CardMotion miss={ghost.n} briefMiss entering={false}>
             {renderCards(ghost, true)}
           </CardMotion>
         </Animated.View>

@@ -1,5 +1,5 @@
 import { setsOn, startDeal, takeSet, thirdCard } from "@set/core";
-import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 import React from "react";
 import RoomScreen from "../app/r/[code]";
@@ -81,13 +81,27 @@ const setTaken = (by: string, cards: number[], board: number[], deck_left = 0) =
   v: 2,
 });
 const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+// Steps in 5ms acts, so React renders between them: a ghost reports its end from the UI thread
+// in a microtask, which one long act would only render at its end.
+async function play(ms: number) {
+  for (let t = 0; t < ms || t === 0; t += 5)
+    await act(async () => jest.advanceTimersByTime(Math.min(5, ms - t)));
+}
 const seed = "full:ABCDEFGHJKMN";
+
+let mockReduce = false;
+jest.mock("react-native-reanimated", () => ({
+  ...jest.requireActual("react-native-reanimated"),
+  __esModule: true,
+  useReducedMotion: () => mockReduce,
+}));
 
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   // Claims count up from a random start; 0 makes the first one 1.
   jest.spyOn(Math, "random").mockReturnValue(0);
+  mockReduce = false;
   updateSettings({ haptics: true, sounds: false });
 });
 afterEach(() => {
@@ -505,6 +519,157 @@ test("replacement cards accept press-in while taken ghosts are still visible", a
   expect(screen.queryByTestId(`take-card-${cards[0]}`, { includeHiddenElements: true })).toBeNull();
 });
 
+/** The animated opacity of the view around a card (CardMotion's hold and miss flash). */
+function opacityOf(id: number) {
+  let node = screen.getByTestId(`card-${id}`).parent;
+  while (node && node.props.jestAnimatedStyle?.value.opacity === undefined) node = node.parent;
+  return node!.props.jestAnimatedStyle.value.opacity as number;
+}
+
+/** Renders the deal, then a take that replaces `cards`; returns each replacement in slot order. */
+async function replaceTake(lastTakeN = 1) {
+  const deal = startDeal(seed).state;
+  const cards = setsOn(deal.board)[0];
+  const next = takeSet(deal, cards).state;
+  const view = await render(<Board cards={deal.board} />);
+  await view.rerender(<Board cards={next.board} lastTake={{ cards, n: lastTakeN }} />);
+  const replacements = cards.map((id) => next.board[deal.board.indexOf(id)]);
+  return { deal, next, replacements, view };
+}
+
+test("each replacement stays hidden until its own slot's ghost has faded", async () => {
+  const { deal, next, replacements } = await replaceTake();
+  for (const id of next.board.filter((id) => deal.board.includes(id)))
+    expect(opacityOf(id)).toBe(1);
+  // Ghosts are gone at 200, 225 and 250 ms; each card then fades in over 120 ms.
+  await play(195);
+  for (const id of replacements) expect(opacityOf(id)).toBe(0);
+  await play(145);
+  expect(opacityOf(replacements[0])).toBe(1);
+  expect(opacityOf(replacements[2])).toBeLessThan(1);
+  await play(60);
+  for (const id of replacements) expect(opacityOf(id)).toBe(1);
+});
+
+test("under Reduce Motion a replacement shows once the 120 ms ghost fade ends", async () => {
+  mockReduce = true;
+  const { replacements } = await replaceTake();
+  await play(115);
+  for (const id of replacements) expect(opacityOf(id)).toBe(0);
+  await play(145);
+  for (const id of replacements) expect(opacityOf(id)).toBe(1);
+});
+
+test("under Reduce Motion a miss on a card still hidden under a ghost keeps it hidden", async () => {
+  mockReduce = true;
+  const { deal, next, replacements, view } = await replaceTake();
+  const lastTake = { cards: setsOn(deal.board)[0], n: 1 };
+  await play(50);
+  await view.rerender(
+    <Board cards={next.board} lastTake={lastTake} lastMiss={{ cards: replacements, n: 1 }} />,
+  );
+  await play(30);
+  for (const id of replacements) expect(opacityOf(id)).toBe(0);
+  await play(400);
+  for (const id of replacements) expect(opacityOf(id)).toBe(1);
+});
+
+test("another player's take hides nothing once its ghosts are gone, though its name still shows", async () => {
+  const deal = startDeal(seed).state;
+  const cards = setsOn(deal.board)[0];
+  const next = takeSet(deal, cards).state;
+  const lastTake = { cards, n: 1, by: "them" };
+  const view = await render(<Board cards={deal.board} uid="me" />);
+  await view.rerender(<Board cards={next.board} lastTake={lastTake} uid="me" takeLabel="Them" />);
+  await play(400);
+  // Three more cards re-lay out the board while the take is still kept for its name.
+  const grown = [...next.board, ...next.deck.slice(0, 3)];
+  await view.rerender(<Board cards={grown} lastTake={lastTake} uid="me" takeLabel="Them" />);
+  await play(0);
+  for (const id of grown.slice(0, next.board.length)) expect(opacityOf(id)).toBe(1);
+});
+
+/** Two sets on `board` that share a card. */
+function sharingSets(board: number[]) {
+  const sets = setsOn(board);
+  const [a, b] = sets.flatMap((x) =>
+    sets.filter((y) => y !== x && y.some((id) => x.includes(id))).map((y) => [x, y]),
+  )[0];
+  return { a, b, shared: a.find((id) => b.includes(id))! };
+}
+
+test("a newer take's ghost replaces an older ghost in the same spot", async () => {
+  const deal = startDeal(seed).state;
+  const { a, b, shared } = sharingSets(deal.board);
+  const view = await render(<Board cards={deal.board} />);
+  await view.rerender(<Board cards={deal.board} lastTake={{ cards: a, n: 1 }} />);
+  await play(50);
+  await view.rerender(<Board cards={deal.board} lastTake={{ cards: b, n: 2 }} />);
+  await play(0);
+  expect(
+    screen.getAllByTestId(`take-card-${shared}`, { includeHiddenElements: true }),
+  ).toHaveLength(1);
+  for (const id of a.filter((id) => !b.includes(id)))
+    expect(screen.getAllByTestId(`take-card-${id}`, { includeHiddenElements: true })).toHaveLength(
+      1,
+    );
+});
+
+test("an older ghost a newer take replaced stays gone after the newer take's ghosts leave", async () => {
+  const deal = startDeal(seed).state;
+  const { a, b, shared } = sharingSets(deal.board);
+  const view = await render(<Board cards={deal.board} uid="me" />);
+  // Another player's take keeps its snapshot 600ms; your own take's goes at 260ms.
+  await view.rerender(
+    <Board cards={deal.board} uid="me" lastTake={{ cards: a, n: 1, by: "them" }} />,
+  );
+  await play(50);
+  await view.rerender(<Board cards={deal.board} uid="me" lastTake={{ cards: b, n: 2 }} />);
+  await play(300);
+  expect(
+    screen.queryAllByTestId(`take-card-${shared}`, { includeHiddenElements: true }),
+  ).toHaveLength(0);
+});
+
+test("a fixed board hides a found card under its ghost, then shows it again", async () => {
+  const deal = startDeal(seed).state;
+  const cards = setsOn(deal.board)[0];
+  const view = await render(<Board cards={deal.board} />);
+  await view.rerender(<Board cards={deal.board} lastTake={{ cards, n: 1 }} />);
+  await play(0);
+  for (const id of cards) expect(opacityOf(id)).toBe(0);
+  await play(400);
+  for (const id of cards) expect(opacityOf(id)).toBe(1);
+});
+
+test("a second take keeps the first take's held cards on their own timing", async () => {
+  const { next: mid, replacements: added, view } = await replaceTake();
+  const second = setsOn(mid.board)[0];
+  const last = takeSet(mid, second).state;
+  await play(190);
+  await view.rerender(<Board cards={last.board} lastTake={{ cards: second, n: 2 }} />);
+  // The first take's cards are all back by 370 ms; the second's are still hidden at 185 ms.
+  await play(185);
+  for (const id of added.filter((id) => !second.includes(id))) expect(opacityOf(id)).toBe(1);
+  for (const id of second) expect(opacityOf(last.board[mid.board.indexOf(id)])).toBe(0);
+});
+
+test("a take that re-lays out the board hides only the cards that land under its ghosts", async () => {
+  const start = startDeal(seed).state;
+  const board = [...start.board, ...start.deck.slice(0, 3)];
+  const cards = setsOn(board)[0];
+  const view = await render(<Board cards={board} />);
+  const rest = board.filter((id) => !cards.includes(id));
+  await view.rerender(<Board cards={rest} lastTake={{ cards, n: 1 }} />);
+  await play(0);
+  const hidden = rest.filter((id) => opacityOf(id) === 0);
+  expect(hidden.length).toBeGreaterThan(0);
+  expect(hidden.length).toBeLessThan(rest.length);
+  for (const id of rest) expect([0, 1]).toContain(opacityOf(id));
+  await play(400);
+  for (const id of rest) expect(opacityOf(id)).toBe(1);
+});
+
 test("only the first deal flips in; replacement cards appear without a flip", async () => {
   const deal = startDeal(seed).state;
   const cards = setsOn(deal.board)[0];
@@ -521,20 +686,20 @@ test("only the first deal flips in; replacement cards appear without a flip", as
   expect(next.board.filter((id) => !entering(id))).toHaveLength(3);
 });
 
-test("the deal flips in 3D on a view apart from the reflow transition", async () => {
-  // Both on one view made iOS draw half of each flipping card and of the HUD.
+test("the deal flips in 3D, and no view around a card slides on a re-layout", async () => {
+  // Sliding cards pass through each other; a layout transition on the flip's view also made iOS
+  // draw half of each flipping card and of the HUD.
   const { board } = startDeal(seed).state;
   await render(<Board cards={board} />);
   let node = screen.getByTestId(`card-${board[0]}`).parent;
   while (node && !("entering" in node.props)) node = node.parent;
-  const { entering, layout } = node!.props;
-  const { initialValues } = entering.build()({});
+  const { initialValues } = node!.props.entering.build()({});
   expect(initialValues.transform.flatMap(Object.keys)).toEqual(["perspective", "rotateY"]);
-  expect(layout).toBeUndefined();
-  let parent = node!.parent;
-  while (parent && !("layout" in parent.props)) parent = parent.parent;
-  expect(parent?.props.layout).toBeDefined();
-  expect(within(parent!).getAllByTestId(/^card-\d+$/)).toHaveLength(1);
+  // The flip's own view sits in one that is never flattened away.
+  expect(node!.parent?.type).toBe("View");
+  expect(node!.parent?.props.collapsable).toBe(false);
+  for (let n = screen.getByTestId(`card-${board[0]}`).parent; n; n = n.parent)
+    expect(n.props.layout).toBeUndefined();
 });
 
 test("a 378 by 700 area keeps twelve cards in three columns with 10 pt gaps", () => {

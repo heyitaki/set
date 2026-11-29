@@ -1,7 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PixelRatio, View, useWindowDimensions } from "react-native";
 import Animated, {
-  LinearTransition,
   ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
@@ -17,10 +16,35 @@ import { CARD_RATIO, Card } from "./Card";
 import { CardMotion } from "./CardMotion";
 import { BoardWidthContext } from "./GameSurface";
 import { LockoutOverlay } from "./LockoutOverlay";
-import { type Take, type TakeSnapshot, TakeGhosts } from "./TakeGhosts";
+import { type Rect, type Take, type TakeSnapshot, TakeGhosts, ghostReach } from "./TakeGhosts";
 
 const GAP = 10;
 const rowWidth = (cols: number, cardW: number) => cols * cardW + (cols - 1) * GAP;
+
+/** Where the card at `index` of `count` sits in the board area. */
+function slotRect(
+  index: number,
+  count: number,
+  cols: number,
+  cardW: number,
+  area: { width: number; height: number },
+): Rect {
+  const rows = Math.ceil(count / cols);
+  const height = rows * cardW * CARD_RATIO + (rows - 1) * GAP;
+  return {
+    width: cardW,
+    x: (area.width - rowWidth(cols, cardW)) / 2 + (index % cols) * (cardW + GAP),
+    y: (area.height - height) / 2 + Math.floor(index / cols) * (cardW * CARD_RATIO + GAP),
+  };
+}
+
+function meets(a: Rect, b: Rect) {
+  const overlap = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && b0 < a1;
+  return (
+    overlap(a.x, a.x + a.width, b.x, b.x + b.width) &&
+    overlap(a.y, a.y + a.width * CARD_RATIO, b.y, b.y + b.width * CARD_RATIO)
+  );
+}
 
 /**
  * Choose 3-7 columns for the largest portrait cards, reserving at least four rows.
@@ -47,11 +71,13 @@ export function boardLayout(
 // A tap changes one card. Re-rendering all twelve held the next tap's haptic behind the render.
 const BoardCard = memo(function BoardCard({
   entering,
+  hidden,
   miss,
   onPressIn,
   ...card
 }: {
   entering: boolean;
+  hidden: boolean;
   id: number;
   miss: number;
   onPressIn?: (id: number) => void;
@@ -60,7 +86,7 @@ const BoardCard = memo(function BoardCard({
   width: number;
 }) {
   return (
-    <CardMotion entering={entering} miss={miss}>
+    <CardMotion entering={entering} miss={miss} hidden={hidden}>
       <Card {...card} onPressIn={onPressIn && (() => onPressIn(card.id))} />
     </CardMotion>
   );
@@ -118,7 +144,8 @@ export function Board({
   const [miss, setMiss] = useState<Props["lastMiss"]>(null);
   const seenMiss = useRef(lastMiss?.n);
   const opacity = useSharedValue(1);
-  // Only the first deal flips in; cards that replace a take or fill out the board just appear.
+  // Only the first deal flips in; cards that replace a take or fill out the board appear without a
+  // flip (and wait out any ghost over them, see `hidden`).
   const [dealt] = useState(() => new Set(cards));
   const lockout = useRef({ until: lockoutUntil, missN: lastMiss?.n, delay: 0 });
   const lockoutDelay = reduce
@@ -137,36 +164,43 @@ export function Board({
     lockout.current = { until: lockoutUntil, missN: lastMiss?.n, delay: lockoutDelay };
   }, [lastMiss?.n, lockoutDelay, lockoutUntil]);
 
+  // A new take's ghosts, worked out during render so the cards under them hide in the same commit.
+  const prev = previous.current;
+  const slots =
+    lastTake && lastTake.n !== prev.n
+      ? lastTake.cards.flatMap((id) => {
+          const index = prev.cards.indexOf(id);
+          return index < 0
+            ? []
+            : [{ id, ...slotRect(index, prev.cards.length, prev.cols, prev.cardW, prev.area) }];
+        })
+      : [];
+  const pending: TakeSnapshot | null =
+    lastTake && slots.length
+      ? {
+          n: lastTake.n,
+          covered: [],
+          left: [],
+          own: !lastTake.by || lastTake.by === uid,
+          label: takeLabel,
+          slots,
+        }
+      : null;
+
+  // A new take's ghost replaces any older one it lands on.
+  const coverOlder = (take: TakeSnapshot): TakeSnapshot => {
+    const ids = take.slots
+      .filter((slot) => pending?.slots.some((s) => meets(ghostReach(slot), ghostReach(s))))
+      .map((slot) => slot.id);
+    return ids.length ? { ...take, covered: [...take.covered, ...ids] } : take;
+  };
+  // The pending take is drawn in this commit too, so no frame shows its spot empty.
+  const takes = pending ? [...ghosts.map(coverOlder), pending] : ghosts;
+
   useLayoutEffect(() => {
-    const prev = previous.current;
-    if (lastTake && lastTake.n !== prev.n) {
-      const width = rowWidth(prev.cols, prev.cardW);
-      const rows = Math.ceil(prev.cards.length / prev.cols);
-      const height = rows * prev.cardW * CARD_RATIO + (rows - 1) * GAP;
-      const slots = lastTake.cards.flatMap((id) => {
-        const index = prev.cards.indexOf(id);
-        return index < 0
-          ? []
-          : [
-              {
-                id,
-                width: prev.cardW,
-                x: (prev.area.width - width) / 2 + (index % prev.cols) * (prev.cardW + GAP),
-                y:
-                  (prev.area.height - height) / 2 +
-                  Math.floor(index / prev.cols) * (prev.cardW * CARD_RATIO + GAP),
-              },
-            ];
-      });
-      if (slots.length) {
-        setGhosts((active) => [
-          ...active,
-          { n: lastTake.n, own: !lastTake.by || lastTake.by === uid, label: takeLabel, slots },
-        ]);
-      }
-    }
+    if (pending) setGhosts((active) => [...active.map(coverOlder), pending]);
     previous.current = { cards, cols, cardW, area, n: lastTake?.n };
-  }, [area, cards, cardW, cols, lastTake, takeLabel, uid]);
+  });
 
   useEffect(() => {
     if (!lastMiss || lastMiss.n === seenMiss.current) return;
@@ -191,6 +225,28 @@ export function Board({
           );
   }, [lockoutDelay, lockoutUntil, opacity]);
   const dim = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  // A card drawn where a ghost still is (a replacement, a found card on a fixed board, or one the
+  // re-layout put there) stays hidden until that ghost has gone: the ghost shrinks and fades, and
+  // both cards' symbols would show at once. Each ghost reports when its fade ends; a take outlives
+  // its ghosts (another player's name stays 600ms).
+  const live = takes.flatMap((take) =>
+    take.slots
+      .filter((slot) => !take.covered.includes(slot.id) && !take.left.includes(slot.id))
+      .map(ghostReach),
+  );
+  const hidden = new Set<number>();
+  if (live.length)
+    cards.forEach((id, index) => {
+      const rect = slotRect(index, cards.length, cols, cardW, area);
+      if (live.some((reach) => meets(rect, reach))) hidden.add(id);
+    });
+  const leave = useCallback(
+    (n: number, id: number) =>
+      setGhosts((active) =>
+        active.map((take) => (take.n === n ? { ...take, left: [...take.left, id] } : take)),
+      ),
+    [],
+  );
   const removeGhosts = useCallback(
     (n: number) => setGhosts((active) => active.filter((g) => g.n !== n)),
     [],
@@ -206,9 +262,9 @@ export function Board({
       }}
       onLayout={(e) => setArea(e.nativeEvent.layout)}
     >
+      {/* No layout transition: sliding cards pass through each other, so a re-layout jumps. */}
       <Animated.View
         testID="board"
-        layout={reduce ? undefined : LinearTransition.duration(200)}
         style={[
           {
             width: boardWidth + spare,
@@ -225,6 +281,7 @@ export function Board({
             key={id}
             id={id}
             entering={dealt.has(id)}
+            hidden={hidden.has(id)}
             miss={miss?.cards.includes(id) ? miss.n : 0}
             theme={theme}
             width={cardW}
@@ -233,9 +290,9 @@ export function Board({
           />
         ))}
       </Animated.View>
-      {/* Visual copies never hold removed cards in the interactive board. */}
-      {ghosts.map((take) => (
-        <TakeGhosts key={take.n} take={take} theme={theme} onDone={removeGhosts} />
+      {/* The taken cards are drawn as copies over the board, so the interactive board never keeps them. */}
+      {takes.map((take) => (
+        <TakeGhosts key={take.n} take={take} theme={theme} onLeft={leave} onDone={removeGhosts} />
       ))}
       {lockoutUntil !== undefined && (
         <LockoutOverlay key={lockoutUntil} until={lockoutUntil} delay={lockoutDelay} />

@@ -380,14 +380,17 @@ Find-all only: one hairline slot per set to find, sized from the screen width wi
 Motion runs on the UI thread through Reanimated; all values below are in the code.
 
 - **Select:** the selection ring appears instantly; the card does not move.
-- **Deal in:** every card of a board's first deal flips in at once (`FlipInEasyY`, rotateY 90 to 0 degrees over 200ms, ease-out cubic, on its own view apart from the reflow transition; see `CardMotion.tsx`) and then stays still: no stagger, no spring. Cards that replace a take or fill out the board appear in place with no motion, under the take's ghosts.
-- **Reflow:** board and cards use a 200ms linear layout transition; scoreboard entries re-sort without one.
+- **Deal in:** every card of a board's first deal flips in at once (`FlipInEasyY`, rotateY 90 to 0 degrees over 200ms, ease-out cubic, on its own view inside one that is never flattened; see `CardMotion.tsx`) and then stays still: no stagger, no spring. Cards that replace a take or fill out the board appear in place with no flip: one that lands where a take's ghost still is stays hidden until that ghost has faded (200, 225 and 250ms for the three slots), then fades in over 120ms. A take whose ghost lands on an older take's still-fading ghost replaces it.
+- **Reflow:** none. When a take changes the board's layout, the cards jump to their new places, as scoreboard entries re-sort, since sliding cards pass through each other; cards that land under a ghost wait for it as above.
+- **Drill rounds:** each round flips in like a first deal. After a wrong answer the missed round stays in place at 50% with a short shake (7, 7, 4pt over 150ms, fading out over its last 60ms), and the next round starts its flip only once it has gone; an answer while it shows drops it at once.
 - **Set take (yours):** ghost copies of the three cards sit over the board, staggered 25ms; each springs from 1 to 1.04 (perceptual 40ms, settling in about 60ms, damping ratio 0.7) with the own-take glow, then shrinks to 0.6 over 140ms (ease-in quad) while fading out from 60ms over 140ms. Ghosts are removed after 260ms.
 - **Set take (another player's):** ghosts make the same swell without glow and fade; the player's name rises 12pt in a fill capsule and fades over 600ms.
 - **Miss:** the three cards shake horizontally (7, 7, 5, 5, 2pt, about 260ms), then the board dims to 35% over 120ms and returns at the lockout deadline.
-- **Reduce Motion:** every movement (flip, scale, shake, slide, layout transitions) is removed; each event is still shown as a 120ms opacity change. Cards fade in, a miss flashes the cards to 35%, takes and toasts fade, the name label fades in 120ms. These opacity fallbacks opt out of Reanimated's own reduce-motion handling so they always run.
+- **Reduce Motion:** every movement (flip, scale, shake) is removed; each event is still shown as a 120ms opacity change. Cards fade in (after a drill miss, once the missed round's 120ms fade has ended), a miss flashes the cards to 35%, takes and toasts fade, the name label fades in 120ms. These opacity fallbacks opt out of Reanimated's own reduce-motion handling so they always run.
 
-**The Fairness Rule.** Game state never waits on animation. Taps register on touch-down; the interactive board already holds the replacement cards when the take plays, because the taken cards are drawn as non-interactive ghost copies above it (hidden from VoiceOver); the lockout ends at a fixed `performance.now()` deadline whatever the overlay's fade is doing.
+**The One Card Rule.** Two cards never draw in one place at once: whatever leaves a spot (a ghost, a missed round) is gone before the next card shows there.
+
+**The Fairness Rule.** Game state never waits on animation. Taps register on touch-down; the interactive board already holds the replacement cards when the take plays (tappable even while they wait hidden under a ghost), because the taken cards are drawn as non-interactive ghost copies above it (hidden from VoiceOver); the lockout ends at a fixed `performance.now()` deadline whatever the overlay's fade is doing.
 
 ### Feedback
 

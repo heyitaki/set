@@ -189,6 +189,91 @@ test("an answer while a miss is still showing leaves one board", async () => {
   expect(screen.getAllByTestId(/^card-\d+$/)).toHaveLength(3);
 });
 
+/** The delay before a current-round card starts to flip (or fade) in. */
+function dealDelay(id: number) {
+  let node = screen.getByTestId(`card-${id}`).parent;
+  while (node && !("entering" in node.props)) node = node.parent;
+  return (node!.props.entering as { getDelay(): number }).getDelay();
+}
+const missCards = () =>
+  screen
+    .queryAllByTestId(/^miss-card-/, { includeHiddenElements: true })
+    .map((n) => Number(n.props.testID.replace("miss-card-", "")));
+const wrong = (isSet: boolean) => (isSet ? "answer-no" : "answer-yes");
+const right = (isSet: boolean) => (isSet ? "answer-yes" : "answer-no");
+
+test("the round after a miss flips in once the miss has left, so their cards never overlap", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  const rounds = isSetRounds(seed);
+  await fireEvent(screen.getByTestId(wrong(rounds[0].isSet)), "touchStart");
+  expect(missCards().sort()).toEqual([...rounds[0].cards].sort());
+  for (const id of rounds[1].cards) expect(dealDelay(id)).toBe(150);
+
+  // A correct answer while the miss still shows drops it and deals the next round at once.
+  await advance(100);
+  await fireEvent(screen.getByTestId(right(rounds[1].isSet)), "touchStart");
+  await advance(0);
+  expect(missCards()).toEqual([]);
+  for (const id of rounds[2].cards) expect(dealDelay(id)).toBe(0);
+});
+
+test("the missed round is gone when the next round's delayed deal starts", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  const rounds = isSetRounds(seed);
+  await fireEvent(screen.getByTestId(wrong(rounds[0].isSet)), "touchStart");
+  await advance(140);
+  expect(missCards()).toHaveLength(3);
+  await advance(10);
+  expect(missCards()).toEqual([]);
+});
+
+test("a miss during a miss shows only the latest one", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  const rounds = isSetRounds(seed);
+  await fireEvent(screen.getByTestId(wrong(rounds[0].isSet)), "touchStart");
+  await advance(100);
+  await fireEvent(screen.getByTestId(wrong(rounds[1].isSet)), "touchStart");
+  await advance(0);
+  expect(missCards().sort()).toEqual([...rounds[1].cards].sort());
+  for (const id of rounds[2].cards) expect(dealDelay(id)).toBe(150);
+});
+
+test("under Reduce Motion the round after a miss fades in after the miss fades out", async () => {
+  mockReduce = true;
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  const rounds = isSetRounds(seed);
+  await fireEvent(screen.getByTestId(wrong(rounds[0].isSet)), "touchStart");
+  for (const id of rounds[1].cards) expect(dealDelay(id)).toBe(120);
+  await advance(110);
+  expect(missCards()).toHaveLength(3);
+  await advance(10);
+  expect(missCards()).toEqual([]);
+});
+
+test("missing the last round draws no ghost over its own cards", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  const rounds = isSetRounds(seed);
+  for (const [i, round] of rounds.entries()) {
+    await advance(700);
+    const last = i === rounds.length - 1;
+    await fireEvent(
+      screen.getByTestId(last ? wrong(round.isSet) : right(round.isSet)),
+      "touchStart",
+    );
+  }
+  expect(missCards()).toEqual([]);
+});
+
 test("turning Reduce Motion on after a miss does not show the miss again", async () => {
   const seed = "isset:ABCDEFGHJKMN";
   mockParams = { mode: "isset", seed };
