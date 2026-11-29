@@ -3,6 +3,7 @@ import { useColorScheme } from "react-native";
 import { useSettings } from "../settings";
 import { themeById } from "../themes";
 import { DARK, LIGHT } from "./colors";
+import { mix, rgb } from "./logoMark";
 
 /** Index into a theme's three inks: 0 red, 1 green, 2 purple (blue in Bold). */
 export type Ink = 0 | 1 | 2;
@@ -26,21 +27,6 @@ export type Accents = {
    * buttons and round icon buttons. */
   tint: Trio;
 };
-
-const rgb = (c: string) => [16, 8, 0].map((s) => (parseInt(c.slice(1), 16) >> s) & 255);
-
-/** `a` moved `t` of the way toward `b`, both `#rrggbb`. */
-function mix(a: string, b: string, t: number): string {
-  const x = rgb(a);
-  const y = rgb(b);
-  return `#${x
-    .map((u, i) =>
-      Math.round(u + (y[i]! - u) * t)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-}
 
 /** WCAG contrast ratio of two `#rrggbb` colors. */
 export function contrast(a: string, b: string): number {

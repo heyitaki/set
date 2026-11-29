@@ -48,3 +48,21 @@ export function logoSvg(
     `${eyeAt(CX - r * 0.38)}${eyeAt(CX + r * 0.38)}${smile}</g></svg>`
   );
 }
+
+export const rgb = (c: string) => [16, 8, 0].map((s) => (parseInt(c.slice(1), 16) >> s) & 255);
+
+/** `a` moved `t` of the way toward `b`, both `#rrggbb`. */
+export function mix(a: string, b: string, t: number): string {
+  const x = rgb(a);
+  const y = rgb(b);
+  return `#${x
+    .map((u, i) =>
+      Math.round(u + (y[i]! - u) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+/** The app icon's field, and the pause cover's: 15% of the green over the card white. */
+export const iconField = (green: string, card: string) => mix(card, green, 0.15);

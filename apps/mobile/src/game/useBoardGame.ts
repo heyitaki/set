@@ -12,10 +12,10 @@ import {
   TRIAL_MS,
 } from "@set/core";
 import { startTransition, useEffect, useReducer, useRef, useState } from "react";
-import { activeNow, totalPausedMs } from "../clock";
+import { activeNow, usePausedMs } from "../clock";
 import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";
-import { type BoardMode, DRILL_MODES } from "../modes";
+import type { BoardMode } from "../modes";
 
 interface Game {
   deal: DealState;
@@ -36,7 +36,7 @@ interface Game {
   over: boolean;
   selected: number[];
   startedAt: number;
-  /** When the first board was shown, by the hook's `now()`; event `t` counts from here. */
+  /** `activeNow()` when the first board was shown; event `t` counts from here. */
   t0: number;
   takes: number;
 }
@@ -75,18 +75,14 @@ function newGame(mode: BoardMode, seed: string, trialMs: number | undefined, now
  */
 export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalResult) => void) {
   const trialMs = TRIAL_MS[mode];
-  // Only drills (here, find all) stop their clock while the app is not active.
-  const drill = (DRILL_MODES as readonly string[]).includes(mode);
-  const now = drill ? activeNow : () => performance.now();
   const ref = useRef<Game>(null);
-  ref.current ??= newGame(mode, seed, trialMs, now());
+  ref.current ??= newGame(mode, seed, trialMs, activeNow());
   const g = ref.current;
   const fixed = g.k > 0;
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   const [elapsed, setElapsed] = useState(0);
-  // Converts the lockout deadline back to `performance.now()` for the board; the tick picks up a
-  // new total soon after a resume.
-  const [paused, setPaused] = useState(() => (drill ? totalPausedMs() : 0));
+  // Converts the lockout deadline back to `performance.now()` for the board.
+  const paused = usePausedMs();
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -115,8 +111,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
 
   useEffect(() => {
     const id = setInterval(() => {
-      const t = now() - g.t0;
-      if (drill) setPaused(totalPausedMs());
+      const t = activeNow() - g.t0;
       if (trialMs !== undefined && t >= trialMs) {
         clearInterval(id);
         finish(trialMs);
@@ -129,7 +124,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
   }, []);
 
   const tap = (id: number) => {
-    const t = Math.floor(now() - g.t0);
+    const t = Math.floor(activeNow() - g.t0);
     if (g.over || t < g.lockoutT || (trialMs !== undefined && t > trialMs)) return;
     // A taken card stays drawn until the transition below commits.
     if (!g.deal.board.includes(id)) return;

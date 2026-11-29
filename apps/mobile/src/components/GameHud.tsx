@@ -29,8 +29,8 @@ const readout = {
 
 function Clock({ value, align }: { value?: string; align: "center" | "right" }) {
   const colors = useColors();
-  // Only drills leave the readout to this clock (board modes pass `value`), so it stops while the
-  // app is not active, as their own clock does.
+  // Drills leave the readout to this clock (board modes pass `value`); it reads `activeNow` so it
+  // stops with theirs while the app is not active.
   const [start] = useState(activeNow);
 
   // Whole seconds, so the 100ms tick re-renders only when the readout changes.

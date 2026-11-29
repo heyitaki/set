@@ -8,6 +8,7 @@ import { FoundSets } from "../../components/FoundSets";
 import { GameHud } from "../../components/GameHud";
 import { GameSurface } from "../../components/GameSurface";
 import { GameToast } from "../../components/GameToast";
+import { PauseCover } from "../../components/PauseCover";
 import { track } from "../../analytics";
 import { currentUid } from "../../auth";
 import { type LocalResult, saveResult } from "../../db";
@@ -86,6 +87,8 @@ export default function SoloScreen() {
       ) : (
         <BoardGame mode={mode} seed={seed} onFinish={onFinish} />
       )}
+      {/* Last, so it draws over the whole game. */}
+      <PauseCover />
     </View>
   );
 }

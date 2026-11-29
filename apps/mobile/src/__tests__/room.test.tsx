@@ -58,6 +58,12 @@ const seats = [
   { connected: true, uid: ME, username: "me" },
   { connected: true, uid: "bo", username: "bo" },
 ];
+// The pause signal reads as paused in every room test: the pause cover belongs to solo games only.
+jest.mock("../clock", () => ({
+  ...jest.requireActual<object>("../clock"),
+  useAppActive: () => false,
+}));
+
 const board = startDeal("full:ABCDEFGHJKMN").state.board;
 const deck_left = 69;
 
@@ -337,4 +343,10 @@ test("a room game shows the cards left, following takes, and no clock", async ()
     v: 4,
   });
   expect(screen.getByTestId("deck-left")).toHaveTextContent("66");
+});
+
+test("a room shows no pause cover while the app is not active", async () => {
+  await inGame();
+  expect(screen.getByTestId("board")).toBeTruthy();
+  expect(screen.queryByTestId("pause-cover")).toBeNull();
 });
