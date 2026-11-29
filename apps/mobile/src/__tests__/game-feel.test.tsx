@@ -5,7 +5,7 @@ import React from "react";
 import RoomScreen from "../app/r/[code]";
 import { Board, boardLayout } from "../components/Board";
 import * as CardModule from "../components/Card";
-import { playedDates } from "../db";
+import { playedDates, useGamesVersion } from "../db";
 import { useBoardGame } from "../game/useBoardGame";
 import { useRoom } from "../room";
 import { updateSettings } from "../settings";
@@ -267,6 +267,58 @@ test("a room claim with no reply for 5 s resyncs the room, and the snapshot free
   expect(socket().reconnect).toHaveBeenCalledTimes(1);
 });
 
+test("a pending claim does not reconnect after another player takes the last set", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  await server(roomState([0, 1, 2, 3]));
+  for (const id of [0, 1, 2]) await act(() => result.current.tap(id));
+  await server({
+    board: [3],
+    by: "bo",
+    cards: [0, 1, 2],
+    deck_left: 0,
+    scores: { bo: 1 },
+    type: "set_taken",
+    v: 2,
+  });
+  expect(result.current.pending).toBe(1);
+  expect(setsOn(result.current.board)).toHaveLength(0);
+  await advance(5001);
+  expect(socket().reconnect).not.toHaveBeenCalled();
+  expect(result.current.reconnecting).toBe(false);
+});
+
+test("a same-account socket's matching seq leaves our untaken cards selectable", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const board = Array.from({ length: 12 }, (_, i) => i);
+  await server(roomState(board));
+  for (const id of [0, 1, 3]) await act(() => result.current.tap(id));
+
+  // Replies go to every socket for the uid, and both devices start at seq 1.
+  await server({ result: "ok", seq: 1, type: "claim_result" });
+  await server({
+    board: board.filter((c) => ![6, 7, 8].includes(c)),
+    by: "me",
+    cards: [6, 7, 8],
+    deck_left: 0,
+    scores: { me: 1 },
+    type: "set_taken",
+    v: 2,
+  });
+  await server({
+    lockout_until: Date.now() + 3000,
+    result: "invalid",
+    seq: 1,
+    type: "claim_result",
+  });
+  await advance(3001);
+  for (const id of [0, 1, 3]) {
+    expect(result.current.board).toContain(id);
+    await act(() => result.current.tap(id));
+    expect(result.current.selected).toEqual([id]);
+    await act(() => result.current.tap(id));
+  }
+});
+
 test.each([
   ["answered", { lockout_until: 0, result: "too_slow", seq: 1, type: "claim_result" }],
   ["already resynced", { ...roomState([]), v: 2 }],
@@ -365,8 +417,10 @@ test("a 378 by 700 area keeps twelve cards in three columns with 10 pt gaps", ()
   expect(cols * cardW + (cols - 1) * 10).toBeLessThanOrEqual(378);
 });
 
-test("a finished room game is stored behind the last set's haptic, even after leaving", async () => {
+test("a finished room game is stored at once and notifies subscribers later, even after leaving", async () => {
   jest.setSystemTime(new Date("2026-01-05T12:00:00"));
+  const subscriber = await renderHook(() => useGamesVersion());
+  const version = subscriber.result.current;
   const { unmount } = await renderHook(() => useRoom("QX7K", "me"));
   await server(roomState(startDeal(seed).state.board));
   const me = {
@@ -384,9 +438,12 @@ test("a finished room game is stored behind the last set's haptic, even after le
     type: "game_over",
     v: 2,
   });
-  expect(playedDates()).not.toContain("2026-01-05");
+  expect(playedDates()).toContain("2026-01-05");
+  expect(subscriber.result.current).toBe(version);
   await unmount();
+  expect(subscriber.result.current).toBe(version);
   await advance(0);
+  expect(subscriber.result.current).toBe(version + 1);
   expect(playedDates()).toContain("2026-01-05");
 });
 
@@ -402,6 +459,12 @@ test("a tap re-renders only the card it changes", async () => {
   // The cards that did not re-render call the newest handler.
   await fireEvent(screen.getByTestId(`card-${cards[0]}`), "touchStart");
   expect(tap).toHaveBeenCalledWith(cards[0]);
+  await view.rerender(<Board cards={cards} selected={[cards[4]]} />);
+  for (const id of cards)
+    expect(screen.getByTestId(`card-${id}`).props.accessibilityState.disabled).toBe(true);
+  await view.rerender(<Board cards={cards} selected={[cards[4]]} onPressIn={tap} />);
+  for (const id of cards)
+    expect(screen.getByTestId(`card-${id}`).props.accessibilityState.disabled).toBe(false);
 });
 
 test("native game chrome restores on the lobby and on a terminal room error", async () => {

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import * as Audio from "expo-audio";
 import { router } from "expo-router";
 import { type ComponentProps } from "react";
 import { Dimensions, PixelRatio, StyleSheet } from "react-native";
@@ -8,6 +9,7 @@ import { Board } from "../components/Board";
 import { GameHud } from "../components/GameHud";
 import { BoardWidthContext } from "../components/GameSurface";
 import { Scoreboard } from "../components/Scoreboard";
+import { getSettings, updateSettings } from "../settings";
 import { LIGHT } from "../ui/colors";
 import { logoSvg, MARK_ASPECT, MARK_BOX } from "../ui/logoMark";
 
@@ -46,6 +48,21 @@ const renderHud = (
       </BoardWidthContext.Provider>
     </SafeAreaProvider>,
   );
+
+test("a mounted HUD preloads sounds when they are turned on", async () => {
+  const settings = getSettings();
+  const load = jest.spyOn(Audio, "createAudioPlayer");
+  updateSettings({ sounds: false });
+  const view = await renderHud(62);
+  try {
+    expect(load).not.toHaveBeenCalled();
+    await act(() => updateSettings({ sounds: true }));
+    expect(load).toHaveBeenCalledTimes(6);
+  } finally {
+    await view.unmount();
+    updateSettings(settings);
+  }
+});
 
 test.each([
   [

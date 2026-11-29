@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { preloadFeedback } from "../feedback";
 import { formatClock, plural } from "../modes";
+import { useSettings } from "../settings";
 import { Icon, minTarget, numeric, space, typography, useColors } from "../ui";
 import { BoardWidthContext } from "./GameSurface";
 
@@ -64,7 +65,8 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
   const { width } = useWindowDimensions();
   const boardWidth = useContext(BoardWidthContext)?.width;
   const hudInset = boardWidth === undefined ? space.md : (width - boardWidth) / 2;
-  useEffect(preloadFeedback, []);
+  const { sounds } = useSettings();
+  useEffect(preloadFeedback, [sounds]);
 
   // Island phones put the HUD in the ears: the Back control centered between the left screen edge
   // and the island, the readouts likewise on the right, both centered on the island's height.

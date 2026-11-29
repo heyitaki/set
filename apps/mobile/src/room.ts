@@ -1,4 +1,4 @@
-import { LOCKOUT_MS } from "@set/core";
+import { LOCKOUT_MS, setsOn } from "@set/core";
 import PartySocket from "partysocket";
 import { startTransition, useEffect, useReducer, useRef } from "react";
 // Type-only: the protocol types live with the server's reducer (spec Architecture).
@@ -21,7 +21,7 @@ export const CLOSE_MESSAGES: Record<number, string> = {
 };
 
 const TOAST_MS = 1500;
-/** Above any plausible reply: the game-ending claim's waits for the ratings write. */
+/** A claim's reply this late is taken as lost. */
 const CLAIM_TIMEOUT_MS = 5000;
 
 interface RoomView {
@@ -189,11 +189,8 @@ export function useRoom(code: string, uid: string) {
           r.pending = null;
           pendingCards.current = [];
           const me = m.breakdown.players.find((p) => p.uid === uid);
-          // Storing re-renders Home at once; in this message that would hold the last set's haptic.
-          setTimeout(() => {
-            if (me) saveMultiplayerGame({ rank: me.rank, sets: me.sets });
-            track("match_finished", { rank: me?.rank ?? 0, sets: me?.sets ?? 0 });
-          }, 0);
+          if (me) saveMultiplayerGame({ rank: me.rank, sets: me.sets });
+          track("match_finished", { rank: me?.rank ?? 0, sets: me?.sets ?? 0 });
           return;
         }
         case "player_update":
@@ -202,6 +199,7 @@ export function useRoom(code: string, uid: string) {
           r.teams = m.teams;
           return;
         case "set_taken":
+          accepted.current = [];
           r.lastTake = { by: m.by, cards: m.cards, n: (r.lastTake?.n ?? 0) + 1 };
           // Req 20: a taken card in the selection clears the whole selection.
           if (r.selected.some((c) => m.cards.includes(c))) r.selected = [];
@@ -250,6 +248,9 @@ export function useRoom(code: string, uid: string) {
       clearTimeout(claimTimer.current);
       claimTimer.current = setTimeout(() => {
         if (r.pending !== claim || r.reconnecting || r.error) return;
+        // The last set is taken: this reply waits for the ratings write, and a reconnect would miss
+        // the game_over that follows it.
+        if (setsOn(r.board).length === 0) return;
         resync();
         rerender();
       }, CLAIM_TIMEOUT_MS);

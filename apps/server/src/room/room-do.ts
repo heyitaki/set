@@ -203,6 +203,10 @@ export class RoomDO extends Server<Env> {
     // Stored with the room state, so a failed D1 write is retried (flush) rather than lost.
     const id = crypto.randomUUID();
     this.ctx.storage.kv.put(PENDING_KEY, [...this.pending(), { end: ended, id }]);
+
+    // The last claim's reply and take go out now: their haptic must not wait for the write.
+    const over = out.findIndex(({ msg }) => msg.type === "game_over");
+    this.sendAll(out.splice(0, over));
     // game_over waits for the ratings, and no other event runs meanwhile, so the order of
     // broadcasts (and `v`) holds. A failed write still ends the game, with null ratings.
     return this.ctx.blockConcurrencyWhile(async () => {

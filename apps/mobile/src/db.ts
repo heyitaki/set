@@ -295,7 +295,9 @@ export function saveMultiplayerGame(g: { rank: number; sets: number }): void {
     g.sets,
     g.rank,
   );
-  changed();
+
+  // Subscribers re-render synchronously, which would hold the last set's haptic.
+  setTimeout(changed, 0);
 }
 
 /** Every local date with a finished game of any mode, the streak's input (req 35). */

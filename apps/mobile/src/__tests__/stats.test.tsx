@@ -234,9 +234,8 @@ test("home shows the streak and the weakest-type practice card", async () => {
   expect(screen.getByTestId("practice-1")).toBeTruthy();
   expect(screen.getByText("Practice your weakest type")).toBeTruthy();
 
-  await act(async () => saveMultiplayerGame({ rank: 1, sets: 3 }));
-  await flush();
-  expect(screen.getByTestId("home-streak")).toHaveTextContent("1 day streak");
+  saveMultiplayerGame({ rank: 1, sets: 3 });
+  expect(await screen.findByTestId("home-streak")).toHaveTextContent("1 day streak");
 });
 
 test("a tab with nothing to show says so on its own once another tab has data", async () => {

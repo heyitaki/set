@@ -425,6 +425,60 @@ async function playOut(
 }
 
 describe("game end", () => {
+  it("sends the last claim and take before the ratings write, then game_over and the lobby", async () => {
+    await addUsers("held-a", "held-b");
+    const { board: firstBoard, clients, code } = await game("held-a", "held-b");
+    const stub = await stubOf(code);
+    let released = false;
+    let writing = false;
+    await runInDurableObject(stub, (o: RoomDO) => {
+      const flush = o["flush"];
+      o["flush"] = async () => {
+        writing = true;
+        try {
+          // Each timer belongs to the write's request context.
+          while (!released) await new Promise((resolve) => setTimeout(resolve, 10));
+          return await flush.call(o);
+        } finally {
+          o["flush"] = flush;
+        }
+      };
+    });
+    let board = firstBoard;
+    let lastTakeV = 0;
+    try {
+      for (let seq = 1; setsOn(board).length > 0; seq++) {
+        const previousV = clients[0].lastV;
+        expect((await clients[0].claim(firstSet(board), seq)).result).toBe("ok");
+        const takes = await Promise.all(clients.map((c) => c.next("set_taken")));
+        for (const take of takes) expect(take.v).toBe(previousV + 1);
+        board = takes[0].board;
+        lastTakeV = takes[0].v;
+      }
+      await vi.waitFor(() => expect(writing).toBe(true));
+      for (const client of clients) {
+        expect(client.msgs.some((m) => m.type === "game_over")).toBe(false);
+        expect(client.lastV).toBe(lastTakeV);
+      }
+      expect(clients[0].msgs.slice(-2).map((m) => m.type)).toEqual(["claim_result", "set_taken"]);
+      expect(await rows("SELECT id FROM matches WHERE room_code = ?", code)).toEqual([]);
+      released = true;
+      for (const client of clients) {
+        const over = await client.next("game_over");
+        expect(over.v).toBe(lastTakeV + 1);
+        expect(over.ratings!["held-a"].after).toBeGreaterThan(over.ratings!["held-a"].before);
+        expect(await client.next("room_state")).toMatchObject({
+          phase: "lobby",
+          v: over.v + 1,
+        });
+        expect(client.msgs.slice(-2).map((m) => m.type)).toEqual(["game_over", "room_state"]);
+      }
+    } finally {
+      released = true;
+      clients.forEach((c) => c.close());
+    }
+  });
+
   it("writes the match and the OpenSkill update, then returns to the lobby", async () => {
     await addUsers("os-a", "os-b");
     const { board, clients, code } = await game("os-a", "os-b");
