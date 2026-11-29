@@ -10,7 +10,7 @@ export type Settings = {
   appearance: "light" | "dark";
   sounds: boolean;
   haptics: boolean;
-  statsWindow: StatsWindow | null;
+  statsWindow: StatsWindow;
 };
 
 const KEY = "settings";
@@ -21,7 +21,7 @@ const DEFAULTS: Settings = {
   appearance: "light",
   sounds: true,
   haptics: true,
-  statsWindow: null,
+  statsWindow: "30d",
 };
 
 let current: Settings | null = null;

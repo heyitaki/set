@@ -509,15 +509,7 @@ describe("game end", () => {
     expect(ratings).toMatchObject([{ games: 1 }, { games: 1 }]);
     expect(ratings[0].mu).toBeGreaterThan(25);
     expect(ratings[1].mu).toBeLessThan(25);
-    const counters = "type_mask, opportunities, takes, total_ms";
-    const totals = await rows(`SELECT ${counters} FROM type_stats WHERE uid = 'os-a'`);
-    expect(totals).not.toEqual([]);
-    // The same counts again, under the player's own local date.
-    expect(
-      await rows(
-        `SELECT ${counters} FROM type_stats_daily WHERE uid = 'os-a' AND local_date = '2026-11-23'`,
-      ),
-    ).toEqual(totals);
+    expect(await rows("SELECT * FROM type_stats WHERE uid = 'os-a'")).not.toEqual([]);
     clients.forEach((c) => c.close());
   });
 
@@ -668,11 +660,15 @@ describe("game end", () => {
     await addUsers("ld-a", "ld-b");
     const localDates = { "ld-a": "2026-11-23", "ld-b": "2026-11-24" };
     await recordGame("LDAA", { ...gameEnd("ld-a", "ld-b"), localDates }, "ld-match", env);
-    expect(
-      await rows(
-        "SELECT uid, local_date FROM type_stats_daily WHERE uid IN ('ld-a', 'ld-b') ORDER BY uid",
-      ),
-    ).toEqual(Object.entries(localDates).map(([uid, local_date]) => ({ local_date, uid })));
+    const where = "WHERE uid IN ('ld-a', 'ld-b') ORDER BY uid";
+    expect(await rows(`SELECT uid, local_date FROM type_stats_daily ${where}`)).toEqual(
+      Object.entries(localDates).map(([uid, local_date]) => ({ local_date, uid })),
+    );
+    // The same counts as the totals.
+    const counters = "uid, type_mask, opportunities, takes, total_ms";
+    expect(await rows(`SELECT ${counters} FROM type_stats_daily ${where}`)).toEqual(
+      await rows(`SELECT ${counters} FROM type_stats ${where}`),
+    );
   });
 
   it("a game stored after a player reset their stats writes none of theirs, and the other's as usual", async () => {

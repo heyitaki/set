@@ -6,8 +6,7 @@ import { localDate, useGamesVersion } from "./db";
 
 export type StatsWindow = "30d" | "3m" | "all";
 
-export function windowStart(w: StatsWindow, now: Date): string | null {
-  if (w === "all") return null;
+export function windowStart(w: Exclude<StatsWindow, "all">, now: Date): string {
   const y = now.getFullYear();
   const m = now.getMonth();
   const d = now.getDate();
@@ -89,24 +88,25 @@ export function useStats(uid: string | undefined, windows = false): StatsState {
     stats: null,
   });
   // A new day moves the windows: checked on each render, at local midnight, and on coming back.
-  const [, resume] = useState(0);
+  const [resumed, resume] = useState(0);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => s === "active" && resume((n) => n + 1));
     return () => sub.remove();
   }, []);
   const today = localDate(new Date());
+  // Armed again after each wake: a clock or time zone set back fires it before the day changes.
   useEffect(() => {
     const now = new Date();
     const deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
     const t = setTimeout(() => resume((n) => n + 1), deadline - Date.now());
     return () => clearTimeout(t);
-  }, [today]);
+  }, [today, resumed]);
   useEffect(() => {
     if (!uid) return setState({ error: false, starts: null, stats: null });
     let live = true;
     const now = new Date();
     const starts = windows
-      ? { "30d": windowStart("30d", now)!, "3m": windowStart("3m", now)! }
+      ? { "30d": windowStart("30d", now), "3m": windowStart("3m", now) }
       : null;
     const path = starts ? `/stats?since=${starts["30d"]}&since=${starts["3m"]}` : "/stats";
     api<Stats>(path, { uid }).then(
@@ -116,6 +116,7 @@ export function useStats(uid: string | undefined, windows = false): StatsState {
     return () => {
       live = false;
     };
-  }, [uid, games, today]);
+    // Only a request with dates has a reply that a new day changes.
+  }, [uid, games, windows && today]);
   return state;
 }

@@ -93,13 +93,12 @@ function fixtureStats(): Stats {
 let reply: Stats;
 /** The weakness profile for each start date a request asks for; null plays an older server. */
 let weaknessSince: ((from: string) => WeaknessProfile) | null;
-/** The paths asked for. */
 let asked: string[];
 let stopAccount: () => void;
 beforeEach(() => {
   asked = [];
   weaknessSince = null;
-  updateSettings({ statsWindow: null });
+  updateSettings({ statsWindow: "30d" });
   global.fetch = (async (url: string) => {
     if (url.endsWith("/me")) return Response.json({ username: "me", usernameChangedAt: null });
     asked.push(url.slice(API_URL.length));
@@ -272,7 +271,12 @@ test("activity older than the grid alone counts as no stats", async () => {
 });
 
 test("activity older than the grid leaves its tab at the back", async () => {
-  await signedInStats({ ...fixtureStats(), activity: [{ games: 1, localDate: "2000-01-01" }] });
+  // Multiplayer is empty too: Activity would come before it if its old day counted.
+  await signedInStats({
+    ...fixtureStats(),
+    activity: [{ games: 1, localDate: "2000-01-01" }],
+    multiplayer: emptyStats.multiplayer,
+  });
   expect(screen.getAllByRole("tab").at(-1)!.props.testID).toBe("stats-tab-activity");
 });
 
@@ -303,7 +307,6 @@ test("a window starts on a local calendar day, today included", () => {
   expect(windowStart("3m", at(2026, 5, 31))).toBe("2026-02-28");
   // Across the clock change on Nov 1.
   expect(windowStart("30d", at(2026, 11, 20))).toBe("2026-10-22");
-  expect(windowStart("all", at(2026, 11, 28))).toBeNull();
 });
 
 describe("time windows", () => {
@@ -370,6 +373,36 @@ describe("time windows", () => {
       .getAllByRole("radio")
       .filter((r) => r.props.accessibilityState?.checked)
       .map((r) => r.props.testID);
+  const tabIds = () => screen.getAllByRole("tab").map((t) => t.props.testID);
+  /** The 3-month start each dated stats request asked for. */
+  const starts = () => asked.filter((p) => p.startsWith("/stats?")).map((p) => p.slice(-10));
+  /** Runs with timers faked and the clock at 23:59:59 today. */
+  const lateNight = async (run: (at: Date) => Promise<void>) => {
+    const at = new Date();
+    at.setHours(23, 59, 59, 0);
+    jest.useFakeTimers({ doNotFake: ["setImmediate", "nextTick", "queueMicrotask"], now: at });
+    try {
+      await run(at);
+    } finally {
+      jest.useRealTimers();
+    }
+  };
+  /** Makes the next stats reply wait, and returns what lets it through. */
+  const holdNextStats = () => {
+    const answer = global.fetch;
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let holding = true;
+    global.fetch = (async (url: string) => {
+      const res = await answer(url);
+      if (holding && new URL(url).pathname.endsWith("/stats")) {
+        holding = false;
+        await held;
+      }
+      return res;
+    }) as unknown as typeof fetch;
+    return () => release();
+  };
 
   test("the opening Multiplayer tab carries its choice to an unvisited Trends tab", async () => {
     await signedInStats(windowed());
@@ -477,15 +510,14 @@ describe("time windows", () => {
     expect(selected()).toEqual(["stats-window-3m"]);
     await act(async () => openTab("multiplayer"));
     expect(selected()).toEqual(["stats-window-all"]);
-    // Nothing was picked, so nothing is remembered.
-    expect(getSettings().statsWindow).toBeNull();
+    // Nothing was picked, so the windows the tabs widened to are not remembered.
+    expect(getSettings().statsWindow).toBe("30d");
   });
 
   test("a picked window stays even when empty, and the others still widen from it", async () => {
     weaknessSince = () => weaknessProfile(emptyTypeStats());
     await signedInStats({ ...idle(), datedSince: Date.now() });
-    const order = () => screen.getAllByRole("tab").map((t) => t.props.testID);
-    const before = order();
+    const before = tabIds();
     await act(async () => openTab("trends"));
     await pick("30d");
     expect(screen.getByTestId("stats-empty")).toHaveTextContent(
@@ -497,7 +529,7 @@ describe("time windows", () => {
     expect(screen.getByTestId("stats-empty")).toHaveTextContent(
       "No games with friends in the last 30 days",
     );
-    expect(order()).toEqual(before);
+    expect(tabIds()).toEqual(before);
     await act(async () => openTab("weakness"));
     expect(selected()).toEqual(["stats-window-all"]);
     await pick("3m");
@@ -629,7 +661,6 @@ describe("time windows", () => {
     await signedInStats(windowed());
     await act(async () => openTab("weakness"));
     expect(screen.getByText(/Found 20% of 5 chances/)).toBeTruthy();
-    const starts = () => asked.filter((p) => p.startsWith("/stats?")).map((p) => p.slice(-10));
     expect(starts()).toHaveLength(1);
     const resume = () =>
       act(async () => calls.slice(before).forEach(([, f]) => (f as (s: string) => void)("active")));
@@ -664,19 +695,8 @@ describe("time windows", () => {
   });
 
   test("a reply for the last account never shows after a switch", async () => {
-    const answer = global.fetch;
-    let release = () => {};
-    const held = new Promise<void>((r) => (release = r));
-    let holding = true;
-    global.fetch = (async (url: string) => {
-      const res = await answer(url);
-      // The first account's stats reply waits until the next account is on screen.
-      if (holding && new URL(url).pathname.endsWith("/stats")) {
-        holding = false;
-        await held;
-      }
-      return res;
-    }) as unknown as typeof fetch;
+    // The first account's stats reply waits until the next account is on screen.
+    const release = holdNextStats();
     reply = windowed();
     await act(async () => mockAuthState.setUser("me"));
     await render(<StatsScreen />);
@@ -723,28 +743,31 @@ describe("time windows", () => {
     expect(selected()).toEqual(["stats-window-30d"]);
   });
 
-  test("a Stats screen left open past midnight asks for the new day's windows", async () => {
-    const lateNight = new Date();
-    lateNight.setHours(23, 59, 59, 0);
-    jest.useFakeTimers({
-      doNotFake: ["setImmediate", "nextTick", "queueMicrotask"],
-      now: lateNight,
-    });
-    try {
+  test("a Stats screen left open past midnight asks for the new day's windows", () =>
+    lateNight(async () => {
       await signedInStats(windowed());
-      const starts = () => asked.filter((p) => p.startsWith("/stats?")).map((p) => p.slice(-10));
       expect(starts()).toHaveLength(1);
       await act(async () => {
         await jest.advanceTimersByTimeAsync(2000);
       });
       await flush();
       expect(starts()).toEqual([expect.any(String), windowStart("3m", new Date())]);
-    } finally {
-      jest.useRealTimers();
-    }
-  });
+    }));
 
-  test("a reset while Stats is open leaves one message, and the next game brings the tabs back", async () => {
+  test("home asks for no windows, so a new day does not make it ask again", () =>
+    lateNight(async () => {
+      reply = windowed();
+      await act(async () => mockAuthState.setUser("me"));
+      await render(<Home />);
+      await flush();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2000);
+      });
+      await flush();
+      expect(asked.filter((p) => p.startsWith("/stats"))).toEqual(["/stats"]);
+    }));
+
+  test("a reset while Stats is open leaves one message, and the next game starts the visit over", async () => {
     await signedInStats(windowed());
     await act(async () => openTab("trends"));
     await pick("3m");
@@ -758,10 +781,81 @@ describe("time windows", () => {
     reply = windowed();
     await act(async () => changed());
     await flush();
-    expect(screen.getByTestId("stats-tab-trends")).toHaveProp("accessibilityState", {
+    // The first tab again, not the one open before the reset, on the saved window.
+    expect(screen.getByTestId("stats-tab-multiplayer")).toHaveProp("accessibilityState", {
       selected: true,
     });
     expect(selected()).toEqual(["stats-window-3m"]);
+  });
+
+  test("games after a reset order the tabs and choose each tab's window afresh", async () => {
+    await signedInStats(idle());
+    expect(tabIds()[0]).toBe("stats-tab-multiplayer");
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-3m"]);
+    const since = weaknessSince;
+    reply = emptyStats;
+    weaknessSince = () => weaknessProfile(emptyTypeStats());
+    await act(async () => resetStats("me"));
+    await flush();
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    // Solo games only this time: Multiplayer has nothing to show and goes last.
+    const s = windowed();
+    reply = {
+      ...s,
+      multiplayer: emptyStats.multiplayer,
+      trends: s.trends.filter((r) => r.mode !== "multiplayer"),
+    };
+    weaknessSince = since;
+    await act(async () => changed());
+    await flush();
+    expect(tabIds()).toEqual(
+      ["trends", "weakness", "activity", "multiplayer"].map((t) => `stats-tab-${t}`),
+    );
+    expect(screen.getByTestId("stats-tab-trends")).toHaveProp("accessibilityState", {
+      selected: true,
+    });
+    // These games are recent, so Trends no longer needs the 3 months it widened to before.
+    expect(selected()).toEqual(["stats-window-30d"]);
+  });
+
+  test("a slow reply arriving after a newer one is dropped", async () => {
+    await signedInStats(idle());
+    await act(async () => openTab("trends"));
+    expect(screen.getByText("Full deck · 1 game")).toBeTruthy();
+    // This refetch's reply waits until the request sent after it has been answered.
+    const release = holdNextStats();
+    await act(async () => changed());
+    await flush();
+    reply = windowed();
+    await act(async () => changed());
+    await flush();
+    expect(screen.getByText("Full deck · 2 games")).toBeTruthy();
+    await act(async () => release());
+    await flush();
+    expect(screen.getByText("Full deck · 2 games")).toBeTruthy();
+  });
+
+  test("a clock set back while Stats is open still catches the next midnight", () =>
+    lateNight(async (at) => {
+      await signedInStats(windowed());
+      // An hour back: the timer set for midnight fires at 23:00, on the same day.
+      jest.setSystemTime(at.getTime() - 3_600_000);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2000);
+      });
+      await flush();
+      expect(starts()).toHaveLength(1);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(3_600_000);
+      });
+      await flush();
+      expect(starts()).toEqual([expect.any(String), windowStart("3m", new Date())]);
+    }));
+
+  test("each window's label starts with its visible words, so Voice Control finds it", async () => {
+    await signedInStats(windowed());
+    expect(screen.getByLabelText("3 months, time range")).toHaveProp("testID", "stats-window-3m");
   });
 });
 

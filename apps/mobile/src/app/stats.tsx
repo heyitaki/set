@@ -137,18 +137,7 @@ function Teaser() {
 
 function Tabs({ uid }: { uid: string }) {
   const colors = useColors();
-  const accents = useAccents();
   const { error, starts, stats } = useStats(uid, true);
-  // Ordered once per visit, when stats first arrive, so tabs never jump while being read.
-  const [order, setOrder] = useState<readonly Tab[] | null>(null);
-  // Each tab's window this visit, picked or the one it opened on, so a refetch never switches it.
-  const [windows, setWindows] = useState<Partial<Record<Tab, StatsWindow>>>({});
-  const hasData = stats !== null && TABS.some((t) => HAS_DATA[t](stats));
-  const tabs = order ?? (hasData ? tabOrder(stats) : TABS);
-  if (hasData && !order) setOrder(tabs);
-  const [picked, setPicked] = useState<Tab | null>(null);
-  const tab = picked ?? tabs[0];
-
   if (!stats || !starts) {
     return (
       <View style={styles.center}>
@@ -158,10 +147,23 @@ function Tabs({ uid }: { uid: string }) {
       </View>
     );
   }
-  if (!hasData) return <Empty tab="Trends" text={EMPTY} />;
-  const startOf = (w: StatsWindow) => (w === "all" || !stats.weaknessSince ? null : starts[w]);
+  if (!TABS.some((t) => HAS_DATA[t](stats))) return <Empty tab="Trends" text={EMPTY} />;
+  // Mounted only while there are stats to show, so the games after a reset start the visit over.
+  return <Shown starts={starts} stats={stats} />;
+}
+
+function Shown({ starts, stats }: { starts: Record<"30d" | "3m", string>; stats: Stats }) {
+  const colors = useColors();
+  const accents = useAccents();
+  // Ordered once per visit, so tabs never jump while being read.
+  const [tabs] = useState(() => tabOrder(stats));
+  // Each tab's window this visit, picked or the one it opened on, so a refetch never switches it.
+  const [windows, setWindows] = useState<Partial<Record<Tab, StatsWindow>>>({});
+  const [picked, setPicked] = useState<Tab | null>(null);
+  const tab = picked ?? tabs[0];
+  const startOf = (w: StatsWindow) => (w === "all" ? null : starts[w]);
   // Unpicked, a tab shows the saved window (30 days at first), or the next wider one with data.
-  const saved = Math.max(0, WINDOWS.indexOf(getSettings().statsWindow ?? "30d"));
+  const saved = Math.max(0, WINDOWS.indexOf(getSettings().statsWindow));
   const window = !stats.weaknessSince
     ? "all"
     : (windows[tab] ??
@@ -217,7 +219,7 @@ function Tabs({ uid }: { uid: string }) {
               key={w}
               testID={`stats-window-${w}`}
               accessibilityRole="radio"
-              accessibilityLabel={`Time range: ${WINDOW_LABELS[w]}`}
+              accessibilityLabel={`${WINDOW_LABELS[w]}, time range`}
               accessibilityState={{ checked: window === w }}
               onPress={() => {
                 setWindows({ ...windows, [tab]: w });

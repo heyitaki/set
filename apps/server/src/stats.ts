@@ -115,11 +115,7 @@ export async function getStats(uid: string, env: Env, since: string[]): Promise<
       ...(record.results[0] as { games: number; setsPerGame: number | null; wins: number }),
       rating: r ? ordinal(r.mu, r.sigma) : null,
       ratingHistory: (history.results as { at: number; localDate: string; rating: number }[]).map(
-        (h) => ({
-          at: h.at,
-          localDate: h.localDate,
-          rating: Math.round(h.rating),
-        }),
+        (h) => ({ ...h, rating: Math.round(h.rating) }),
       ),
     },
     trends: trends.results,

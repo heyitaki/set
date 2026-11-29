@@ -247,6 +247,14 @@ export async function submitResults(uid: string, body: unknown, env: Env): Promi
   return Response.json({ acked });
 }
 
+// One list for the totals and their daily copy, so the two cannot come to count differently.
+const ADD_COUNTS = `opportunities = opportunities + excluded.opportunities,
+  takes = takes + excluded.takes,
+  total_ms = total_ms + excluded.total_ms,
+  drill_attempts = drill_attempts + excluded.drill_attempts,
+  drill_correct = drill_correct + excluded.drill_correct,
+  drill_ms = drill_ms + excluded.drill_ms`;
+
 /**
  * Increments total and daily per-type counts (req 32) of one game played at `at`, skipping
  * empty types. Writes nothing for a game from before the player's last stats reset.
@@ -277,13 +285,7 @@ export function typeStatsWrites(
         `INSERT INTO type_stats (uid, type_mask, opportunities, takes, total_ms, drill_attempts,
            drill_correct, drill_ms)
          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${afterReset("?9")}
-         ON CONFLICT (uid, type_mask) DO UPDATE SET
-           opportunities = opportunities + excluded.opportunities,
-           takes = takes + excluded.takes,
-           total_ms = total_ms + excluded.total_ms,
-           drill_attempts = drill_attempts + excluded.drill_attempts,
-           drill_correct = drill_correct + excluded.drill_correct,
-           drill_ms = drill_ms + excluded.drill_ms`,
+         ON CONFLICT (uid, type_mask) DO UPDATE SET ${ADD_COUNTS}`,
       ).bind(
         uid,
         mask,
@@ -305,13 +307,7 @@ export function typeStatsWrites(
          SELECT ?1, ?2, value ->> '$[0]', value ->> '$[1]', value ->> '$[2]', value ->> '$[3]',
            value ->> '$[4]', value ->> '$[5]', value ->> '$[6]', ?3
          FROM json_each(?4) WHERE ${afterReset("?5")}
-         ON CONFLICT (uid, local_date, type_mask) DO UPDATE SET
-           opportunities = opportunities + excluded.opportunities,
-           takes = takes + excluded.takes,
-           total_ms = total_ms + excluded.total_ms,
-           drill_attempts = drill_attempts + excluded.drill_attempts,
-           drill_correct = drill_correct + excluded.drill_correct,
-           drill_ms = drill_ms + excluded.drill_ms`,
+         ON CONFLICT (uid, local_date, type_mask) DO UPDATE SET ${ADD_COUNTS}`,
       ).bind(uid, localDate, Date.now(), JSON.stringify(daily), at),
     );
   return stmts;

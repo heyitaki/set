@@ -277,11 +277,6 @@ describe("account deletion", () => {
       ),
     ]);
     await api("del", "/stats", "DELETE");
-    // A game that counts after the reset, so there are counters for the deletion to remove.
-    await env.DB.exec("UPDATE stats_resets SET reset_at = 0 WHERE uid = 'del'");
-    const late = newSeed("findall");
-    await submit("del", result(late, findAllLog(late)));
-    expect(await rows("SELECT * FROM type_stats_daily WHERE uid = 'del'")).not.toEqual([]);
     expect(await rows("SELECT * FROM stats_resets WHERE uid = 'del'")).toHaveLength(1);
     expect(await (await api("del", "/me", "DELETE")).json()).toEqual({ deleted: true });
 
@@ -310,6 +305,20 @@ describe("account deletion", () => {
     expect(await rows("SELECT creator_uid FROM challenges WHERE id = ?", c.id)).toEqual([
       { creator_uid: null },
     ]);
+  });
+
+  it("deletes the user's per-type counters, total and per day", async () => {
+    const fa = newSeed("findall");
+    await submit("del_c", result(fa, findAllLog(fa)));
+    const counters = () =>
+      Promise.all(
+        ["type_stats", "type_stats_daily"].map((t) =>
+          rows(`SELECT 1 FROM ${t} WHERE uid = 'del_c'`),
+        ),
+      );
+    expect(await counters()).not.toContainEqual([]);
+    await api("del_c", "/me", "DELETE");
+    expect(await counters()).toEqual([[], []]);
   });
 
   const today = () => new Date().toISOString().slice(0, 10);

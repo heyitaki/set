@@ -27,7 +27,7 @@ test("settings default on and persist changes made on the Settings screen", asyn
     appearance: "light",
     sounds: true,
     haptics: true,
-    statsWindow: null,
+    statsWindow: "30d",
   });
   await render(<SettingsScreen />);
 
@@ -40,7 +40,7 @@ test("settings default on and persist changes made on the Settings screen", asyn
     appearance: "light",
     sounds: false,
     haptics: true,
-    statsWindow: null,
+    statsWindow: "30d",
   });
 });
 
@@ -54,7 +54,7 @@ test("settings ignore keys the app no longer has", () => {
       appearance: "light",
       sounds: true,
       haptics: true,
-      statsWindow: null,
+      statsWindow: "30d",
     });
   });
 });
