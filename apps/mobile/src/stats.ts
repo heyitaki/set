@@ -1,5 +1,6 @@
 import type { WeaknessProfile } from "@set/core";
 import { useEffect, useState } from "react";
+import { AppState } from "react-native";
 import { api } from "./api";
 import { localDate, useGamesVersion } from "./db";
 
@@ -37,7 +38,8 @@ export interface Stats {
   multiplayer: {
     games: number;
     rating: number | null;
-    ratingHistory: { at: number; rating: number }[];
+    /** `localDate` is missing from older servers. */
+    ratingHistory: { at: number; localDate?: string; rating: number }[];
     setsPerGame: number | null;
     wins: number;
   };
@@ -61,8 +63,9 @@ export function statsSince(stats: Stats, from: string | null): Stats {
       setsPerGame: games
         ? multiplayer.reduce((n, r) => n + r.games * (r.avgScore ?? 0), 0) / games
         : null,
+      // By the game's own date, like the games above, whatever the phone's time zone now.
       ratingHistory: stats.multiplayer.ratingHistory.filter(
-        (h) => localDate(new Date(h.at)) >= from,
+        (h) => (h.localDate ?? localDate(new Date(h.at))) >= from,
       ),
     },
     weakness: stats.weaknessSince[from],
@@ -77,7 +80,8 @@ interface StatsState {
 
 /**
  * The signed-in player's stats, refetched whenever they may have changed. Null while loading,
- * signed out, or offline; `error` is set when the last fetch failed.
+ * signed out, or offline; `error` is set when the last fetch failed. `windows` also asks for the
+ * 30-day and 3-month weakness, and `starts` are the dates that reply used.
  */
 export function useStats(uid: string | undefined, windows = false): StatsState {
   const games = useGamesVersion();
@@ -86,6 +90,13 @@ export function useStats(uid: string | undefined, windows = false): StatsState {
     starts: null,
     stats: null,
   });
+  // A new day moves the windows: checked on each render and when the app comes back.
+  const [, resume] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => s === "active" && resume((n) => n + 1));
+    return () => sub.remove();
+  }, []);
+  const today = localDate(new Date());
   useEffect(() => {
     if (!uid) return setState({ error: false, starts: null, stats: null });
     let live = true;
@@ -101,6 +112,6 @@ export function useStats(uid: string | undefined, windows = false): StatsState {
     return () => {
       live = false;
     };
-  }, [uid, games]);
+  }, [uid, games, today]);
   return state;
 }

@@ -1,7 +1,7 @@
 import * as fb from "@react-native-firebase/auth";
 import { emptyTypeStats, weaknessProfile, type WeaknessProfile } from "@set/core";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Alert, Text as MockText } from "react-native";
+import { Alert, AppState, Text as MockText } from "react-native";
 import { resetStats, startAccount } from "../account";
 import Home from "../app/index";
 import SettingsScreen from "../app/settings";
@@ -9,6 +9,7 @@ import StatsScreen from "../app/stats";
 import { API_URL } from "../config";
 import { formatDate } from "../dates";
 import {
+  changed,
   getResult,
   hasPlayed,
   localDate,
@@ -92,12 +93,16 @@ function fixtureStats(): Stats {
 let reply: Stats;
 /** The weakness profile for each start date a request asks for; null plays an older server. */
 let weaknessSince: ((from: string) => WeaknessProfile) | null;
+/** The paths asked for. */
+let asked: string[];
 let stopAccount: () => void;
 beforeEach(() => {
+  asked = [];
   weaknessSince = null;
   updateSettings({ statsWindow: null });
   global.fetch = (async (url: string) => {
     if (url.endsWith("/me")) return Response.json({ username: "me", usernameChangedAt: null });
+    asked.push(url.slice(API_URL.length));
     const { pathname, searchParams } = new URL(url);
     if (pathname.endsWith("/stats"))
       return Response.json({
@@ -261,9 +266,14 @@ test("a tab with nothing to show says so on its own once another tab has data", 
   expect(screen.getByText("No games in the last year")).toBeTruthy();
 });
 
-test("activity older than the grid leaves its tab at the back", async () => {
+test("activity older than the grid alone counts as no stats", async () => {
   await signedInStats({ ...emptyStats, activity: [{ games: 1, localDate: "2000-01-01" }] });
   expect(screen.getByTestId("stats-empty")).toHaveTextContent(EMPTY);
+});
+
+test("activity older than the grid leaves its tab at the back", async () => {
+  await signedInStats({ ...fixtureStats(), activity: [{ games: 1, localDate: "2000-01-01" }] });
+  expect(screen.getAllByRole("tab").at(-1)!.props.testID).toBe("stats-tab-activity");
 });
 
 test("weak kinds come first, and rows read as one to VoiceOver", async () => {
@@ -326,7 +336,11 @@ describe("time windows", () => {
     multiplayer: {
       games: 7,
       rating: 12,
-      ratingHistory: [400, 60, 59, 5].map((n, i) => ({ at: daysAgo(n).getTime(), rating: i })),
+      ratingHistory: [400, 60, 59, 5].map((n, i) => ({
+        at: daysAgo(n).getTime(),
+        rating: i,
+        localDate: day(n),
+      })),
       setsPerGame: 6,
       wins: 5,
     },
@@ -410,7 +424,7 @@ describe("time windows", () => {
     await signedInStats({ ...windowed(), datedSince: at.getTime() });
     await act(async () => openTab("weakness"));
     await pick("3m");
-    const note = `Counts games since ${formatDate(at)}. Earlier games are only in All time.`;
+    const note = `Some games from ${formatDate(at)} or earlier are only in All time.`;
     expect(screen.getByText(note)).toBeTruthy();
     await pick("30d");
     expect(screen.queryByText(note)).toBeNull();
@@ -453,7 +467,9 @@ describe("time windows", () => {
     const before = order();
     await act(async () => openTab("trends"));
     await pick("30d");
-    expect(screen.getByTestId("stats-empty")).toHaveTextContent("No games in the last 30 days");
+    expect(screen.getByTestId("stats-empty")).toHaveTextContent(
+      "No finished games in the last 30 days",
+    );
     await act(async () => openTab("multiplayer"));
     expect(selected()).toEqual(["stats-window-3m"]);
     await pick("30d");
@@ -464,8 +480,10 @@ describe("time windows", () => {
     await act(async () => openTab("weakness"));
     expect(selected()).toEqual(["stats-window-all"]);
     await pick("3m");
-    expect(screen.getByTestId("stats-empty")).toHaveTextContent("No games in the last 3 months");
-    expect(screen.getByText(/^Counts games since .* only in All time\.$/)).toBeTruthy();
+    expect(screen.getByTestId("stats-empty")).toHaveTextContent(
+      "No sets counted in the last 3 months",
+    );
+    expect(screen.getByText(/^Some games from .* only in All time\.$/)).toBeTruthy();
     await act(async () => openTab("trends"));
     expect(selected()).toEqual(["stats-window-30d"]);
   });
@@ -512,6 +530,66 @@ describe("time windows", () => {
     await render(<Home />);
     await flush();
     expect(screen.getByTestId("practice-1")).toBeTruthy();
+    expect(asked.filter((p) => p.startsWith("/stats"))).toEqual(["/stats"]);
+  });
+
+  test("a refetch never switches the window of a tab already open", async () => {
+    await signedInStats(idle());
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-3m"]);
+    reply = windowed();
+    await act(async () => changed());
+    await flush();
+    expect(screen.getByText("Full deck · 2 games")).toBeTruthy();
+    expect(selected()).toEqual(["stats-window-3m"]);
+  });
+
+  test("a wider choice on one tab carries to the next", async () => {
+    await signedInStats(windowed());
+    await act(async () => openTab("trends"));
+    await pick("all");
+    await act(async () => openTab("weakness"));
+    expect(selected()).toEqual(["stats-window-all"]);
+  });
+
+  test("the rating chart follows the date each game was played on, like the games", async () => {
+    const s = windowed();
+    // Played before midnight, or in another time zone: the day differs from `at` here.
+    s.multiplayer.ratingHistory = [5, 4].map((n) => ({
+      at: daysAgo(n).getTime(),
+      localDate: day(40),
+      rating: n,
+    }));
+    await signedInStats(s);
+    await act(async () => openTab("multiplayer"));
+    await pick("3m");
+    expect(screen.getByTestId("rating-history")).toBeTruthy();
+    await pick("30d");
+    expect(screen.queryByTestId("rating-history")).toBeNull();
+  });
+
+  test("coming back on another day asks for that day's windows", async () => {
+    const { calls } = (AppState.addEventListener as jest.Mock).mock;
+    const before = calls.length;
+    await signedInStats(windowed());
+    const starts = () => asked.filter((p) => p.startsWith("/stats?")).map((p) => p.slice(-10));
+    expect(starts()).toHaveLength(1);
+    const resume = () =>
+      act(async () => calls.slice(before).forEach(([, f]) => (f as (s: string) => void)("active")));
+    await resume();
+    expect(starts()).toHaveLength(1);
+    const tomorrow = daysAgo(-1);
+    jest.useFakeTimers({
+      doNotFake: ["setTimeout", "setImmediate", "nextTick", "queueMicrotask"],
+      now: tomorrow,
+    });
+    try {
+      await resume();
+      await flush();
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(starts()).toEqual([expect.any(String), windowStart("3m", tomorrow)]);
   });
 });
 

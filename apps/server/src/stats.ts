@@ -77,7 +77,7 @@ export async function getStats(uid: string, env: Env, since: string[] = []): Pro
     ).bind(uid),
     env.DB.prepare("SELECT mu, sigma FROM ratings WHERE uid = ?").bind(uid),
     env.DB.prepare(
-      `SELECT m.ended_at AS at, mp.rating_after AS rating
+      `SELECT m.ended_at AS at, mp.local_date AS localDate, mp.rating_after AS rating
        FROM ${COUNTED_MATCHES} AND mp.rating_after IS NOT NULL
        ORDER BY m.ended_at`,
     ).bind(uid),
@@ -87,14 +87,17 @@ export async function getStats(uid: string, env: Env, since: string[] = []): Pro
          UNION ALL SELECT mp.local_date FROM ${COUNTED_MATCHES})
        WHERE local_date >= ?2 GROUP BY local_date ORDER BY local_date`,
     ).bind(uid, activitySince),
+    // TOTAL, since SUM fails on an integer overflow and a game's times have no upper bound.
     env.DB.prepare(
       `SELECT d.value AS since, t.type_mask, SUM(t.opportunities) AS opportunities,
-         SUM(t.takes) AS takes, SUM(t.total_ms) AS total_ms,
+         SUM(t.takes) AS takes, TOTAL(t.total_ms) AS total_ms,
          SUM(t.drill_attempts) AS drill_attempts, SUM(t.drill_correct) AS drill_correct,
-         SUM(t.drill_ms) AS drill_ms
+         TOTAL(t.drill_ms) AS drill_ms
        FROM json_each(?2) d JOIN type_stats_daily t ON t.local_date >= d.value
        WHERE t.uid = ?1 GROUP BY d.value, t.type_mask`,
     ).bind(uid, JSON.stringify(dates)),
+    // Known limit: games stored by a rolled-back Worker after the first dated one are undated too,
+    // and this date does not cover them.
     env.DB.prepare(
       `SELECT MIN(created_at) AS first,
          COALESCE(SUM(opportunities + takes + drill_attempts), 0) =
@@ -112,10 +115,13 @@ export async function getStats(uid: string, env: Env, since: string[] = []): Pro
     multiplayer: {
       ...(record.results[0] as { games: number; setsPerGame: number | null; wins: number }),
       rating: r ? ordinal(r.mu, r.sigma) : null,
-      ratingHistory: (history.results as { at: number; rating: number }[]).map((h) => ({
-        at: h.at,
-        rating: Math.round(h.rating),
-      })),
+      ratingHistory: (history.results as { at: number; localDate: string; rating: number }[]).map(
+        (h) => ({
+          at: h.at,
+          localDate: h.localDate,
+          rating: Math.round(h.rating),
+        }),
+      ),
     },
     trends: trends.results,
     weakness: weaknessProfile(typeStats(types.results as TypeRow[])),

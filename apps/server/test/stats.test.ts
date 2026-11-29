@@ -14,7 +14,7 @@ interface Stats {
   multiplayer: {
     games: number;
     rating: number | null;
-    ratingHistory: { at: number; rating: number }[];
+    ratingHistory: { at: number; localDate: string; rating: number }[];
     setsPerGame: number | null;
     wins: number;
   };
@@ -102,8 +102,8 @@ it("aggregates trends, weakness, multiplayer, and activity", async () => {
     games: 2,
     rating: 5,
     ratingHistory: [
-      { at: 100, rating: 1 },
-      { at: 300, rating: 1 },
+      { at: 100, localDate: today, rating: 1 },
+      { at: 300, localDate: today, rating: 1 },
     ],
     setsPerGame: 6,
     wins: 1,
@@ -318,15 +318,16 @@ it("weaknessSince covers only games played on or after each date", async () => {
   const [old, mid, recent] = [newSeed("findall"), newSeed("findall"), newSeed("isset")];
   await submit(
     "ws",
+    // Two games on one day add up, sets and drills.
+    result(old, findAllLog(old), { localDate: "2026-08-01" }),
     result(old, findAllLog(old), { localDate: "2026-08-01" }),
     result(mid, findAllLog(mid), { localDate: "2026-10-01" }),
-    // Two games on one day add up.
     result(recent, drillLog(recent, 10), { localDate: "2026-11-01" }),
     result(recent, drillLog(recent, 20), { localDate: "2026-11-01" }),
   );
   await submit("ws-other", result(mid, findAllLog(mid), { localDate: "2026-10-01" }));
   const s = await stats("ws", "2026-08-01", "2026-10-01", "2026-11-01", "2026-11-02");
-  const lens = [old, mid].map((seed) => findAllLog(seed).length);
+  const lens = [2, 1].map((n, i) => n * findAllLog([old, mid][i]).length);
   expect(s.weaknessSince["2026-08-01"]).toEqual(s.weakness);
   expect(taken(s.weakness)).toBe(lens[0] + lens[1]);
   expect(taken(s.weaknessSince["2026-10-01"])).toBe(lens[1]);
@@ -359,11 +360,32 @@ it("datedSince says from when games are dated, for a player with older ones", as
     "SELECT MIN(created_at) AS since FROM type_stats_daily WHERE uid = 'ds'",
   );
   expect(since).toBeGreaterThanOrEqual(before);
-  await submit("ds", result(fa, findAllLog(fa), { localDate: "2001-01-01" }));
-  expect((await stats("ds")).datedSince).toBe(since);
+  await env.DB.exec("UPDATE type_stats_daily SET created_at = created_at - 5 WHERE uid = 'ds'");
+  for (const localDate of ["2001-01-01", "2026-11-01"])
+    await submit("ds", result(fa, findAllLog(fa), { localDate }));
+  expect((await stats("ds")).datedSince).toBe((since as number) - 5);
   // A reset leaves no undated games, so there is nothing to explain.
   await api("ds", "/stats", "DELETE");
   expect((await stats("ds")).datedSince).toBeNull();
+});
+
+it("drills alone count as undated games", async () => {
+  await env.DB.exec(
+    "INSERT INTO type_stats (uid, type_mask, drill_attempts, drill_correct) VALUES ('dd', 1, 20, 10)",
+  );
+  expect((await stats("dd")).datedSince).not.toBeNull();
+});
+
+it("an absurd claim time cannot break the windows", async () => {
+  const fa = newSeed("findall");
+  const log = findAllLog(fa).map((e) => ({ ...e, t: 9e18 }));
+  await submit(
+    "of",
+    result(fa, log, { localDate: "2026-11-01" }),
+    result(fa, log, { localDate: "2026-11-02" }),
+  );
+  const s = await stats("of", "2026-11-01");
+  expect(taken(s.weaknessSince["2026-11-01"])).toBeGreaterThan(0);
 });
 
 it("per-day counters go wherever the totals go, and skip games from before a reset", async () => {

@@ -64,6 +64,14 @@ const TAB_EMPTY: Record<Tab, string> = {
   Weakness: "Play a game to see which kinds of sets you miss",
 };
 
+/** "No ... in the last 30 days"; Activity has no windows. */
+const WINDOW_EMPTY: Record<Tab, string> = {
+  Activity: "games",
+  Multiplayer: "games with friends",
+  Trends: "finished games",
+  Weakness: "sets counted",
+};
+
 const WEEKS = 52;
 
 /** The activity grid's first day: a Sunday, 52 week columns ending with this week. */
@@ -133,7 +141,7 @@ function Tabs({ uid }: { uid: string }) {
   const { error, starts, stats } = useStats(uid, true);
   // Ordered once per visit, when stats first arrive, so tabs never jump while being read.
   const [order, setOrder] = useState<readonly Tab[] | null>(null);
-  // Windows picked this visit, by tab.
+  // Each tab's window this visit, picked or the one it opened on, so a refetch never switches it.
   const [windows, setWindows] = useState<Partial<Record<Tab, StatsWindow>>>({});
   const hasData = stats !== null && TABS.some((t) => HAS_DATA[t](stats));
   if (hasData && !order) setOrder(tabOrder(stats));
@@ -159,6 +167,8 @@ function Tabs({ uid }: { uid: string }) {
     : (windows[tab] ??
       WINDOWS.slice(saved).find((w) => HAS_DATA[tab](statsSince(stats, startOf(w)))) ??
       "all");
+  if (stats.weaknessSince && !windows[tab] && HAS_DATA[tab](stats))
+    setWindows({ ...windows, [tab]: window });
   const from = startOf(window);
   const shown = statsSince(stats, from);
   const datedSince = stats.datedSince;
@@ -166,7 +176,7 @@ function Tabs({ uid }: { uid: string }) {
     tab === "Weakness" &&
     from !== null &&
     datedSince != null &&
-    from < localDate(new Date(datedSince));
+    from <= localDate(new Date(datedSince));
   const Body = BODIES[tab];
   return (
     <>
@@ -207,6 +217,7 @@ function Tabs({ uid }: { uid: string }) {
               key={w}
               testID={`stats-window-${w}`}
               accessibilityRole="radio"
+              accessibilityLabel={`Time range: ${WINDOW_LABELS[w]}`}
               accessibilityState={{ checked: window === w }}
               onPress={() => {
                 setWindows({ ...windows, [tab]: w });
@@ -219,8 +230,6 @@ function Tabs({ uid }: { uid: string }) {
               ]}
             >
               <Text
-                adjustsFontSizeToFit
-                numberOfLines={1}
                 style={[
                   typography.subheadline,
                   styles.note,
@@ -240,7 +249,7 @@ function Tabs({ uid }: { uid: string }) {
       )}
       {showCoverage && (
         <Text style={[typography.footnote, styles.coverage, { color: colors.secondaryLabel }]}>
-          {`Counts games since ${formatDate(datedSince)}. Earlier games are only in All time.`}
+          {`Some games from ${formatDate(datedSince)} or earlier are only in All time.`}
         </Text>
       )}
       {HAS_DATA[tab](shown) ? (
@@ -250,7 +259,7 @@ function Tabs({ uid }: { uid: string }) {
           tab={tab}
           text={
             window !== "all" && HAS_DATA[tab](stats)
-              ? `No games${tab === "Multiplayer" ? " with friends" : ""} in the last ${WINDOW_LABELS[window]}`
+              ? `No ${WINDOW_EMPTY[tab]} in the last ${WINDOW_LABELS[window]}`
               : TAB_EMPTY[tab]
           }
         />

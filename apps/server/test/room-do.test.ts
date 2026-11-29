@@ -664,6 +664,17 @@ describe("game end", () => {
     expect(a).toEqual({ games: 2, mu: twice.mu });
   });
 
+  it("each player's counters go under their own local date", async () => {
+    await addUsers("ld-a", "ld-b");
+    const localDates = { "ld-a": "2026-11-23", "ld-b": "2026-11-24" };
+    await recordGame("LDAA", { ...gameEnd("ld-a", "ld-b"), localDates }, "ld-match", env);
+    expect(
+      await rows(
+        "SELECT uid, local_date FROM type_stats_daily WHERE uid IN ('ld-a', 'ld-b') ORDER BY uid",
+      ),
+    ).toEqual(Object.entries(localDates).map(([uid, local_date]) => ({ local_date, uid })));
+  });
+
   it("a game stored after a player reset their stats writes none of theirs, and the other's as usual", async () => {
     await addUsers("lr-a", "lr-b");
     const end = gameEnd("lr-a", "lr-b");
@@ -748,6 +759,7 @@ describe("game end", () => {
     expect(players[1].rating_after).not.toBeNull();
     expect(await rows("SELECT * FROM ratings WHERE uid = 'race-a'")).toEqual([]);
     expect(await rows("SELECT * FROM type_stats WHERE uid = 'race-a'")).toEqual([]);
+    expect(await rows("SELECT * FROM type_stats_daily WHERE uid = 'race-a'")).toEqual([]);
     expect(await rows("SELECT * FROM ratings WHERE uid = 'race-b'")).toHaveLength(1);
     clients.forEach((c) => c.close());
   });
