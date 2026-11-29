@@ -83,6 +83,8 @@ const tap = (id: number) => fireEvent(screen.getByTestId(`card-${id}`), "pressIn
 
 let stopAccount: () => void;
 beforeEach(() => {
+  // Claims count up from a random start; 0 makes the first one 1.
+  jest.spyOn(Math, "random").mockReturnValue(0);
   global.fetch = (async () => Response.json({ username: "me" })) as unknown as typeof fetch;
   mockAuthState.setUser(ME);
   stopAccount = startAccount();
@@ -90,6 +92,7 @@ beforeEach(() => {
 afterEach(() => {
   stopAccount();
   jest.useRealTimers();
+  jest.mocked(Math.random).mockRestore();
 });
 
 test("a signed-out player gets sign-in pushed over the room, so back returns to it", async () => {

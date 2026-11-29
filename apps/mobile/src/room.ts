@@ -21,8 +21,11 @@ export const CLOSE_MESSAGES: Record<number, string> = {
 };
 
 const TOAST_MS = 1500;
-/** A claim's reply this late is taken as lost. */
+/** A reply this late is taken as lost. */
 const CLAIM_TIMEOUT_MS = 5000;
+const JOIN_TIMEOUT_MS = 10_000;
+/** A claim after the last set waits for the ratings write. */
+const END_TIMEOUT_MS = 30_000;
 
 interface RoomView {
   board: number[];
@@ -90,11 +93,12 @@ export function useRoom(code: string, uid: string) {
   const r = ref.current;
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   const socket = useRef<PartySocket>(null);
-  const seq = useRef(0);
+  // Replies go to every device of the account, so each counts from its own start.
+  const seq = useRef(Math.floor(Math.random() * 1e9));
   const pendingCards = useRef<number[]>([]);
   /** This player's last accepted set, on `r.board` until its `set_taken` arrives. */
   const accepted = useRef<number[]>([]);
-  const claimTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const replyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Last broadcast `v`; null until a `room_state` syncs this connection. */
   const lastV = useRef<number | null>(null);
   const joined = useRef(false);
@@ -105,6 +109,16 @@ export function useRoom(code: string, uid: string) {
     lastV.current = null;
     r.reconnecting = true;
     socket.current?.reconnect();
+  };
+
+  /** Resyncs if `waiting` still holds after `ms`: a lost reply would leave the board frozen. */
+  const expectReply = (ms: number, waiting = () => true) => {
+    clearTimeout(replyTimer.current);
+    replyTimer.current = setTimeout(() => {
+      if (!waiting()) return;
+      resync();
+      rerender();
+    }, ms);
   };
 
   useEffect(() => {
@@ -155,6 +169,7 @@ export function useRoom(code: string, uid: string) {
         // The first snapshot means this hook's join was admitted; reconnects don't count.
         if (!joined.current) track("room_joined");
         joined.current = true;
+        clearTimeout(replyTimer.current);
         lastV.current = m.v;
         // A pending claim's reply may have been lost with the old connection; its three
         // cards would otherwise stay selected with nothing in flight.
@@ -210,12 +225,16 @@ export function useRoom(code: string, uid: string) {
       }
     };
 
-    ws.addEventListener("open", () => send({ localDate: localDate(new Date()), type: "join" }));
+    ws.addEventListener("open", () => {
+      send({ localDate: localDate(new Date()), type: "join" });
+      expectReply(JOIN_TIMEOUT_MS);
+    });
     ws.addEventListener("message", (e: MessageEvent) => {
       onMessage(JSON.parse(e.data) as ServerMsg);
       rerender();
     });
     ws.addEventListener("close", (e: CloseEvent) => {
+      clearTimeout(replyTimer.current);
       lastV.current = null;
       if (e.code in CLOSE_MESSAGES) r.error = CLOSE_MESSAGES[e.code];
       else r.reconnecting = true;
@@ -223,7 +242,7 @@ export function useRoom(code: string, uid: string) {
     });
     return () => {
       clearTimeout(toastTimer.current);
-      clearTimeout(claimTimer.current);
+      clearTimeout(replyTimer.current);
       sockets.delete(ws);
       ws.close();
     };
@@ -244,16 +263,13 @@ export function useRoom(code: string, uid: string) {
     r.selected = r.selected.includes(id) ? r.selected.filter((c) => c !== id) : [...r.selected, id];
     if (r.selected.length === 3) {
       const claim = (r.pending = ++seq.current);
-      // A lost reply would leave the board frozen.
-      clearTimeout(claimTimer.current);
-      claimTimer.current = setTimeout(() => {
-        if (r.pending !== claim || r.reconnecting || r.error) return;
-        // The last set is taken: this reply waits for the ratings write, and a reconnect would miss
-        // the game_over that follows it.
-        if (setsOn(r.board).length === 0) return;
-        resync();
-        rerender();
-      }, CLAIM_TIMEOUT_MS);
+      const waiting = () => r.pending === claim;
+      expectReply(CLAIM_TIMEOUT_MS, () => {
+        if (!waiting() || setsOn(r.board).length > 0) return waiting();
+        // The game is ending, and reconnecting now would miss its game_over.
+        expectReply(END_TIMEOUT_MS, waiting);
+        return false;
+      });
       pendingCards.current = [...r.selected];
       send({ cards: r.selected, seq: claim, type: "claim" });
     }
