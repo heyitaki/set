@@ -41,9 +41,22 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-sqlite",
-    "expo-audio",
+    [
+      "expo-audio",
+      // Sounds play only in the foreground and Set never records, so skip the plugin's default
+      // background-audio mode, microphone prompt, and Android record/playback-service permissions.
+      { microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false },
+    ],
     "expo-localization",
-    ["expo-camera", { cameraPermission: "Scan a friend's QR code to add them." }],
+    [
+      "expo-camera",
+      // QR scanning only: expo-camera also writes the default microphone prompt unless told not to.
+      {
+        cameraPermission: "Scan a friend's QR code to add them.",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
     "expo-notifications",
     "expo-apple-authentication",
     [
