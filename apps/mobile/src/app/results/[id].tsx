@@ -33,7 +33,7 @@ import {
 
 /**
  * Results after every solo mode: score, personal-best delta, Share as challenge, Play again
- * (spec UI/UX).
+ * (spec UI/UX). The daily plays once a day, so it offers neither.
  */
 export default function ResultsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -72,22 +72,22 @@ export default function ResultsScreen() {
       backdrop
       contentContainerStyle={styles.content}
       footer={
-        <>
-          {error !== "" && (
-            <Text
-              testID="result-error"
-              style={[typography.footnote, styles.center, { color: colors.destructive }]}
-            >
-              {error}
-            </Text>
-          )}
-          <Button
-            testID="play-again"
-            title="Play again"
-            ink={MODE_INK[r.mode]}
-            onPress={() => router.replace(playHref(r.mode, parseSeed(r.seed)?.targetMask))}
-          />
-          {r.mode !== "daily" && (
+        r.mode !== "daily" && (
+          <>
+            {error !== "" && (
+              <Text
+                testID="result-error"
+                style={[typography.footnote, styles.center, { color: colors.destructive }]}
+              >
+                {error}
+              </Text>
+            )}
+            <Button
+              testID="play-again"
+              title="Play again"
+              ink={MODE_INK[r.mode]}
+              onPress={() => router.replace(playHref(r.mode, parseSeed(r.seed)?.targetMask))}
+            />
             <Button
               testID="share-as-challenge"
               title="Share as challenge"
@@ -95,16 +95,16 @@ export default function ResultsScreen() {
               icon="square.and.arrow.up"
               onPress={share}
             />
-          )}
-          {r.challengeId && (
-            <Button
-              testID="result-leaderboard"
-              title="Challenge leaderboard"
-              variant="plain"
-              onPress={() => router.push(`/c/${r.challengeId}`)}
-            />
-          )}
-        </>
+            {r.challengeId && (
+              <Button
+                testID="result-leaderboard"
+                title="Challenge leaderboard"
+                variant="plain"
+                onPress={() => router.push(`/c/${r.challengeId}`)}
+              />
+            )}
+          </>
+        )
       }
     >
       <Stack.Screen options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />

@@ -2,27 +2,29 @@ import { dailySeed } from "@set/core";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
-import { Leaderboard } from "../components/Leaderboard";
+import { useAccount } from "../account";
+import { type Board, type Entry, Leaderboard } from "../components/Leaderboard";
 import { formatDate, formatTime } from "../dates";
-import { hasPlayed } from "../db";
-import { MODE_ICONS, MODE_INK } from "../modes";
+import { firstResult, hasPlayed } from "../db";
+import { formatScore, MODE_ICONS, MODE_INK, plural } from "../modes";
 import { Button, IconTile, numeric, Screen, space, typography, useAccents, useColors } from "../ui";
 
-/** Req 14: today's UTC find-all board, the same for everyone, and its leaderboard. */
+/**
+ * Req 14: today's UTC find-all board, the same for everyone, and its leaderboard. It plays once
+ * a day: once the player has a game for it on this device, or their own row on the server's
+ * leaderboard (a game on another device), the screen shows the result and no Play.
+ */
 export default function DailyScreen() {
   const colors = useColors();
   const accents = useAccents();
+  const account = useAccount();
+  const uid = account?.uid ?? null;
   const [now, setNow] = useState(() => new Date());
   const seed = dailySeed(now);
-  const [done, setDone] = useState(false);
-  // Re-read the date and status on focus, foregrounding, and Play: returning from a finished
-  // daily shows it as done, and across midnight the screen never shows yesterday while Play
-  // starts today's board.
-  const refresh = useCallback(() => {
-    const at = new Date();
-    setNow(at);
-    setDone(hasPlayed(dailySeed(at)));
-  }, []);
+  // Re-read the date (and with it the local record) on focus, foregrounding, Play, and UTC
+  // midnight: returning from a finished daily shows it as done, and the screen never shows
+  // yesterday while Play starts today's board.
+  const refresh = useCallback(() => setNow(new Date()), []);
   useFocusEffect(refresh);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => s === "active" && refresh());
@@ -32,6 +34,25 @@ export default function DailyScreen() {
   // The daily changes at UTC midnight, which is some other hour on the device's clock.
   const next = new Date(now);
   next.setUTCHours(24, 0, 0, 0);
+  const wait = next.getTime() - now.getTime();
+  useEffect(() => {
+    const t = setTimeout(refresh, wait);
+    return () => clearTimeout(t);
+  }, [refresh, wait]);
+
+  // The server's answer for the signed-in player: their own row, or null when they have none
+  // or the leaderboard failed. Tagged with its seed, so a reply never counts for another day.
+  const [server, setServer] = useState<{ me: Entry | null; seed: string } | null>(null);
+  const onLoad = useCallback(
+    (board: Board | null) => setServer({ me: board?.me ?? null, seed }),
+    [seed],
+  );
+  const mine = server?.seed === seed ? server.me : null;
+  // The server's row is the first attempt the leaderboard counts, so it wins over a local game.
+  const result = mine ?? firstResult(seed, uid);
+  const done = result !== null || hasPlayed(seed, uid);
+  // Signed in, Play waits for the server's answer, so a daily played elsewhere stays unplayable.
+  const canPlay = !done && (account === null || server?.seed === seed);
   return (
     <Screen backdrop contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Daily" }} />
@@ -42,27 +63,50 @@ export default function DailyScreen() {
         <Text style={[typography.title1, numeric, styles.center, { color: colors.label }]}>
           {formatDate(now)}
         </Text>
+        {result && (
+          <Text
+            testID="daily-result"
+            style={[
+              typography.largeTitle,
+              numeric,
+              styles.center,
+              { color: accents.text[MODE_INK.daily] },
+            ]}
+          >
+            {formatScore("daily", result)}
+          </Text>
+        )}
         <Text
           testID="daily-status"
           style={[typography.body, styles.center, { color: colors.secondaryLabel }]}
         >
-          {done ? "Done today" : "Not played yet"}
+          {!done
+            ? "Not played yet"
+            : result
+              ? `Done today, ${plural(result.misses, "miss", "misses")}`
+              : "Done today"}
         </Text>
         <Text style={[typography.footnote, styles.center, { color: colors.secondaryLabel }]}>
           {`Next puzzle ${next.toDateString() === now.toDateString() ? "today" : "tomorrow"} at ${formatTime(next)}`}
         </Text>
       </View>
-      <View style={styles.action}>
-        <Button
-          testID="daily-play"
-          title={done ? "Play again" : "Play"}
-          onPress={() => {
-            refresh();
-            router.push("/solo/daily");
-          }}
-        />
-      </View>
-      <Leaderboard mode="daily" path={`/daily/${seed.slice("daily:".length)}/leaderboard`} />
+      {canPlay && (
+        <View style={styles.action}>
+          <Button
+            testID="daily-play"
+            title="Play"
+            onPress={() => {
+              refresh();
+              router.push("/solo/daily");
+            }}
+          />
+        </View>
+      )}
+      <Leaderboard
+        mode="daily"
+        path={`/daily/${seed.slice("daily:".length)}/leaderboard`}
+        onLoad={onLoad}
+      />
     </Screen>
   );
 }

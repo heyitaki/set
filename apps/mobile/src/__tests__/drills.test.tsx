@@ -109,10 +109,10 @@ test("leaving between the last touch and the save keeps the game and opens no Re
     await advance(500);
     for (const id of set) await fireEvent(screen.getByTestId(`card-${id}`), "pressIn");
   }
-  expect(hasPlayed(seed)).toBe(false);
+  expect(hasPlayed(seed, null)).toBe(false);
   await unmount();
   await advance(0);
-  expect(hasPlayed(seed)).toBe(true);
+  expect(hasPlayed(seed, null)).toBe(true);
   expect(router.replace).not.toHaveBeenCalled();
 });
 
@@ -129,8 +129,8 @@ test("the daily plays today's UTC board and records it under that seed", async (
   const r = finished();
   expect(r.seed).toBe("daily:2026-11-23");
   expect(replay(r.mode, r.seed, r.events)).toMatchObject({ ok: true });
-  expect(hasPlayed("daily:2026-11-23")).toBe(true);
-  expect(hasPlayed("daily:2026-11-24")).toBe(false);
+  expect(hasPlayed("daily:2026-11-23", null)).toBe(true);
+  expect(hasPlayed("daily:2026-11-24", null)).toBe(false);
 });
 
 test("is-it-a-set records 20 answers with accuracy and mean ms the replay agrees with", async () => {
@@ -258,7 +258,7 @@ test("a covered trial saves at its deadline and opens Results once when focused 
   await view.rerender(<SoloScreen />);
   await advance(59_000);
   await advance(1);
-  expect(hasPlayed(seed)).toBe(true);
+  expect(hasPlayed(seed, null)).toBe(true);
   expect(router.replace).not.toHaveBeenCalled();
   mockFocused = true;
   await view.rerender(<SoloScreen />);

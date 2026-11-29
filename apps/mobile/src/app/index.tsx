@@ -43,7 +43,7 @@ export default function Home() {
   // Home stays mounted while games update the local history.
   useGamesVersion();
   const days = streak(playedDates(), localDate(new Date()));
-  const dailyDone = hasPlayed(dailySeed(new Date()));
+  const dailyDone = hasPlayed(dailySeed(new Date()), account?.uid ?? null);
   const practice = useStats(account?.uid).stats?.weakness.practice[0];
 
   return (

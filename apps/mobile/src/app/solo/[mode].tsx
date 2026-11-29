@@ -11,7 +11,7 @@ import { GameToast } from "../../components/GameToast";
 import { PauseCover } from "../../components/PauseCover";
 import { track } from "../../analytics";
 import { currentUid } from "../../auth";
-import { type LocalResult, saveResult } from "../../db";
+import { hasPlayed, type LocalResult, saveResult } from "../../db";
 import { useBoardGame } from "../../game/useBoardGame";
 import { type BoardMode, formatClock, isMode, MODE_TITLES, seedFor } from "../../modes";
 import { scheduleReminders } from "../../notifications";
@@ -41,10 +41,15 @@ export default function SoloScreen() {
   }>();
   const challengeId = challenge && CHALLENGE_RE.test(challenge) ? challenge : null;
   const [seed] = useState(() => (isMode(mode) ? seedFor(mode, given, mask) : null));
+  // A daily plays once, whatever route got here (a deep link, a seed link). Read once: finishing
+  // saves the result, and Results must still open.
+  const [replay] = useState(
+    () => mode === "daily" && seed !== null && hasPlayed(seed, currentUid()),
+  );
   const colors = useColors();
   useEffect(() => {
-    if (isMode(mode) && seed) track("mode_started", { mode });
-  }, [mode, seed]);
+    if (isMode(mode) && seed && !replay) track("mode_started", { mode });
+  }, [mode, seed, replay]);
   const focused = useIsFocused();
   const [finishedId, setFinishedId] = useState<string | null>(null);
   useEffect(() => {
@@ -52,6 +57,7 @@ export default function SoloScreen() {
     setFinishedId(null);
     router.replace(`/results/${finishedId}`);
   }, [focused, finishedId]);
+  if (replay) return <Redirect href="/daily" />;
   if (!isMode(mode) || !seed) return <Redirect href="/" />;
 
   const finish = (r: LocalResult) => {

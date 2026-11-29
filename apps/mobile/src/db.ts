@@ -273,15 +273,33 @@ export function personalBest(mode: Mode, excludeId: string): LocalResult | null 
   return best;
 }
 
-/** Whether this device finished `seed`, e.g. today's daily (Home's done or not done). */
-export function hasPlayed(seed: string): boolean {
+// A player's games on this device: their own plus guest games, which a first sign-in imports
+// as theirs (req 27). Another account's games on a shared phone are not theirs.
+const PLAYED_BY = "seed = ? AND (uid IS NULL OR uid IS ?)";
+
+/**
+ * Whether `uid` (null: a guest) finished `seed` on this device, e.g. today's daily, which
+ * plays once. A daily whose games reset stats cleared stays done for everyone.
+ */
+export function hasPlayed(seed: string, uid: string | null): boolean {
   return (
     getDb().getFirstSync(
-      "SELECT 1 FROM results WHERE seed = ? UNION ALL SELECT 1 FROM cleared_dailies WHERE seed = ?",
+      `SELECT 1 FROM results WHERE ${PLAYED_BY} UNION ALL SELECT 1 FROM cleared_dailies WHERE seed = ?`,
       seed,
+      uid,
       seed,
     ) !== null
   );
+}
+
+/** `uid`'s first kept game for `seed` on this device, like the daily leaderboard's first attempt. */
+export function firstResult(seed: string, uid: string | null): LocalResult | null {
+  const row = getDb().getFirstSync<Row>(
+    `SELECT * FROM results WHERE ${PLAYED_BY} AND ${NOT_CLEARED} ORDER BY started_at LIMIT 1`,
+    seed,
+    uid,
+  );
+  return row ? fromRow(row) : null;
 }
 
 /** Req 35: a finished multiplayer game, stored locally like every other mode's game. */

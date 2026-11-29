@@ -26,9 +26,19 @@ type Tab = "friends" | "global";
 
 /**
  * Global and friends tabs for a daily or challenge leaderboard (reqs 14, 15, 28). `path` is
- * the leaderboard route; the server requires sign-in, so guests see a sign-in prompt.
+ * the leaderboard route; the server requires sign-in, so guests see a sign-in prompt. `onLoad`
+ * gets each reply for the current `path` (null when it failed), never a late one for an earlier
+ * path.
  */
-export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
+export function Leaderboard({
+  mode,
+  path,
+  onLoad,
+}: {
+  mode: Mode;
+  path: string;
+  onLoad?: (board: Board | null) => void;
+}) {
   const account = useAccount();
   const colors = useColors();
   const accents = useAccents();
@@ -44,13 +54,21 @@ export function Leaderboard({ mode, path }: { mode: Mode; path: string }) {
     let live = true;
     setBoard(null);
     api<Board>(tab === "friends" ? `${path}?tab=friends` : path, { uid }).then(
-      (b) => live && setBoard(b),
-      () => live && setBoard("error"),
+      (b) => {
+        if (!live) return;
+        setBoard(b);
+        onLoad?.(b);
+      },
+      () => {
+        if (!live) return;
+        setBoard("error");
+        onLoad?.(null);
+      },
     );
     return () => {
       live = false;
     };
-  }, [path, synced, tab, uid]);
+  }, [onLoad, path, synced, tab, uid]);
 
   if (!uid) {
     return (

@@ -407,7 +407,7 @@ describe("reset stats", () => {
       await act(async () => syncResults());
       expect(queuedResultIds()).toEqual([]);
       expect(getResult("q")).toBeNull();
-      expect(hasPlayed("daily:2026-11-25")).toBe(true);
+      expect(hasPlayed("daily:2026-11-25", null)).toBe(true);
     },
   );
 
@@ -536,8 +536,8 @@ describe("reset stats", () => {
     saveResult(result("d", null, { mode: "daily", seed: "daily:2026-11-23" }));
     await confirmReset();
     expect(getResult("d")).toBeNull();
-    expect(hasPlayed("daily:2026-11-23")).toBe(true);
-    expect(hasPlayed("daily:2026-11-24")).toBe(false);
+    expect(hasPlayed("daily:2026-11-23", null)).toBe(true);
+    expect(hasPlayed("daily:2026-11-24", null)).toBe(false);
     expect(playedDates()).toEqual([]);
   });
 });

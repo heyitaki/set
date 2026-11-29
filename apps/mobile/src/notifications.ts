@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
 import { AppState } from "react-native";
 import { api } from "./api";
+import { currentUid } from "./auth";
 import { EXPO_PROJECT_ID } from "./config";
 import { hasPlayed, localDate } from "./db";
 
@@ -67,7 +68,8 @@ export function scheduleReminders(now = new Date()): Promise<void> {
       }
     }
     if (!reminderEnabled() || !(await Notifications.getPermissionsAsync()).granted) return;
-    for (const date of reminderTimes(now, hasPlayed)) {
+    const uid = currentUid();
+    for (const date of reminderTimes(now, (seed) => hasPlayed(seed, uid))) {
       await Notifications.scheduleNotificationAsync({
         content: {
           body: "Today's daily puzzle is waiting",
