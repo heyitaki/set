@@ -423,6 +423,10 @@ describe("reset stats", () => {
   test("a lost reply keeps this device's games and refetches stats", async () => {
     await signIn("me");
     saveMultiplayerGame({ rank: 1, sets: 3 });
+    // saveMultiplayerGame bumps the games version (a stats refetch) 100 ms later, this test's and
+    // the previous test's alike. Wait them out so none lands in the counted window; same-delay
+    // timers fire in the order they were set.
+    await act(() => new Promise((r) => setTimeout(r, 100)));
     await render(<StatsScreen />);
     await flush();
     const fetches = () => calls.filter((c) => c.startsWith("GET /stats")).length;
