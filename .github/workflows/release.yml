@@ -2,11 +2,14 @@ name: Release
 
 # A push to main that touches the app ships it one way. The `ota` job computes the iOS native
 # fingerprint at HEAD (hot-updater.config.ts says what it hashes) and compares it with the
-# fingerprint of the newest TestFlight build, which the `testflight` job records after each upload
-# as an annotated tag `store/ios/<build>` whose message is the fingerprint.
+# fingerprint of the newest TestFlight build, which the `store` job records before each upload as
+# an annotated tag `store/ios/<build>` whose message is the fingerprint.
 # - Same fingerprint: publish an OTA bundle to the production channel, on Ubuntu.
-# - Different, or no build recorded yet: build and upload to TestFlight instead, and tag it.
-# Server-only pushes match no path below and run neither.
+# - Different, no build recorded yet, or dispatched with `store`: build for TestFlight and tag it;
+#   `verify` then waits on Ubuntu for App Store Connect to finish processing, so the macOS runner
+#   (billed at ten times) does not wait.
+# Server-only pushes match no path below and run neither. Per-app values live in .github/app.env.
+# Recovering a red run: the global `ios-release` skill.
 on:
   push:
     branches: [main]
@@ -15,12 +18,22 @@ on:
       - packages/**
       - package.json
       - package-lock.json
+      - .github/app.env
       - .github/workflows/release.yml
   workflow_dispatch:
+    inputs:
+      store:
+        description: Build for TestFlight even when a build with this native fingerprint exists
+        type: boolean
+        default: false
 
 defaults:
   run:
     shell: bash
+
+env:
+  ASC_VERSION: 7.8.0
+  ASC_TELEMETRY_DISABLED: 1
 
 jobs:
   ota:
@@ -30,12 +43,9 @@ jobs:
     outputs:
       native: ${{ steps.decide.outputs.native }}
       fingerprint: ${{ steps.decide.outputs.fingerprint }}
-    env:
-      HOT_UPDATER_CLOUDFLARE_ACCOUNT_ID: 9bdc7b059bbd6f7e6204d2d23e03e025
-      HOT_UPDATER_CLOUDFLARE_R2_BUCKET_NAME: set-ota
-      HOT_UPDATER_CLOUDFLARE_D1_DATABASE_ID: 64a53770-e6e8-4d6d-9ef7-78d92ef599a8
     steps:
       - uses: actions/checkout@v4
+      - run: cat .github/app.env >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -44,13 +54,15 @@ jobs:
 
       - name: Decide
         id: decide
+        env:
+          FORCE_STORE: ${{ inputs.store }}
         run: |
           (cd apps/mobile && npx hot-updater fingerprint create)
           fp=$(node -p 'require("./apps/mobile/fingerprint.json").ios.hash')
           git fetch origin 'refs/tags/store/ios/*:refs/tags/store/ios/*'
           store=$(git for-each-ref --sort=-creatordate --count=1 --format='%(contents:subject)' refs/tags/store/ios/)
-          native=$([[ "$fp" == "$store" ]] && echo false || echo true)
-          echo "HEAD fingerprint $fp, newest TestFlight build ${store:-none}: native=$native"
+          native=$([[ "$fp" == "$store" && "$FORCE_STORE" != true ]] && echo false || echo true)
+          echo "HEAD fingerprint $fp, newest TestFlight build ${store:-none}, store input ${FORCE_STORE:-false}: native=$native"
           echo "fingerprint=$fp" >> "$GITHUB_OUTPUT"
           echo "native=$native" >> "$GITHUB_OUTPUT"
 
@@ -68,7 +80,7 @@ jobs:
           HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.HOT_UPDATER_CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
         run: npx hot-updater deploy -p ios -c production
 
-  testflight:
+  store:
     needs: ota
     if: needs.ota.outputs.native == 'true'
     runs-on: macos-26
@@ -77,14 +89,22 @@ jobs:
     permissions:
       contents: write
     timeout-minutes: 60
+    outputs:
+      build: ${{ steps.number.outputs.build }}
+      started: ${{ steps.number.outputs.started }}
+      tagged: ${{ steps.tag.outputs.tagged }}
     env:
-      TEAM_ID: 7Q3YBVM9K4
-      PROFILE_NAME: Set App Store
       # No Sentry auth token exists, so the debug-symbol upload phase must not run.
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
       FINGERPRINT: ${{ needs.ota.outputs.fingerprint }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: cat .github/app.env >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -105,85 +125,168 @@ jobs:
           CI=1 npx expo prebuild --platform ios | tee "$RUNNER_TEMP/prebuild.log"
           node ../../scripts/check-pods.mjs "$RUNNER_TEMP/prebuild.log"
 
+      - name: Install asc
+        run: |
+          cd "$RUNNER_TEMP"
+          f=asc_${ASC_VERSION}_macOS_arm64
+          base=https://github.com/rorkai/App-Store-Connect-CLI/releases/download/$ASC_VERSION
+          curl -fsSLO "$base/$f" -O "$base/asc_${ASC_VERSION}_checksums.txt"
+          grep " $f\$" "asc_${ASC_VERSION}_checksums.txt" | shasum -a 256 -c
+          mkdir -p bin && install -m 755 "$f" bin/asc && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # The highest number App Store Connect has seen across every version, or one above the newest
+      # tag when that is higher: a previous run tags before it uploads, so its build may not be
+      # listed yet.
+      - name: Pick the build number
+        id: number
+        run: |
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          next=$(asc builds next-build-number --app "$BUNDLE_ID" --platform IOS --output json | jq -r .nextBuildNumber)
+          [[ "$next" =~ ^[0-9]+$ ]] || { echo "::error::next-build-number returned '$next'"; exit 1; }
+          top=$(git ls-remote --tags origin 'refs/tags/store/ios/*' | sed -n 's|.*refs/tags/store/ios/\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)
+          build=$(( next > ${top:-0} + 1 ? next : ${top:-0} + 1 ))
+          echo "next-build-number $next, highest store tag ${top:-none}: BUILD=$build"
+          rc=0; git ls-remote --exit-code --tags origin "refs/tags/store/ios/$build" > /dev/null || rc=$?
+          [[ $rc == 2 ]] || { echo "::error::store/ios/$build exists or origin is unreachable (ls-remote exit $rc)"; exit 1; }
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "started=$started" >> "$GITHUB_OUTPUT"
+
+      # Expo writes a literal CFBundleVersion; make it follow the CURRENT_PROJECT_VERSION the archive
+      # sets. The fingerprint never hashes ios/, so this edit leaves it unchanged.
+      - name: Read the build number from the build settings
+        run: |
+          # shellcheck disable=SC2016 # Xcode expands $(CURRENT_PROJECT_VERSION), not bash
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion $(CURRENT_PROJECT_VERSION)' "$APP_INFO_PLIST"
+
       # The team has no registered devices, so automatic signing cannot archive (it signs for
-      # development first). Sign the app target only, manually, with the distribution cert and
-      # App Store profile; Pods targets must keep their own settings.
+      # development first). asc signs each app or extension target manually with the distribution
+      # identity and the App Store profile it fetches per run; Pods targets keep their own settings.
+      # A missing profile fails the run rather than minting one.
       - name: Install signing material
         env:
           DIST_P12_BASE64: ${{ secrets.DIST_P12_BASE64 }}
           DIST_P12_PASSWORD: ${{ secrets.DIST_P12_PASSWORD }}
-          PROFILE_BASE64: ${{ secrets.PROFILE_BASE64 }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          KC_PASS=$(uuidgen)
-          security create-keychain -p "$KC_PASS" "$RUNNER_TEMP/set.keychain-db"
-          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/set.keychain-db"
-          security unlock-keychain -p "$KC_PASS" "$RUNNER_TEMP/set.keychain-db"
-          base64 -d <<<"$DIST_P12_BASE64" > "$RUNNER_TEMP/dist.p12"
-          security import "$RUNNER_TEMP/dist.p12" -k "$RUNNER_TEMP/set.keychain-db" -P "$DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple: -k "$KC_PASS" "$RUNNER_TEMP/set.keychain-db" > /dev/null
-          security list-keychains -d user -s "$RUNNER_TEMP/set.keychain-db" $(security list-keychains -d user | tr -d '"')
-          for d in ~/Library/MobileDevice/Provisioning\ Profiles ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles; do
-            mkdir -p "$d" && base64 -d <<<"$PROFILE_BASE64" > "$d/set-app-store.mobileprovision"
+          umask 077
+          s=$RUNNER_TEMP/signing
+          mkdir -p "$s"
+          base64 -d <<<"$DIST_P12_BASE64" > "$s/dist.p12"
+          printf %s "$DIST_P12_PASSWORD" > "$s/p12-password"
+          printf %s "$(uuidgen)" > "$s/keychain-password"
+          asc signing keychain install --identity "$s/dist.p12" --identity-password-file "$s/p12-password" \
+            --keychain "$RUNNER_TEMP/release.keychain-db" --keychain-password-file "$s/keychain-password" \
+            --add-to-search-list --confirm > /dev/null
+          rm "$s/dist.p12" "$s/p12-password" "$s/keychain-password"
+          profiles=()
+          for id in $BUNDLE_ID $EXTENSION_BUNDLE_IDS; do
+            asc signing fetch --bundle-id "$id" --profile-type IOS_APP_STORE --output "$s/$id" > "$s/$id.json"
+            profile=$(jq -r .profileFile "$s/$id.json")
+            asc profiles local install --path "$profile" > /dev/null
+            profiles+=(--profile "$profile")
           done
-          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8")
-          ruby -rxcodeproj -e '
-            p = Xcodeproj::Project.open("apps/mobile/ios/Set.xcodeproj")
-            s = p.targets.find { |t| t.name == "Set" }.build_configuration_list["Release"].build_settings
-            s["CODE_SIGN_STYLE"] = "Manual"
-            s["DEVELOPMENT_TEAM"] = ENV["TEAM_ID"]
-            s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
-            s["PROVISIONING_PROFILE_SPECIFIER"] = ENV["PROFILE_NAME"]
-            p.save'
+          # Expo's project-level CODE_SIGN_IDENTITY exists only as an SDK-conditional setting, which
+          # asc cannot resolve without Xcode, so the plan would be blocked. The target gets its own.
+          sed -i '' '/"CODE_SIGN_IDENTITY\[sdk=iphoneos\*\]" = "iPhone Developer";/d' "$XCODE_PROJECT/project.pbxproj"
+          asc xcode signing plan --project "$XCODE_PROJECT" "${profiles[@]}" --configuration Release \
+            --export-options-out "$s/ExportOptions.plist" --state-dir "$s/plan" > "$s/plan.json"
+          jq '{ready, blockers, changes: [.changes[] | "\(.target) \(.setting)=\(.newValue)"]}' "$s/plan.json"
+          # plan exits 0 when it is blocked.
+          jq -e '.ready == true' "$s/plan.json" > /dev/null || { echo "::error::signing plan is not ready"; exit 1; }
+          asc xcode signing apply --plan "$s/plan/plan.json" --confirm > /dev/null
+          # Xcode defaults this to YES and would renumber the build.
+          /usr/libexec/PlistBuddy -c 'Add :manageAppVersionAndBuildNumber bool false' "$s/ExportOptions.plist"
 
+      # xcbeautify --quieter shows only build errors, so a failure also prints the raw log's tail,
+      # where asc's own errors land.
       - name: Archive
         run: |
-          xcodebuild -workspace apps/mobile/ios/Set.xcworkspace -scheme Set -configuration Release \
-            -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/Set.xcarchive" \
-            -clonedSourcePackagesDirPath ~/spm archive | xcbeautify --quieter
+          asc xcode archive --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME" --configuration Release \
+            --destination generic/platform=iOS --archive-path "$RUNNER_TEMP/App.xcarchive" \
+            --xcodebuild-flag="CURRENT_PROJECT_VERSION=$BUILD" \
+            --xcodebuild-flag=-clonedSourcePackagesDirPath --xcodebuild-flag="$HOME/spm" \
+            2>&1 > "$RUNNER_TEMP/archive.json" | tee "$RUNNER_TEMP/archive.log" | xcbeautify --quieter ||
+            { tail -40 "$RUNNER_TEMP/archive.log"; exit 1; }
 
       # The Release build embeds the fingerprint it computes itself; it must be the one the ota job
       # decided on, or JS-only pushes would publish bundles this build never accepts. grep reads the
       # binary itself: piping strings into grep -q fails under pipefail on a match (broken pipe).
       - name: Check the embedded fingerprint
-        run: grep -aqF "$FINGERPRINT" "$RUNNER_TEMP/Set.xcarchive/Products/Applications/Set.app/Frameworks/HotUpdater.framework/HotUpdater"
+        run: grep -aqF "$FINGERPRINT" "$RUNNER_TEMP/App.xcarchive/Products/Applications/Set.app/Frameworks/HotUpdater.framework/HotUpdater"
 
-      # Xcode asks App Store Connect for the next build number, so CI and local uploads never
-      # collide. The internal group "Aki" has access to all builds, so it gets this one once
-      # processing finishes. Export then upload, because only an export writes
-      # DistributionSummary.plist, which holds the build number the tag needs.
-      - name: Upload to App Store Connect
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      - name: Export
         run: |
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-          <key>method</key><string>app-store-connect</string>
-          <key>destination</key><string>export</string>
-          <key>teamID</key><string>$TEAM_ID</string>
-          <key>signingStyle</key><string>manual</string>
-          <key>signingCertificate</key><string>Apple Distribution</string>
-          <key>provisioningProfiles</key><dict><key>me.akshath.set</key><string>$PROFILE_NAME</string></dict>
-          <key>manageAppVersionAndBuildNumber</key><true/>
-          </dict></plist>
-          EOF
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Set.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-          xcrun altool --upload-package "$RUNNER_TEMP/export/Set.ipa" \
-            --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" --p8-file-path "$RUNNER_TEMP/AuthKey.p8"
+          asc xcode export --archive-path "$RUNNER_TEMP/App.xcarchive" \
+            --export-options "$RUNNER_TEMP/signing/ExportOptions.plist" --ipa-path "$RUNNER_TEMP/App.ipa" > /dev/null
+          v=$(unzip -p "$RUNNER_TEMP/App.ipa" 'Payload/*.app/Info.plist' | plutil -extract CFBundleVersion raw -)
+          echo "IPA CFBundleVersion $v, BUILD $BUILD"
+          [[ "$v" == "$BUILD" ]] || { echo "::error::the IPA carries build $v, not $BUILD"; exit 1; }
 
-      # The tag is the record the ota job compares against. The build number comes from the export
-      # summary; the run id stands in if Xcode ever stops writing it.
-      - name: Record the build's fingerprint
+      # Tag before uploading, so every build that may have reached Apple has a tag; a refused push
+      # fails here and nothing is uploaded.
+      - name: Tag the build
+        id: tag
         run: |
-          # PlistBuddy prints its errors to stdout, so the fallback must replace the capture.
-          build=$(/usr/libexec/PlistBuddy -c 'Print :Set.ipa:0:buildNumber' "$RUNNER_TEMP/export/DistributionSummary.plist") ||
-            build="run$GITHUB_RUN_ID"
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
-            tag -a "store/ios/$build" -m "$FINGERPRINT"
-          git push origin "store/ios/$build"
+            tag -a "store/ios/$BUILD" -m "$FINGERPRINT" "$GITHUB_SHA"
+          git push origin "refs/tags/store/ios/$BUILD"
+          echo "tagged=true" >> "$GITHUB_OUTPUT"
+
+      # An upload that reports failure may still have reached Apple, so `verify` decides the outcome
+      # and this job never deletes the tag. The internal group "Aki" has access to all builds, so it
+      # gets this one once processing finishes.
+      - name: Upload
+        continue-on-error: true
+        run: asc builds upload --app "$BUNDLE_ID" --ipa "$RUNNER_TEMP/App.ipa"
+
+      # The runner is discarded after the job, so a failed cleanup must not fail it.
+      - name: Delete the keychain
+        if: always()
+        continue-on-error: true
+        run: asc signing keychain delete --keychain "$RUNNER_TEMP/release.keychain-db" --confirm > /dev/null
+
+  verify:
+    needs: store
+    # A tagged build may have reached Apple even if the store job died after the tag push.
+    if: ${{ !cancelled() && needs.store.outputs.tagged == 'true' }}
+    runs-on: ubuntu-latest
+    # Deletes the tag of a build Apple rejected.
+    permissions:
+      contents: write
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
+      BUILD: ${{ needs.store.outputs.build }}
+      STARTED: ${{ needs.store.outputs.started }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cat .github/app.env >> "$GITHUB_ENV"
+
+      - name: Install asc
+        run: |
+          cd "$RUNNER_TEMP"
+          f=asc_${ASC_VERSION}_linux_amd64
+          base=https://github.com/rorkai/App-Store-Connect-CLI/releases/download/$ASC_VERSION
+          curl -fsSLO "$base/$f" -O "$base/asc_${ASC_VERSION}_checksums.txt"
+          grep " $f\$" "asc_${ASC_VERSION}_checksums.txt" | shasum -a 256 -c
+          mkdir -p bin && install -m 755 "$f" bin/asc && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # Nobody can install an INVALID or FAILED build, so its tag goes and the ota job treats the
+      # fingerprint as unbuilt again. A timeout or a build that never appeared keeps the tag; the
+      # ios-release skill has the recovery.
+      - name: Wait for App Store Connect
+        run: |
+          if asc builds wait --app "$BUNDLE_ID" --build-number "$BUILD" --platform IOS --since "$STARTED" \
+            --fail-on-invalid --timeout 30m; then
+            exit 0
+          fi
+          state=$(asc builds info --app "$BUNDLE_ID" --build-number "$BUILD" --platform IOS --output json |
+            jq -r .data.attributes.processingState) || state=
+          echo "::error::build $BUILD did not become VALID (state: ${state:-not found})"
+          if [[ "$state" == INVALID || "$state" == FAILED ]]; then
+            git push origin ":refs/tags/store/ios/$BUILD"
+            echo "Deleted store/ios/$BUILD"
+          fi
+          exit 1
