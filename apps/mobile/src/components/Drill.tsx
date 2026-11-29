@@ -14,6 +14,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
+import { activeNow } from "../clock";
 import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";
 import { useSettings } from "../settings";
@@ -39,7 +40,7 @@ function useDrill(
   onFinish: (r: LocalResult) => void,
 ) {
   const ref = useRef<{ events: DrillEvent[]; startedAt: number; t0: number }>(null);
-  ref.current ??= { events: [], startedAt: Date.now(), t0: performance.now() };
+  ref.current ??= { events: [], startedAt: Date.now(), t0: activeNow() };
   const g = ref.current;
   const [round, setRound] = useState(0);
   const [missedRound, setMissedRound] = useState<number | null>(null);
@@ -48,7 +49,7 @@ function useDrill(
     const r = g.events.length;
     // A second touch before the next round has rendered, or after the last.
     if (r !== round) return;
-    g.events.push({ answer: value, round: r, t: Math.floor(performance.now() - g.t0) });
+    g.events.push({ answer: value, round: r, t: Math.floor(activeNow() - g.t0) });
     const correct = isCorrect(r, value);
     if (correct) feedback.set();
     else feedback.miss();

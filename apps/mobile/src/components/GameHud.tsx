@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { activeNow } from "../clock";
 import { preloadFeedback } from "../feedback";
 import { formatClock, plural } from "../modes";
 import { useSettings } from "../settings";
@@ -28,16 +29,15 @@ const readout = {
 
 function Clock({ value, align }: { value?: string; align: "center" | "right" }) {
   const colors = useColors();
-  const [start] = useState(() => performance.now());
+  // Only drills leave the readout to this clock (board modes pass `value`), so it stops while the
+  // app is not active, as their own clock does.
+  const [start] = useState(activeNow);
 
   // Whole seconds, so the 100ms tick re-renders only when the readout changes.
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (value !== undefined) return;
-    const timer = setInterval(
-      () => setElapsed(Math.floor((performance.now() - start) / 1000)),
-      100,
-    );
+    const timer = setInterval(() => setElapsed(Math.floor((activeNow() - start) / 1000)), 100);
     return () => clearInterval(timer);
   }, [start, value]);
   return (
