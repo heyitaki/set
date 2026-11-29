@@ -397,7 +397,7 @@ Motion runs on the UI thread through Reanimated; all values below are in the cod
 
 - **Tap:** light impact on a selection tap (solo: the first two taps; rooms: every accepted tap), and for an already-found set in find-all.
 - **Set:** `set.wav` with a heavy impact and the system's success pattern, all at once. Also a correct drill answer. Solo fires it on the completing tap; rooms on the server's `claim_result`.
-- **Haptic timing:** expo-haptics starts each haptic from a task queued on the JS thread, so a synchronous render in the same touch would run (and mount) first. A tap or drill answer that fires feedback renders in `startTransition`, which queues the render behind the haptic, and a finished game saves in a later task and opens Results when its screen is focused. Room messages already render in a later task.
+- **Haptic timing:** expo-haptics starts each haptic from a task queued on the JS thread, so a synchronous render in the same touch would run (and mount) first. A tap or drill answer that fires feedback renders in `startTransition`, which queues the render behind the haptic, and a finished game saves in a later task and opens Results when its screen is focused. Room messages already render in a later task; a finished room game is stored in one too. A board card re-renders only when its own props change, so the next tap's haptic does not wait for the whole board.
 - **Miss:** error notification haptic plus `miss.wav`. Also a wrong drill answer.
 - **Too slow:** a toast only; never the miss feedback.
 

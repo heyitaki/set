@@ -275,6 +275,7 @@ test("game_over shows the breakdown, writes the local game row, and the host can
   expect(screen.getByTestId("result-bo")).toHaveTextContent("2.bo0 sets, 2 missesRating 2 → 1");
   expect(screen.getByTestId("post-game")).toHaveTextContent(/All four differ/);
   expect(screen.getByTestId(`timeline-card-${set[0]}`)).toBeTruthy();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(playedDates()).toContain(localDate(new Date()));
 
   await fireEvent.press(screen.getByTestId("rematch"));

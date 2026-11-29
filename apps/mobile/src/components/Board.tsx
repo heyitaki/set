@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PixelRatio, View, useWindowDimensions } from "react-native";
 import Animated, {
   LinearTransition,
@@ -11,7 +11,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSettings } from "../settings";
-import { themeById } from "../themes";
+import { type Theme, themeById } from "../themes";
 import { space } from "../ui";
 import { CARD_RATIO, Card } from "./Card";
 import { CardMotion } from "./CardMotion";
@@ -44,6 +44,28 @@ export function boardLayout(
   return best;
 }
 
+// A tap changes one card. Re-rendering all twelve held the next tap's haptic behind the render.
+const BoardCard = memo(function BoardCard({
+  entering,
+  miss,
+  onPressIn,
+  ...card
+}: {
+  entering: boolean;
+  id: number;
+  miss: number;
+  onPressIn?: (id: number) => void;
+  selected: boolean;
+  theme: Theme;
+  width: number;
+}) {
+  return (
+    <CardMotion entering={entering} miss={miss}>
+      <Card {...card} onPressIn={onPressIn && (() => onPressIn(card.id))} />
+    </CardMotion>
+  );
+});
+
 type Props = {
   cards: number[];
   /** `performance.now()` timestamp when the wrong-claim lockout ends, independent of animation. */
@@ -69,6 +91,11 @@ export function Board({
   const settings = useSettings();
   const theme = themeById(settings.theme);
   const window = useWindowDimensions();
+
+  // Stable across renders, for BoardCard's memo.
+  const pressRef = useRef(onPressIn);
+  pressRef.current = onPressIn;
+  const press = useCallback((id: number) => pressRef.current?.(id), []);
   const reduce = useReducedMotion();
   const [area, setArea] = useState({
     width: window.width - 2 * space.md,
@@ -194,19 +221,16 @@ export function Board({
         ]}
       >
         {cards.map((id) => (
-          <CardMotion
+          <BoardCard
             key={id}
+            id={id}
             entering={dealt.has(id)}
             miss={miss?.cards.includes(id) ? miss.n : 0}
-          >
-            <Card
-              id={id}
-              theme={theme}
-              width={cardW}
-              selected={selected.includes(id)}
-              onPressIn={onPressIn && (() => onPressIn(id))}
-            />
-          </CardMotion>
+            theme={theme}
+            width={cardW}
+            selected={selected.includes(id)}
+            onPressIn={onPressIn && press}
+          />
         ))}
       </Animated.View>
       {/* Visual copies never hold removed cards in the interactive board. */}

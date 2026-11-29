@@ -114,6 +114,19 @@ test("every game start sets and activates the mixing session; the voices load on
   expect(plays()).toEqual([0, 0, 0, 0, 0, 0]);
 });
 
+test("a game with sounds off loads nothing; the next one with sounds on loads", async () => {
+  const { audio, created, preloadFeedback, updateSettings } = load();
+  updateSettings({ sounds: false });
+  preloadFeedback();
+  await flush();
+  expect(created).not.toHaveBeenCalled();
+  expect(audio.setAudioModeAsync).not.toHaveBeenCalled();
+  updateSettings({ sounds: true });
+  preloadFeedback();
+  await flush();
+  expect(created).toHaveBeenCalledTimes(6);
+});
+
 test("each sound starts one voice inside the call, and only while sounds are on", async () => {
   const { feedback, plays, preloadFeedback, updateSettings } = load();
   preloadFeedback();

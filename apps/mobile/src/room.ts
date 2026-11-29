@@ -21,6 +21,8 @@ export const CLOSE_MESSAGES: Record<number, string> = {
 };
 
 const TOAST_MS = 1500;
+/** Above any plausible reply: the game-ending claim's waits for the ratings write. */
+const CLAIM_TIMEOUT_MS = 5000;
 
 interface RoomView {
   board: number[];
@@ -90,10 +92,20 @@ export function useRoom(code: string, uid: string) {
   const socket = useRef<PartySocket>(null);
   const seq = useRef(0);
   const pendingCards = useRef<number[]>([]);
+  /** This player's last accepted set, on `r.board` until its `set_taken` arrives. */
+  const accepted = useRef<number[]>([]);
+  const claimTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Last broadcast `v`; null until a `room_state` syncs this connection. */
   const lastV = useRef<number | null>(null);
   const joined = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  /** Reconnects for a fresh room_state. */
+  const resync = () => {
+    lastV.current = null;
+    r.reconnecting = true;
+    socket.current?.reconnect();
+  };
 
   useEffect(() => {
     const ws = new PartySocket({
@@ -122,8 +134,10 @@ export function useRoom(code: string, uid: string) {
         // Any answer to our claim clears the selection (Behavior notes).
         r.pending = null;
         r.selected = [];
-        if (m.result === "ok") feedback.set();
-        else if (m.result === "too_slow") showToast("Too slow");
+        if (m.result === "ok") {
+          accepted.current = pendingCards.current;
+          feedback.set();
+        } else if (m.result === "too_slow") showToast("Too slow");
         else {
           if (m.result === "invalid") {
             r.lastMiss = { cards: pendingCards.current, n: (r.lastMiss?.n ?? 0) + 1 };
@@ -147,6 +161,7 @@ export function useRoom(code: string, uid: string) {
         r.selected = r.pending === null ? r.selected.filter((c) => m.board.includes(c)) : [];
         r.pending = null;
         pendingCards.current = [];
+        accepted.current = [];
         r.board = m.board;
         r.deckLeft = m.deck_left;
         r.host = m.host;
@@ -162,10 +177,8 @@ export function useRoom(code: string, uid: string) {
       }
       if (lastV.current === null) return;
       if (m.v !== lastV.current + 1) {
-        // A missed broadcast: reconnect for a fresh room_state.
-        lastV.current = null;
-        r.reconnecting = true;
-        ws.reconnect();
+        // A missed broadcast.
+        resync();
         return;
       }
       lastV.current = m.v;
@@ -176,8 +189,11 @@ export function useRoom(code: string, uid: string) {
           r.pending = null;
           pendingCards.current = [];
           const me = m.breakdown.players.find((p) => p.uid === uid);
-          if (me) saveMultiplayerGame({ rank: me.rank, sets: me.sets });
-          track("match_finished", { rank: me?.rank ?? 0, sets: me?.sets ?? 0 });
+          // Storing re-renders Home at once; in this message that would hold the last set's haptic.
+          setTimeout(() => {
+            if (me) saveMultiplayerGame({ rank: me.rank, sets: me.sets });
+            track("match_finished", { rank: me?.rank ?? 0, sets: me?.sets ?? 0 });
+          }, 0);
           return;
         }
         case "player_update":
@@ -209,6 +225,7 @@ export function useRoom(code: string, uid: string) {
     });
     return () => {
       clearTimeout(toastTimer.current);
+      clearTimeout(claimTimer.current);
       sockets.delete(ws);
       ws.close();
     };
@@ -224,13 +241,20 @@ export function useRoom(code: string, uid: string) {
     if (r.phase !== "game" || r.reconnecting || r.pending !== null) return;
     if (r.lockoutUntil !== undefined && performance.now() < r.lockoutUntil) return;
     // A taken card stays drawn until its render commits.
-    if (!r.board.includes(id)) return;
+    if (!r.board.includes(id) || accepted.current.includes(id)) return;
     feedback.tap();
     r.selected = r.selected.includes(id) ? r.selected.filter((c) => c !== id) : [...r.selected, id];
     if (r.selected.length === 3) {
-      r.pending = ++seq.current;
+      const claim = (r.pending = ++seq.current);
+      // A lost reply would leave the board frozen.
+      clearTimeout(claimTimer.current);
+      claimTimer.current = setTimeout(() => {
+        if (r.pending !== claim || r.reconnecting || r.error) return;
+        resync();
+        rerender();
+      }, CLAIM_TIMEOUT_MS);
       pendingCards.current = [...r.selected];
-      send({ cards: r.selected, seq: r.pending, type: "claim" });
+      send({ cards: r.selected, seq: claim, type: "claim" });
     }
     // Render behind the queued haptic task instead of ahead of it (see feedback.ts).
     startTransition(rerender);

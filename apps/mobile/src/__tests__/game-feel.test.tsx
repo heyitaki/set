@@ -4,6 +4,8 @@ import * as Haptics from "expo-haptics";
 import React from "react";
 import RoomScreen from "../app/r/[code]";
 import { Board, boardLayout } from "../components/Board";
+import * as CardModule from "../components/Card";
+import { playedDates } from "../db";
 import { useBoardGame } from "../game/useBoardGame";
 import { useRoom } from "../room";
 import { updateSettings } from "../settings";
@@ -52,7 +54,7 @@ jest.mock("partysocket", () => {
 const socket = () =>
   (
     jest.requireMock("partysocket") as {
-      default: { last: { emit(type: string, e: unknown): void } };
+      default: { last: { emit(type: string, e: unknown): void; reconnect: jest.Mock } };
     }
   ).default.last;
 const server = (msg: object) => act(() => socket().emit("message", { data: JSON.stringify(msg) }));
@@ -225,6 +227,72 @@ test("a room touch on a taken card that is still drawn selects nothing", async (
   expect(result.current.selected).toEqual([next.board[0]]);
 });
 
+test("a room touch between an accepted claim and its set_taken cannot select a taken card", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  const cards = setsOn(deal.board)[0];
+  for (const id of cards) await act(() => result.current.tap(id));
+  await server({ result: "ok", seq: 1, type: "claim_result" });
+  for (const id of cards) await act(() => result.current.tap(id));
+  expect(result.current.selected).toEqual([]);
+  // The rest of the board stays live, and a new deal may hold the same cards.
+  const other = deal.board.find((id) => !cards.includes(id))!;
+  await act(() => result.current.tap(other));
+  expect(result.current.selected).toEqual([other]);
+  await server({ ...roomState(deal.board), v: 2 });
+  await act(() => result.current.tap(cards[0]));
+  expect(result.current.selected).toEqual([other, cards[0]]);
+});
+
+test("a room claim with no reply for 5 s resyncs the room, and the snapshot frees the board", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  const cards = setsOn(deal.board)[0];
+  for (const id of cards) await act(() => result.current.tap(id));
+  await advance(4999);
+  expect(socket().reconnect).not.toHaveBeenCalled();
+  await advance(1);
+  expect(socket().reconnect).toHaveBeenCalledTimes(1);
+  expect(result.current.reconnecting).toBe(true);
+  // A broadcast from before the resync is superseded by its snapshot.
+  await server({ host: "bo", seats: [], teams: null, type: "player_update", v: 2 });
+  expect(result.current.host).toBe("me");
+  await server({ ...roomState(deal.board), v: 9 });
+  expect(result.current).toMatchObject({ pending: null, reconnecting: false, selected: [] });
+  await act(() => result.current.tap(cards[0]));
+  expect(result.current.selected).toEqual([cards[0]]);
+  await advance(5000);
+  expect(socket().reconnect).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ["answered", { lockout_until: 0, result: "too_slow", seq: 1, type: "claim_result" }],
+  ["already resynced", { ...roomState([]), v: 2 }],
+])("a room claim that was %s never times out", async (_, reply) => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  for (const id of setsOn(deal.board)[0]) await act(() => result.current.tap(id));
+  await server(reply);
+  await advance(5000);
+  expect(socket().reconnect).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["its socket is already reconnecting", 1006],
+  ["the room ended it", 4404],
+])("a room claim does not reconnect when %s", async (_, code) => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  for (const id of setsOn(deal.board)[0]) await act(() => result.current.tap(id));
+  await act(() => socket().emit("close", { code }));
+  await advance(5000);
+  expect(socket().reconnect).not.toHaveBeenCalled();
+});
+
 test.each([
   ["ok", [["success"]], null],
   ["invalid", [["error"]], 1],
@@ -295,6 +363,45 @@ test("a 378 by 700 area keeps twelve cards in three columns with 10 pt gaps", ()
   const { cols, cardW } = boardLayout(378, 700, 12);
   expect(cols).toBe(3);
   expect(cols * cardW + (cols - 1) * 10).toBeLessThanOrEqual(378);
+});
+
+test("a finished room game is stored behind the last set's haptic, even after leaving", async () => {
+  jest.setSystemTime(new Date("2026-01-05T12:00:00"));
+  const { unmount } = await renderHook(() => useRoom("QX7K", "me"));
+  await server(roomState(startDeal(seed).state.board));
+  const me = {
+    misses: 0,
+    missedTypes: [],
+    rank: 1,
+    sets: 1,
+    team: null,
+    uid: "me",
+    username: "me",
+  };
+  await server({
+    breakdown: { early: false, players: [me], teams: null, timeline: [] },
+    ratings: null,
+    type: "game_over",
+    v: 2,
+  });
+  expect(playedDates()).not.toContain("2026-01-05");
+  await unmount();
+  await advance(0);
+  expect(playedDates()).toContain("2026-01-05");
+});
+
+test("a tap re-renders only the card it changes", async () => {
+  const cards = startDeal(seed).state.board;
+  const renders = jest.spyOn(CardModule, "Card");
+  const view = await render(<Board cards={cards} onPressIn={() => {}} />);
+  expect(renders.mock.calls.length).toBeGreaterThanOrEqual(12);
+  renders.mockClear();
+  const tap = jest.fn();
+  await view.rerender(<Board cards={cards} selected={[cards[4]]} onPressIn={tap} />);
+  expect(renders.mock.calls.map(([p]) => p.id)).toEqual([cards[4]]);
+  // The cards that did not re-render call the newest handler.
+  await fireEvent(screen.getByTestId(`card-${cards[0]}`), "touchStart");
+  expect(tap).toHaveBeenCalledWith(cards[0]);
 });
 
 test("native game chrome restores on the lobby and on a terminal room error", async () => {

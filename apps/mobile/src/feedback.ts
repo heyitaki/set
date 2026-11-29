@@ -66,6 +66,9 @@ function fillPools(): void {
 
 /** Sets the audio session and loads the voices before the first claim needs one. */
 export function preloadFeedback(): void {
+  // The first load blocks the JS thread for tens of milliseconds.
+  if (!getSettings().sounds) return;
+
   // iOS's default session is solo-ambient, which stops the user's music when a chime starts.
   // Ambient mixes with it, never ducks it, and stays quiet under the silent switch. Activating it
   // here spares the first chime; a failure is tried again by the next game.
