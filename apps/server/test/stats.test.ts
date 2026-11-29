@@ -260,13 +260,42 @@ it("a deleted account gets no reset row back", async () => {
   expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone'")).toEqual([]);
 
   // An old Worker deletes an account with results but no users row.
-  await submit("gone", result(fa, findAllLog(fa)));
-  await api("gone", "/stats", "DELETE");
-  expect(await rows("SELECT * FROM users WHERE uid = 'gone'")).toEqual([]);
-  expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone'")).toHaveLength(1);
-  await env.DB.exec("DELETE FROM results WHERE uid = 'gone'");
-  await env.DB.exec("DELETE FROM users WHERE uid = 'gone'");
-  expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone'")).toEqual([]);
+  await submit("gone-old", result(fa, findAllLog(fa)));
+  await api("gone-old", "/stats", "DELETE");
+  expect(await rows("SELECT * FROM users WHERE uid = 'gone-old'")).toEqual([]);
+  expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone-old'")).toHaveLength(1);
+  await env.DB.exec("DELETE FROM results WHERE uid = 'gone-old'");
+  await env.DB.exec("DELETE FROM users WHERE uid = 'gone-old'");
+  expect(await rows("SELECT * FROM stats_resets WHERE uid = 'gone-old'")).toEqual([]);
+});
+
+it("a reset by an account with no rows yet applies to games uploaded later", async () => {
+  // No username and no games: only the reset row records it.
+  const before = Date.now() - 60_000;
+  await api("fresh", "/stats", "DELETE");
+  const fa = newSeed("findall");
+  const r = result(fa, findAllLog(fa), { localDate: today, startedAt: before });
+  expect(await (await submit("fresh", r)).json()).toEqual({ acked: [r.id] });
+  // Stored, for its leaderboard entry, but not counted.
+  expect(await rows("SELECT id FROM results WHERE uid = 'fresh'")).toEqual([{ id: r.id }]);
+  expect(await stats("fresh")).toMatchObject({ activity: [], trends: [] });
+});
+
+it("an account signing in again after deletion keeps only games started since", async () => {
+  // The Firebase user can survive DELETE /me, so the same uid comes back.
+  const before = Date.now() - 60_000;
+  await api("back", "/me", "DELETE");
+  await new Promise((r) => setTimeout(r, 5));
+  const [old, fa] = [newSeed("findall"), newSeed("findall")];
+  const stale = result(old, findAllLog(old), { localDate: today, startedAt: before });
+  const fresh = result(fa, findAllLog(fa), { localDate: today, startedAt: Date.now() });
+  expect(await (await submit("back", stale, fresh)).json()).toEqual({
+    acked: [stale.id, fresh.id],
+  });
+  expect(await rows("SELECT id FROM results WHERE uid = 'back'")).toEqual([{ id: fresh.id }]);
+  expect((await stats("back")).activity).toEqual([{ games: 1, localDate: today }]);
+  await api("back", "/stats", "DELETE");
+  expect(await rows("SELECT uid FROM stats_resets WHERE uid = 'back'")).toEqual([{ uid: "back" }]);
 });
 
 it("DELETE /stats needs a signed-in caller", async () => {

@@ -157,8 +157,10 @@ async function notifyBeaten(uid: string, resultId: string, challengeId: string, 
 
 /**
  * Batch submit for sync (reqs 16, 27). Each result is its own atomic batch and is
- * acknowledged only once it commits; a primary-key conflict on the insert rolls the
- * batch back and means it was already stored, so it is acknowledged too.
+ * acknowledged only once it commits. Two refusals roll the batch back and are acknowledged too,
+ * since a retry would fail the same way: a primary-key conflict (already stored), and
+ * `account_deleted` from the results_deleted_account trigger (a game from before its account's
+ * deletion).
  */
 export async function submitResults(uid: string, body: unknown, env: Env): Promise<Response> {
   const { results: list, sentAt } = (body ?? {}) as { results?: unknown; sentAt?: unknown };
@@ -183,7 +185,9 @@ export async function submitResults(uid: string, body: unknown, env: Env): Promi
       await storeResult(uid, s, env);
       acked.push(s.id);
     } catch (e) {
-      if (String(e).includes("UNIQUE constraint failed: results.id")) acked.push(s.id);
+      const msg = String(e);
+      if (msg.includes("UNIQUE constraint failed: results.id") || msg.includes("account_deleted"))
+        acked.push(s.id);
       // Anything else stays unacknowledged, and the client retries it.
       else console.error("result store failed", s.id, e);
     }

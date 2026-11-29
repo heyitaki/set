@@ -104,14 +104,17 @@ export async function resetStats(uid: string, env: Env): Promise<Response> {
   const run = (sql: string) => env.DB.prepare(sql).bind(uid);
   await env.DB.batch([
     // Workers' clocks differ and requests can commit out of order, so the cutoff covers every
-    // game already stored and never moves back. An account with no rows (just deleted) gets none.
+    // game already stored and never moves back. Every account gets one, even with no rows yet,
+    // except a deleted account with no rows since its deletion: that is a reset sent before
+    // DELETE /me that arrived after it.
     env.DB.prepare(
       `INSERT INTO stats_resets (uid, reset_at)
        SELECT ?1, MAX(?2,
          COALESCE((SELECT MAX(received_at) FROM results WHERE uid = ?1), 0),
          COALESCE((SELECT MAX(m.started_at) FROM match_players mp JOIN matches m ON m.id = mp.match_id
            WHERE mp.uid = ?1), 0))
-       WHERE EXISTS (SELECT 1 FROM users WHERE uid = ?1)
+       WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts WHERE uid = ?1)
+         OR EXISTS (SELECT 1 FROM users WHERE uid = ?1)
          OR EXISTS (SELECT 1 FROM results WHERE uid = ?1)
          OR EXISTS (SELECT 1 FROM match_players WHERE uid = ?1)
        ON CONFLICT (uid) DO UPDATE SET reset_at = MAX(reset_at, excluded.reset_at)`,

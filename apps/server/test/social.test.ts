@@ -4,11 +4,11 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { newSeed } from "@set/core";
+import { dailySeed, newSeed } from "@set/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 import type { PushData } from "../src/push";
-import { api, changingLog, result, submit } from "./play";
+import { api, changingLog, findAllLog, result, submit } from "./play";
 
 const rows = (sql: string, ...binds: unknown[]) =>
   env.DB.prepare(sql)
@@ -304,5 +304,98 @@ describe("account deletion", () => {
     expect(await rows("SELECT creator_uid FROM challenges WHERE id = ?", c.id)).toEqual([
       { creator_uid: null },
     ]);
+  });
+
+  const today = () => new Date().toISOString().slice(0, 10);
+  const userTables = [
+    "users",
+    "results",
+    "type_stats",
+    "daily_entries",
+    "challenge_entries",
+    "stats_resets",
+    "ratings",
+  ];
+  const userRows = (uid: string) =>
+    Promise.all(
+      userTables.map(async (t) => [
+        t,
+        (await rows(`SELECT 1 FROM ${t} WHERE uid = ?`, uid)).length,
+      ]),
+    ).then(Object.fromEntries);
+  const noRows = Object.fromEntries(userTables.map((t) => [t, 0]));
+
+  it("an upload of games started before the deletion is acked and stores nothing", async () => {
+    await user("late");
+    const fa = newSeed("findall");
+    await submit("late", result(fa, findAllLog(fa), { startedAt: Date.now() - 120_000 }));
+    const before = Date.now() - 60_000;
+    expect((await api("late", "/me", "DELETE")).status).toBe(200);
+    // Another device's queue: a daily (a leaderboard entry) and a plain game.
+    const daily = dailySeed(new Date());
+    const queued = [
+      result(daily, findAllLog(daily), { localDate: today(), startedAt: before }),
+      result(fa, findAllLog(fa), { localDate: today(), startedAt: before }),
+    ];
+    expect(await (await submit("late", ...queued)).json()).toEqual({
+      acked: queued.map((q) => q.id),
+    });
+    expect(await userRows("late")).toEqual(noRows);
+    // A reset sent before the deletion arrives after it.
+    expect((await api("late", "/stats", "DELETE")).status).toBe(200);
+    expect(await userRows("late")).toEqual(noRows);
+    // A repeated deletion keeps one record, never moved back.
+    const later = Date.now() + 3_600_000;
+    await env.DB.exec(`UPDATE deleted_accounts SET deleted_at = ${later} WHERE uid = 'late'`);
+    await api("late", "/me", "DELETE");
+    expect(await rows("SELECT deleted_at FROM deleted_accounts WHERE uid = 'late'")).toEqual([
+      { deleted_at: later },
+    ]);
+  });
+
+  it("a game started while the deletion's batch waits is refused once it commits", async () => {
+    // The Worker under test shares this env: hold DELETE /me's batch until the upload's is sent.
+    const batch = env.DB.batch.bind(env.DB);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held!: () => void;
+    const deletionHeld = new Promise<void>((r) => (held = r));
+    let deletion: Promise<unknown> | undefined;
+    // A spy, so afterEach restores it even when a timeout leaves this test stuck on deletionHeld.
+    vi.spyOn(env.DB, "batch").mockImplementation(((stmts: D1PreparedStatement[]) => {
+      if (!deletion) {
+        held();
+        return (deletion = gate.then(() => batch(stmts)));
+      }
+      release();
+      return deletion.then(() => batch(stmts));
+    }) as typeof env.DB.batch);
+    const deleted = api("held", "/me", "DELETE");
+    // The upload starts only once DELETE /me's batch is the one waiting.
+    await deletionHeld;
+    // Started after DELETE /me was sent, so only a deletion time read as its batch runs refuses it.
+    await new Promise((r) => setTimeout(r, 5));
+    const fa = newSeed("findall");
+    const r = result(fa, findAllLog(fa), { localDate: today(), startedAt: Date.now() });
+    const res = await api("held", "/results", "POST", { results: [r], sentAt: Date.now() });
+    release(); // Frees the deletion even if the upload never reached its batch.
+    expect((await deleted).status).toBe(200);
+    expect(await res.json()).toEqual({ acked: [r.id] });
+    expect(await rows("SELECT 1 FROM results WHERE uid = 'held'")).toEqual([]);
+  });
+
+  it("a result the deletion erased never stores again, even from a Worker clock ahead", async () => {
+    const fa = newSeed("findall");
+    const r = result(fa, findAllLog(fa), { localDate: today(), startedAt: Date.now() + 30_000 });
+    await submit("erased", r);
+    await env.DB.exec(
+      `UPDATE results SET received_at = ${Date.now() + 60_000} WHERE uid = 'erased'`,
+    );
+    await api("erased", "/me", "DELETE");
+    // Later than D1's clock at the deletion, so only the erased result's received_at refuses it.
+    await new Promise((r) => setTimeout(r, 5));
+    // Its response was lost, so the device sends it again.
+    expect(await (await submit("erased", r)).json()).toEqual({ acked: [r.id] });
+    expect(await rows("SELECT 1 FROM results WHERE uid = 'erased'")).toEqual([]);
   });
 });

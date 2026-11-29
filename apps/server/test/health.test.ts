@@ -15,6 +15,7 @@ it("applies the schema", async () => {
     "challenge_entries",
     "challenges",
     "daily_entries",
+    "deleted_accounts",
     "friendships",
     "match_players",
     "matches",
