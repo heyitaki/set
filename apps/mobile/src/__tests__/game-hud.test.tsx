@@ -5,6 +5,7 @@ import { Dimensions, PixelRatio, StyleSheet } from "react-native";
 import { getAnimatedStyle } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Board } from "../components/Board";
+import { FoundSets } from "../components/FoundSets";
 import { GameHud } from "../components/GameHud";
 import { BoardWidthContext } from "../components/GameSurface";
 import { Scoreboard } from "../components/Scoreboard";
@@ -134,6 +135,31 @@ test("Back's accessible name holds its visible text, and it leaves to home with 
   jest.mocked(router.canGoBack).mockReturnValueOnce(false);
   await fireEvent.press(back);
   expect(router.replace).toHaveBeenCalledWith("/");
+});
+
+// A finger that lands within a card's 5pt hitSlop above the top row or below the bottom row is on
+// one of these strips; they must hand it to the card. Back keeps its own touches (box-none).
+test("the HUD takes touches only on Back, so one beside it reaches the board", async () => {
+  await renderHud(62);
+  expect(screen.getByTestId("game-hud").props.pointerEvents).toBe("box-none");
+  expect(screen.getByTestId("hud-back-slot").props.pointerEvents).toBe("box-none");
+  expect(screen.getByTestId("hud-readout-slot").props.pointerEvents).toBe("none");
+});
+
+// The bar's row ends on the board's top edge with Back over the first column, so there Back's
+// touch area moves up 5pt and the top-left card keeps its reach. An ear ends well above the board.
+test.each([
+  ["a Dynamic Island phone covers its own row", 402, 62, undefined],
+  ["a notch phone sits 5pt above its row", 390, 47, { top: 5, bottom: -5 }],
+])("Back's touch area on %s", async (_, width, inset, hitSlop) => {
+  jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 874, scale: 3, fontScale: 1 });
+  await renderHud(inset);
+  expect(screen.getByLabelText(/^Back\b/).props.hitSlop).toEqual(hitSlop);
+});
+
+test("the found-sets strip takes no touches", async () => {
+  await render(<FoundSets sets={[[19, 60, 41]]} count={5} />);
+  expect(screen.getByTestId("found-sets").props.pointerEvents).toBe("none");
 });
 
 const scores = (...n: number[]) => n.map((score, i) => ({ key: `p${i}`, label: `p${i}`, score }));

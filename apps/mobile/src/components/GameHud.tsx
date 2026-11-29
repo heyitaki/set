@@ -6,6 +6,7 @@ import { preloadFeedback } from "../feedback";
 import { formatClock, plural } from "../modes";
 import { useSettings } from "../settings";
 import { Icon, minTarget, numeric, space, typography, useColors } from "../ui";
+import { CARD_GAP } from "./Card";
 import { BoardWidthContext } from "./GameSurface";
 
 type Props = {
@@ -105,12 +106,21 @@ export function GameHud({
   const counter = [alone ? styles.clock : styles.status, numeric, { color: counterColor }];
 
   return (
-    <View testID="game-hud" style={{ height, zIndex: 2 }}>
-      <View testID="hud-back-slot" style={[styles.slot, { top }, leftSlot]}>
+    // Only Back takes touches. The HUD sits against the board's top row, so a touch anywhere else on
+    // it is a finger that landed just above a card and must reach that card's hitSlop.
+    <View testID="game-hud" pointerEvents="box-none" style={{ height, zIndex: 2 }}>
+      <View
+        testID="hud-back-slot"
+        pointerEvents="box-none"
+        style={[styles.slot, { top }, leftSlot]}
+      >
         <Pressable
           accessibilityRole="button"
           // Starts with the visible word, so Voice Control's "Tap Back" finds it.
           accessibilityLabel="Back, leave game"
+          // In a solo game the bar's row ends on the board's top edge. Back's touch area moves up
+          // by a card's reach so a finger just above the top-left card selects it instead of leaving.
+          hitSlop={island ? undefined : { top: CARD_GAP / 2, bottom: -CARD_GAP / 2 }}
           onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
           style={({ pressed }) => [styles.back, { opacity: pressed ? 0.4 : 1 }]}
         >
@@ -131,7 +141,11 @@ export function GameHud({
       </View>
 
       {/* The clock over the counter; without a clock the counter takes its place and style. */}
-      <View testID="hud-readout-slot" style={[styles.slot, { top }, rightSlot]}>
+      <View
+        testID="hud-readout-slot"
+        pointerEvents="none"
+        style={[styles.slot, { top }, rightSlot]}
+      >
         {clock !== null && <Clock value={clock} align={align} elapsed={elapsed} />}
         {status !== undefined && (
           <Text testID={statusTestID} {...readout} style={[counter, { textAlign: align }]}>
@@ -189,7 +203,8 @@ const styles = StyleSheet.create({
   clock: { ...typography.headline, lineHeight: 20 },
   deck: { flexDirection: "row", alignItems: "center", gap: 3 },
 
-  // The chevron and "Back" read as one iOS back button; the 44pt row is the whole hit target.
+  // The chevron and "Back" read as one iOS back button; the 44pt row is the whole hit target
+  // (in the bar, shifted up 5pt by hitSlop).
   back: {
     height: minTarget,
     minWidth: minTarget,

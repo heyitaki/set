@@ -26,7 +26,9 @@ export function FoundSets({ sets, count }: { sets: number[][]; count: number }) 
     };
   };
   return (
-    <View testID="found-sets" style={styles.row}>
+    // Display only, and it sits against the board's bottom row: a touch here is a finger that landed
+    // just below a card, so it passes through to that card's hitSlop.
+    <View testID="found-sets" pointerEvents="none" style={styles.row}>
       {Array.from({ length: count }, (_, index) => (
         <View
           key={index}
