@@ -112,6 +112,10 @@ export class RoomDO extends Server<Env> {
   }
 
   async onAlarm(): Promise<void> {
+    console.log("PROBE alarm start", this.name, Date.now(), JSON.stringify(this.room?.game ? "game" : this.room ? "lobby" : null));
+    try { await this.onAlarm2(); } finally { console.log("PROBE alarm end", this.name, Date.now()); }
+  }
+  async onAlarm2(): Promise<void> {
     // Gated like a game end's write, so two writes never read the same ratings.
     await this.ctx.blockConcurrencyWhile(() => this.flush());
     if (this.room?.game) await this.dispatch({ kind: "end_early" });
@@ -222,6 +226,7 @@ export class RoomDO extends Server<Env> {
    * next game end, restart, or alarm. Returns the ratings of each game written.
    */
   private async flush(): Promise<Map<string, Ratings | null>> {
+    console.log("PROBE flush", this.name, this.pending().length, Date.now());
     const written = new Map<string, Ratings | null>();
     for (const p of this.pending()) {
       try {

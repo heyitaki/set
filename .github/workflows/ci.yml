@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3, 4]
+        run: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,11 +25,13 @@ jobs:
             echo "::group::attempt $i"
             npx vitest run --reporter=verbose > /tmp/v.log 2>&1 &
             pid=$!
+            tail -f /tmp/v.log | grep --line-buffered -E 'PROBE|✓|×|stderr|FAIL' &
+            tp=$!
             for s in $(seq 1 120); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+            kill $tp || true
             if kill -0 $pid 2>/dev/null; then
               echo "::endgroup::"
               echo "HANG on attempt $i"
-              grep -vE '^\s+at ' /tmp/v.log
               ps -eo pid,ppid,pcpu,etime,cmd | grep -E 'workerd|vitest|node' | grep -v grep
               exit 1
             fi
