@@ -9,6 +9,8 @@ concurrency: deploy
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # A deploy takes about 3 minutes; a hung test suite fails here instead of holding the deploy for 6 hours.
+    timeout-minutes: 15
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:

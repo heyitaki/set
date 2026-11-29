@@ -355,30 +355,42 @@ describe("account deletion", () => {
 
   it("a game started while the deletion's batch waits is refused once it commits", async () => {
     // The Worker under test shares this env: hold DELETE /me's batch until the upload's is sent.
+    // Each side polls flags on its own timers. A promise resolved inside a Worker request would
+    // resume the test in that request's I/O context, and timers set there (this file's next
+    // test, vitest's timeout) die with the request: the run hangs with nothing left to fire.
     const batch = env.DB.batch.bind(env.DB);
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    let held!: () => void;
-    const deletionHeld = new Promise<void>((r) => (held = r));
-    let deletion: Promise<unknown> | undefined;
-    // A spy, so afterEach restores it even when a timeout leaves this test stuck on deletionHeld.
-    vi.spyOn(env.DB, "batch").mockImplementation(((stmts: D1PreparedStatement[]) => {
-      if (!deletion) {
-        held();
-        return (deletion = gate.then(() => batch(stmts)));
+    const tick = () => new Promise((r) => setTimeout(r, 1));
+    let calls = 0;
+    let released = false;
+    let deletionDone = false;
+    // A spy, so afterEach restores it even when a timeout leaves this test stuck.
+    vi.spyOn(env.DB, "batch").mockImplementation((async (stmts: D1PreparedStatement[]) => {
+      if (++calls === 1) {
+        try {
+          while (!released) await tick();
+          return await batch(stmts);
+        } finally {
+          deletionDone = true;
+        }
       }
-      release();
-      return deletion.then(() => batch(stmts));
+      released = true;
+      while (!deletionDone) await tick();
+      return batch(stmts);
     }) as typeof env.DB.batch);
     const deleted = api("held", "/me", "DELETE");
-    // The upload starts only once DELETE /me's batch is the one waiting.
-    await deletionHeld;
-    // Started after DELETE /me was sent, so only a deletion time read as its batch runs refuses it.
-    await new Promise((r) => setTimeout(r, 5));
     const fa = newSeed("findall");
-    const r = result(fa, findAllLog(fa), { localDate: today(), startedAt: Date.now() });
-    const res = await api("held", "/results", "POST", { results: [r], sentAt: Date.now() });
-    release(); // Frees the deletion even if the upload never reached its batch.
+    let r!: ReturnType<typeof result>;
+    let res!: Response;
+    try {
+      // The upload starts only once DELETE /me's batch is the one waiting.
+      await vi.waitFor(() => expect(calls).toBe(1), { interval: 1, timeout: 4000 });
+      // Started after DELETE /me was sent, so only a deletion time read as its batch runs refuses it.
+      await new Promise((r) => setTimeout(r, 5));
+      r = result(fa, findAllLog(fa), { localDate: today(), startedAt: Date.now() });
+      res = await api("held", "/results", "POST", { results: [r], sentAt: Date.now() });
+    } finally {
+      released = true; // Frees the deletion even if the upload never reached its batch.
+    }
     expect((await deleted).status).toBe(200);
     expect(await res.json()).toEqual({ acked: [r.id] });
     expect(await rows("SELECT 1 FROM results WHERE uid = 'held'")).toEqual([]);
