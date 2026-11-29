@@ -10,12 +10,11 @@ import {
 import { usernameOf } from "./friends";
 import type { Env } from "./index";
 import { sendPush } from "./push";
-import { afterReset } from "./stats";
+import { afterReset, DATE_RE } from "./stats";
 
 const MAX_BATCH = 100;
 const MAX_EVENTS = 2000;
 const DAY_MS = 86_400_000;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Req 14: from a day before the seed's UTC date to the end of the following day. */
@@ -133,7 +132,7 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
   // req 32 counts every stored result, validated or not; guest uploads feed stats too (req 27).
   const stats = out.ok ? out.result.typeStats : out.typeStats;
   // The same time GET /stats counts a result from (RESULT_COUNTS).
-  stmts.push(...typeStatsWrites(uid, stats, Math.min(now, s.startedAt), env));
+  stmts.push(...typeStatsWrites(uid, stats, Math.min(now, s.startedAt), s.localDate, env));
   // Leaderboards take only a validated, signed-in first attempt at a human pace. "First" counts every earlier
   // non-guest submission with the same seed or challenge, validated or not (reqs 14, 15, 27).
   // OR IGNORE: an entry conflict must never fail the batch, or the result could never be stored.
@@ -248,19 +247,30 @@ export async function submitResults(uid: string, body: unknown, env: Env): Promi
 }
 
 /**
- * Increments `type_stats` by the per-type counts (req 32) of one game played at `at`, skipping
+ * Increments total and daily per-type counts (req 32) of one game played at `at`, skipping
  * empty types. Writes nothing for a game from before the player's last stats reset.
  */
 export function typeStatsWrites(
   uid: string,
   stats: TypeStats,
   at: number,
+  localDate: string,
   env: Env,
 ): D1PreparedStatement[] {
   const stmts: D1PreparedStatement[] = [];
+  const daily: number[][] = [];
   for (let mask = 1; mask < 16; mask++) {
     const t = stats[mask];
     if (!t.opportunities && !t.takes && !t.drillAttempts) continue;
+    daily.push([
+      mask,
+      t.opportunities,
+      t.takes,
+      t.totalMs,
+      t.drillAttempts,
+      t.drillCorrect,
+      t.drillMs,
+    ]);
     stmts.push(
       env.DB.prepare(
         `INSERT INTO type_stats (uid, type_mask, opportunities, takes, total_ms, drill_attempts,
@@ -286,5 +296,22 @@ export function typeStatsWrites(
       ),
     );
   }
+  if (daily.length)
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO type_stats_daily (uid, local_date, type_mask, opportunities, takes, total_ms,
+           drill_attempts, drill_correct, drill_ms, created_at)
+         SELECT ?1, ?2, value ->> '$[0]', value ->> '$[1]', value ->> '$[2]', value ->> '$[3]',
+           value ->> '$[4]', value ->> '$[5]', value ->> '$[6]', ?3
+         FROM json_each(?4) WHERE ${afterReset("?5")}
+         ON CONFLICT (uid, local_date, type_mask) DO UPDATE SET
+           opportunities = opportunities + excluded.opportunities,
+           takes = takes + excluded.takes,
+           total_ms = total_ms + excluded.total_ms,
+           drill_attempts = drill_attempts + excluded.drill_attempts,
+           drill_correct = drill_correct + excluded.drill_correct,
+           drill_ms = drill_ms + excluded.drill_ms`,
+      ).bind(uid, localDate, Date.now(), JSON.stringify(daily), at),
+    );
   return stmts;
 }

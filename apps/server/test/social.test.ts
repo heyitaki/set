@@ -277,6 +277,11 @@ describe("account deletion", () => {
       ),
     ]);
     await api("del", "/stats", "DELETE");
+    // A game that counts after the reset, so there are counters for the deletion to remove.
+    await env.DB.exec("UPDATE stats_resets SET reset_at = 0 WHERE uid = 'del'");
+    const late = newSeed("findall");
+    await submit("del", result(late, findAllLog(late)));
+    expect(await rows("SELECT * FROM type_stats_daily WHERE uid = 'del'")).not.toEqual([]);
     expect(await rows("SELECT * FROM stats_resets WHERE uid = 'del'")).toHaveLength(1);
     expect(await (await api("del", "/me", "DELETE")).json()).toEqual({ deleted: true });
 
@@ -285,6 +290,7 @@ describe("account deletion", () => {
       "push_tokens",
       "results",
       "type_stats",
+      "type_stats_daily",
       "ratings",
       "stats_resets",
       "daily_entries",

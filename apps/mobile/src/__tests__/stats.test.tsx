@@ -1,5 +1,5 @@
 import * as fb from "@react-native-firebase/auth";
-import { emptyTypeStats, weaknessProfile } from "@set/core";
+import { emptyTypeStats, weaknessProfile, type WeaknessProfile } from "@set/core";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert, Text as MockText } from "react-native";
 import { resetStats, startAccount } from "../account";
@@ -7,6 +7,7 @@ import Home from "../app/index";
 import SettingsScreen from "../app/settings";
 import StatsScreen from "../app/stats";
 import { API_URL } from "../config";
+import { formatDate } from "../dates";
 import {
   getResult,
   hasPlayed,
@@ -18,7 +19,8 @@ import {
   saveMultiplayerGame,
   saveResult,
 } from "../db";
-import type { Stats } from "../stats";
+import { getSettings, updateSettings } from "../settings";
+import { type Stats, type TrendRow, windowStart } from "../stats";
 import { syncResults } from "../sync";
 
 jest.mock("expo-router", () => ({
@@ -33,7 +35,7 @@ jest.mock("expo-router", () => ({
 const { mockAuthState } =
   fb as unknown as typeof import("../../__mocks__/@react-native-firebase/auth");
 
-const EMPTY = "Play a game to start tracking";
+const EMPTY = "Play some games to track your stats!";
 const today = localDate(new Date());
 
 const emptyStats: Stats = {
@@ -88,11 +90,24 @@ function fixtureStats(): Stats {
 }
 
 let reply: Stats;
+/** The weakness profile for each start date a request asks for; null plays an older server. */
+let weaknessSince: ((from: string) => WeaknessProfile) | null;
 let stopAccount: () => void;
 beforeEach(() => {
+  weaknessSince = null;
+  updateSettings({ statsWindow: null });
   global.fetch = (async (url: string) => {
     if (url.endsWith("/me")) return Response.json({ username: "me", usernameChangedAt: null });
-    if (url.endsWith("/stats")) return Response.json(reply);
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith("/stats"))
+      return Response.json({
+        ...reply,
+        ...(weaknessSince && {
+          weaknessSince: Object.fromEntries(
+            searchParams.getAll("since").map((d) => [d, weaknessSince!(d)]),
+          ),
+        }),
+      });
     return Response.json({ error: "not_found" }, { status: 404 });
   }) as unknown as typeof fetch;
   mockAuthState.setUser(null);
@@ -142,12 +157,12 @@ test("home header trades the sign-in pill for stats as the account changes", asy
   expect(header()).toEqual(["sign-in", "settings"]);
 });
 
-test("every tab shows the empty state with no data", async () => {
+test("a new player sees one message and no tabs, picker or charts", async () => {
+  weaknessSince = () => weaknessProfile(emptyTypeStats());
   await signedInStats(emptyStats);
-  for (const tab of ["trends", "weakness", "multiplayer", "activity"]) {
-    await act(async () => openTab(tab));
-    expect(screen.getByText(EMPTY)).toBeTruthy();
-  }
+  expect(screen.getByText(EMPTY)).toBeTruthy();
+  expect(screen.queryAllByRole("tab")).toEqual([]);
+  expect(screen.queryAllByRole("radio")).toEqual([]);
 });
 
 test("tabs render fixture data", async () => {
@@ -267,6 +282,237 @@ test("weak kinds come first, and rows read as one to VoiceOver", async () => {
   expect(screen.getByLabelText(/^Only fill differs, weak\. Found 25%/)).toBeTruthy();
   await act(async () => openTab("multiplayer"));
   expect(screen.getByLabelText("Rating: 12")).toBeTruthy();
+});
+
+test("a window starts on a local calendar day, today included", () => {
+  const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 23, 30);
+  expect(windowStart("30d", at(2026, 11, 28))).toBe("2026-10-30");
+  expect(windowStart("3m", at(2026, 11, 28))).toBe("2026-08-28");
+  expect(windowStart("3m", at(2026, 1, 15))).toBe("2025-10-15");
+  // No Feb 31: the month's last day.
+  expect(windowStart("3m", at(2026, 5, 31))).toBe("2026-02-28");
+  // Across the clock change on Nov 1.
+  expect(windowStart("30d", at(2026, 11, 20))).toBe("2026-10-22");
+  expect(windowStart("all", at(2026, 11, 28))).toBeNull();
+});
+
+describe("time windows", () => {
+  const daysAgo = (n: number) => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12);
+  };
+  const day = (n: number) => localDate(daysAgo(n));
+  const row = (mode: string, n: number, over: Partial<TrendRow>): TrendRow => ({
+    avgDurationMs: null,
+    avgMeanMs: null,
+    avgScore: null,
+    games: 1,
+    localDate: day(n),
+    maxScore: null,
+    minDurationMs: null,
+    minMeanMs: null,
+    mode,
+    wins: null,
+    ...over,
+  });
+  const solo = (n: number, ms: number) => row("full", n, { avgDurationMs: ms, minDurationMs: ms });
+  const room = (n: number, games: number, wins: number, sets: number) =>
+    row("multiplayer", n, { avgScore: sets, games, maxScore: sets, wins });
+
+  /** Games 400, 60 and 5 days ago, each older one better. */
+  const windowed = (): Stats => ({
+    activity: [60, 5].map((n) => ({ games: 2, localDate: day(n) })),
+    datedSince: null,
+    multiplayer: {
+      games: 7,
+      rating: 12,
+      ratingHistory: [400, 60, 59, 5].map((n, i) => ({ at: daysAgo(n).getTime(), rating: i })),
+      setsPerGame: 6,
+      wins: 5,
+    },
+    trends: [
+      solo(400, 100_000),
+      room(400, 1, 1, 9),
+      solo(60, 200_000),
+      room(60, 3, 2, 4),
+      solo(5, 300_000),
+      room(5, 1, 0, 8),
+    ],
+    weakness: fixtureStats().weakness,
+  });
+  const quiet = (chances: number) => {
+    const types = emptyTypeStats();
+    Object.assign(types[1], { opportunities: chances, takes: 1, totalMs: 1000 });
+    return weaknessProfile(types);
+  };
+  beforeEach(() => {
+    weaknessSince = (from) => quiet(from === windowStart("30d", new Date()) ? 5 : 20);
+  });
+
+  const pick = (w: string) =>
+    act(async () => fireEvent.press(screen.getByTestId(`stats-window-${w}`)));
+  const selected = () =>
+    screen
+      .getAllByRole("radio")
+      .filter((r) => r.props.accessibilityState?.checked)
+      .map((r) => r.props.testID);
+
+  test("trends count, chart and name their best within the window", async () => {
+    await signedInStats(windowed());
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-30d"]);
+    await pick("3m");
+    const chart = () => screen.getByTestId("trend-full-time");
+    expect(chart()).toHaveTextContent(/Best in 3 months: 3:20\.0/);
+    expect(screen.getByText("Full deck · 2 games")).toBeTruthy();
+    await pick("30d");
+    expect(chart()).toHaveTextContent(/Best in 30 days: 5:00\.0/);
+    expect(screen.getByText("Full deck · 1 game")).toBeTruthy();
+    await pick("all");
+    expect(chart()).toHaveTextContent(/Best ever: 1:40\.0/);
+    expect(screen.getByText("Full deck · 3 games")).toBeTruthy();
+  });
+
+  test("multiplayer's record and rating chart follow the window; the rating stays current", async () => {
+    await signedInStats(windowed());
+    await act(async () => openTab("multiplayer"));
+    await pick("3m");
+    const tab = () => screen.getByTestId("stats-multiplayer");
+    expect(tab()).toHaveTextContent(
+      /Games played\s*4\s*Wins\s*2 \(50%\)\s*Sets per game\s*5\.0\s*Rating\s*12/,
+    );
+    expect(screen.getByTestId("rating-history")).toBeTruthy();
+    await pick("30d");
+    expect(tab()).toHaveTextContent(
+      /Games played\s*1\s*Wins\s*0 \(0%\)\s*Sets per game\s*8\.0\s*Rating\s*12/,
+    );
+    // One point cannot draw a line.
+    expect(screen.queryByTestId("rating-history")).toBeNull();
+    await pick("all");
+    expect(tab()).toHaveTextContent(/Games played\s*7\s*Wins\s*5 \(71%\)\s*Sets per game\s*6\.0/);
+  });
+
+  test("weakness uses the window's games and says when they are too few to mark weak kinds", async () => {
+    await signedInStats(windowed());
+    await act(async () => openTab("weakness"));
+    await pick("3m");
+    expect(screen.getByText(/Found 5% of 20 chances/)).toBeTruthy();
+    expect(screen.getByText(/needs 30 chances/)).toBeTruthy();
+    await pick("30d");
+    expect(screen.getByText(/Found 20% of 5 chances/)).toBeTruthy();
+    await pick("all");
+    expect(screen.getByText(/Found 25% of 40 chances/)).toBeTruthy();
+    expect(screen.queryByText(/needs 30 chances/)).toBeNull();
+  });
+
+  test("weakness says from when games are dated, only while a window reaches further back", async () => {
+    const at = daysAgo(40);
+    await signedInStats({ ...windowed(), datedSince: at.getTime() });
+    await act(async () => openTab("weakness"));
+    await pick("3m");
+    const note = `Counts games since ${formatDate(at)}. Earlier games are only in All time.`;
+    expect(screen.getByText(note)).toBeTruthy();
+    await pick("30d");
+    expect(screen.queryByText(note)).toBeNull();
+    await pick("all");
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  /** No games in the last 30 days, but some in the last 3 months. */
+  const idle = (): Stats => {
+    const s = windowed();
+    return {
+      ...s,
+      activity: s.activity.filter((r) => r.localDate < day(40)),
+      trends: s.trends.filter((r) => r.localDate < day(40)),
+    };
+  };
+
+  test("each tab opens on the shortest window with data for it", async () => {
+    const s = idle();
+    weaknessSince = (from) =>
+      from === windowStart("30d", new Date()) ? quiet(5) : weaknessProfile(emptyTypeStats());
+    await signedInStats({
+      ...s,
+      trends: s.trends.filter((r) => r.mode === "full" || r.games === 1),
+    });
+    await act(async () => openTab("weakness"));
+    expect(selected()).toEqual(["stats-window-30d"]);
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-3m"]);
+    await act(async () => openTab("multiplayer"));
+    expect(selected()).toEqual(["stats-window-all"]);
+    // Nothing was picked, so nothing is remembered.
+    expect(getSettings().statsWindow).toBeNull();
+  });
+
+  test("a picked window stays even when empty, and the others still widen from it", async () => {
+    weaknessSince = () => weaknessProfile(emptyTypeStats());
+    await signedInStats({ ...idle(), datedSince: Date.now() });
+    const order = () => screen.getAllByRole("tab").map((t) => t.props.testID);
+    const before = order();
+    await act(async () => openTab("trends"));
+    await pick("30d");
+    expect(screen.getByTestId("stats-empty")).toHaveTextContent("No games in the last 30 days");
+    await act(async () => openTab("multiplayer"));
+    expect(selected()).toEqual(["stats-window-3m"]);
+    await pick("30d");
+    expect(screen.getByTestId("stats-empty")).toHaveTextContent(
+      "No games with friends in the last 30 days",
+    );
+    expect(order()).toEqual(before);
+    await act(async () => openTab("weakness"));
+    expect(selected()).toEqual(["stats-window-all"]);
+    await pick("3m");
+    expect(screen.getByTestId("stats-empty")).toHaveTextContent("No games in the last 3 months");
+    expect(screen.getByText(/^Counts games since .* only in All time\.$/)).toBeTruthy();
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-30d"]);
+  });
+
+  test("the last choice is remembered, and widens only where it is empty", async () => {
+    updateSettings({ statsWindow: "3m" });
+    await signedInStats(windowed());
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-3m"]);
+    await pick("30d");
+    expect(getSettings().statsWindow).toBe("30d");
+    await screen.unmount();
+
+    await signedInStats(idle());
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-3m"]);
+    expect(getSettings().statsWindow).toBe("30d");
+  });
+
+  test("the picker hides on Activity, on a tab with no games ever, and with an older server", async () => {
+    await signedInStats(windowed());
+    await act(async () => openTab("activity"));
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    await screen.unmount();
+
+    await signedInStats({ ...windowed(), multiplayer: emptyStats.multiplayer, trends: [] });
+    await act(async () => openTab("multiplayer"));
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(screen.getByText("Play a game with friends to start your record")).toBeTruthy();
+    await screen.unmount();
+
+    weaknessSince = null;
+    updateSettings({ statsWindow: "30d" });
+    await signedInStats(windowed());
+    await act(async () => openTab("trends"));
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(screen.getByTestId("trend-full-time")).toHaveTextContent(/Best ever: 1:40\.0/);
+  });
+
+  test("home's practice card stays on all time", async () => {
+    weaknessSince = () => weaknessProfile(emptyTypeStats());
+    reply = windowed();
+    await act(async () => mockAuthState.setUser("me"));
+    await render(<Home />);
+    await flush();
+    expect(screen.getByTestId("practice-1")).toBeTruthy();
+  });
 });
 
 describe("reset stats", () => {

@@ -509,7 +509,15 @@ describe("game end", () => {
     expect(ratings).toMatchObject([{ games: 1 }, { games: 1 }]);
     expect(ratings[0].mu).toBeGreaterThan(25);
     expect(ratings[1].mu).toBeLessThan(25);
-    expect(await rows("SELECT * FROM type_stats WHERE uid = 'os-a'")).not.toEqual([]);
+    const counters = "type_mask, opportunities, takes, total_ms";
+    const totals = await rows(`SELECT ${counters} FROM type_stats WHERE uid = 'os-a'`);
+    expect(totals).not.toEqual([]);
+    // The same counts again, under the player's own local date.
+    expect(
+      await rows(
+        `SELECT ${counters} FROM type_stats_daily WHERE uid = 'os-a' AND local_date = '2026-11-23'`,
+      ),
+    ).toEqual(totals);
     clients.forEach((c) => c.close());
   });
 
@@ -666,7 +674,7 @@ describe("game end", () => {
     const ratings = await recordGame("LRAA", end, "lr-match", env);
     expect(Object.keys(ratings!)).toEqual(["lr-b"]);
     await env.DB.exec("DROP TRIGGER late_reset");
-    for (const table of ["ratings", "type_stats"])
+    for (const table of ["ratings", "type_stats", "type_stats_daily"])
       expect(
         (await rows(`SELECT uid FROM ${table} WHERE uid IN ('lr-a', 'lr-b')`)).map((r) => r.uid),
         table,
@@ -774,6 +782,7 @@ describe("game end", () => {
       for (const p of players) expect(p.rating_after === null).toBe(early || p.uid === null);
       expect(await rows("SELECT * FROM ratings WHERE uid = ?", gone)).toEqual([]);
       expect(await rows("SELECT * FROM type_stats WHERE uid = ?", gone)).toEqual([]);
+      expect(await rows("SELECT * FROM type_stats_daily WHERE uid = ?", gone)).toEqual([]);
       expect(await rows("SELECT uid FROM ratings WHERE uid IN (?, ?)", a, b)).toHaveLength(
         early ? 0 : 2,
       );

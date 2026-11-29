@@ -1,6 +1,7 @@
 import Storage from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";
 import { Appearance } from "react-native";
+import type { StatsWindow } from "./stats";
 import type { Theme } from "./themes";
 
 export type Settings = {
@@ -9,12 +10,19 @@ export type Settings = {
   appearance: "light" | "dark";
   sounds: boolean;
   haptics: boolean;
+  statsWindow: StatsWindow | null;
 };
 
 const KEY = "settings";
 // Sounds and haptics default on (req 37); Classic is the default theme (req 36). Light is the
 // default appearance, so installs from before the setting start in light too.
-const DEFAULTS: Settings = { theme: "classic", appearance: "light", sounds: true, haptics: true };
+const DEFAULTS: Settings = {
+  theme: "classic",
+  appearance: "light",
+  sounds: true,
+  haptics: true,
+  statsWindow: null,
+};
 
 let current: Settings | null = null;
 const listeners = new Set<() => void>();

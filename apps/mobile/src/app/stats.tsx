@@ -1,4 +1,4 @@
-import { DRILL_ROUNDS, type Mode, type WeaknessRow } from "@set/core";
+import { DRILL_ROUNDS, type Mode, WEAK_MIN_OPPORTUNITIES, type WeaknessRow } from "@set/core";
 import { router, Stack } from "expo-router";
 import { useRef, useState } from "react";
 import {
@@ -16,7 +16,8 @@ import { PracticeCard } from "../components/PracticeCard";
 import { formatDate, formatMonth, formatWeekday, parseDay } from "../dates";
 import { localDate } from "../db";
 import { formatClock, formatMs, MODE_INK, MODE_TITLES, plural, typeName } from "../modes";
-import { type Stats, type TrendRow, useStats } from "../stats";
+import { getSettings, updateSettings } from "../settings";
+import { type Stats, statsSince, type StatsWindow, type TrendRow, useStats } from "../stats";
 import {
   ACTION_INK,
   Button,
@@ -37,6 +38,12 @@ import {
 } from "../ui";
 
 const TABS = ["Trends", "Weakness", "Multiplayer", "Activity"] as const;
+const WINDOWS: StatsWindow[] = ["30d", "3m", "all"];
+const WINDOW_LABELS: Record<StatsWindow, string> = {
+  "30d": "30 days",
+  "3m": "3 months",
+  all: "All time",
+};
 type Tab = (typeof TABS)[number];
 // Progress is green, weakness belongs to the red drills, multiplayer to purple friends.
 const TAB_INK: Record<Tab, Ink> = {
@@ -46,9 +53,10 @@ const TAB_INK: Record<Tab, Ink> = {
   Weakness: DRILL_INK,
 };
 
-const EMPTY = "Play a game to start tracking";
+/** Shown alone, with no tabs, until the player has any stats. */
+const EMPTY = "Play some games to track your stats!";
 
-/** Shown instead of EMPTY once another tab has something. */
+/** For a tab with nothing while another has something. */
 const TAB_EMPTY: Record<Tab, string> = {
   Activity: "No games in the last year",
   Multiplayer: "Play a game with friends to start your record",
@@ -122,15 +130,18 @@ function Teaser() {
 function Tabs({ uid }: { uid: string }) {
   const colors = useColors();
   const accents = useAccents();
-  const { error, stats } = useStats(uid);
+  const { error, starts, stats } = useStats(uid, true);
   // Ordered once per visit, when stats first arrive, so tabs never jump while being read.
   const [order, setOrder] = useState<readonly Tab[] | null>(null);
-  if (stats && !order) setOrder(tabOrder(stats));
+  // Windows picked this visit, by tab.
+  const [windows, setWindows] = useState<Partial<Record<Tab, StatsWindow>>>({});
+  const hasData = stats !== null && TABS.some((t) => HAS_DATA[t](stats));
+  if (hasData && !order) setOrder(tabOrder(stats));
   const tabs = order ?? TABS;
   const [picked, setPicked] = useState<Tab | null>(null);
   const tab = picked ?? tabs[0];
 
-  if (!stats) {
+  if (!stats || !starts) {
     return (
       <View style={styles.center}>
         <Text style={[typography.body, styles.note, { color: colors.secondaryLabel }]}>
@@ -139,6 +150,23 @@ function Tabs({ uid }: { uid: string }) {
       </View>
     );
   }
+  if (!hasData) return <Empty tab="Trends" text={EMPTY} />;
+  const startOf = (w: StatsWindow) => (w === "all" || !stats.weaknessSince ? null : starts[w]);
+  // Unpicked, a tab shows the saved window (30 days at first), or the next wider one with data.
+  const saved = Math.max(0, WINDOWS.indexOf(getSettings().statsWindow ?? "30d"));
+  const window = !stats.weaknessSince
+    ? "all"
+    : (windows[tab] ??
+      WINDOWS.slice(saved).find((w) => HAS_DATA[tab](statsSince(stats, startOf(w)))) ??
+      "all");
+  const from = startOf(window);
+  const shown = statsSince(stats, from);
+  const datedSince = stats.datedSince;
+  const showCoverage =
+    tab === "Weakness" &&
+    from !== null &&
+    datedSince != null &&
+    from < localDate(new Date(datedSince));
   const Body = BODIES[tab];
   return (
     <>
@@ -157,6 +185,7 @@ function Tabs({ uid }: { uid: string }) {
             ]}
           >
             <Text
+              adjustsFontSizeToFit
               numberOfLines={1}
               style={[
                 typography.subheadline,
@@ -171,12 +200,66 @@ function Tabs({ uid }: { uid: string }) {
           </Pressable>
         ))}
       </View>
-      {HAS_DATA[tab](stats) ? <Body stats={stats} /> : <Empty stats={stats} tab={tab} />}
+      {stats.weaknessSince && tab !== "Activity" && HAS_DATA[tab](stats) && (
+        <View accessibilityRole="radiogroup" style={styles.windows}>
+          {WINDOWS.map((w) => (
+            <Pressable
+              key={w}
+              testID={`stats-window-${w}`}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: window === w }}
+              onPress={() => {
+                setWindows({ ...windows, [tab]: w });
+                updateSettings({ statsWindow: w });
+              }}
+              style={({ pressed }) => [
+                styles.window,
+                { opacity: pressed ? 0.6 : 1 },
+                window === w && { backgroundColor: accents.tint[TAB_INK[tab]] },
+              ]}
+            >
+              <Text
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                style={[
+                  typography.subheadline,
+                  styles.note,
+                  window === w
+                    ? {
+                        color: accents.text[TAB_INK[tab]],
+                        fontWeight: typography.headline.fontWeight,
+                      }
+                    : { color: colors.secondaryLabel },
+                ]}
+              >
+                {WINDOW_LABELS[w]}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {showCoverage && (
+        <Text style={[typography.footnote, styles.coverage, { color: colors.secondaryLabel }]}>
+          {`Counts games since ${formatDate(datedSince)}. Earlier games are only in All time.`}
+        </Text>
+      )}
+      {HAS_DATA[tab](shown) ? (
+        <Body stats={shown} window={window} />
+      ) : (
+        <Empty
+          tab={tab}
+          text={
+            window !== "all" && HAS_DATA[tab](stats)
+              ? `No games${tab === "Multiplayer" ? " with friends" : ""} in the last ${WINDOW_LABELS[window]}`
+              : TAB_EMPTY[tab]
+          }
+        />
+      )}
     </>
   );
 }
 
-function Empty({ stats, tab }: { stats: Stats; tab: Tab }) {
+function Empty({ tab, text }: { tab: Tab; text: string }) {
   const colors = useColors();
   const accents = useAccents();
   return (
@@ -186,7 +269,7 @@ function Empty({ stats, tab }: { stats: Stats; tab: Tab }) {
         testID="stats-empty"
         style={[typography.body, styles.note, { color: colors.secondaryLabel }]}
       >
-        {TABS.some((t) => HAS_DATA[t](stats)) ? TAB_EMPTY[tab] : EMPTY}
+        {text}
       </Text>
     </View>
   );
@@ -273,7 +356,7 @@ const TRENDS: { metrics: Metric[]; mode: string; title: string }[] = [
 const games = (rows: TrendRow[]) => rows.reduce((n, r) => n + r.games, 0);
 
 /** Most-played modes first. */
-function Trends({ stats }: { stats: Stats }) {
+function Trends({ stats, window }: { stats: Stats; window: StatsWindow }) {
   const accents = useAccents();
   const shown = TRENDS.map((t) => ({ ...t, rows: stats.trends.filter((r) => r.mode === t.mode) }))
     .filter((t) => t.rows.length > 0)
@@ -289,7 +372,14 @@ function Trends({ stats }: { stats: Stats }) {
             headerColor={ink}
           >
             {t.metrics.map((m) => (
-              <TrendChart key={m.key} color={ink} metric={m} mode={t.mode} rows={t.rows} />
+              <TrendChart
+                key={m.key}
+                color={ink}
+                metric={m}
+                mode={t.mode}
+                rows={t.rows}
+                window={window}
+              />
             ))}
           </ListSection>
         );
@@ -303,11 +393,13 @@ function TrendChart({
   metric: m,
   mode,
   rows,
+  window,
 }: {
   color: string;
   metric: Metric;
   mode: string;
   rows: TrendRow[];
+  window: StatsWindow;
 }) {
   const colors = useColors();
   const best = rows.map(m.best);
@@ -315,7 +407,8 @@ function TrendChart({
   // One day cannot draw a line; with one game a day, best and average coincide.
   const single = rows.length === 1 || rows.every((r) => r.games === 1);
   const known = best.filter((v): v is number => v !== null);
-  const bestEver = known.length ? (m.better === "lower" ? Math.min : Math.max)(...known) : null;
+  const bestInWindow = known.length ? (m.better === "lower" ? Math.min : Math.max)(...known) : null;
+  const caption = window === "all" ? "Best ever" : `Best in ${WINDOW_LABELS[window]}`;
   const last = rows.at(-1)!;
   const lastBest = best.at(-1);
   const lastAvg = avg.at(-1);
@@ -349,7 +442,7 @@ function TrendChart({
         max={m.max}
       />
       <Text style={[typography.footnote, numeric, { color: colors.secondaryLabel }]}>
-        {`Best ever: ${bestEver === null ? "-" : m.format(bestEver)}\nLast played ${formatDate(last.localDate)}: ${latest}`}
+        {`${caption}: ${bestInWindow === null ? "-" : m.format(bestInWindow)}\nLast played ${formatDate(last.localDate)}: ${latest}`}
       </Text>
     </View>
   );
@@ -367,7 +460,14 @@ function Weakness({ stats }: { stats: Stats }) {
     );
   return (
     <View testID="stats-weakness" style={styles.section}>
-      <ListSection footer="How often you took a set of each kind while one was on the board. Kinds well below your overall rate are marked weak.">
+      <ListSection
+        footer={
+          "How often you took a set of each kind while one was on the board. Kinds well below your overall rate are marked weak." +
+          (stats.weaknessSince && !rows.some((r) => r.opportunities >= WEAK_MIN_OPPORTUNITIES)
+            ? ` A kind needs ${WEAK_MIN_OPPORTUNITIES} chances before it can be marked weak.`
+            : "")
+        }
+      >
         <StatRow
           label="Sets you found"
           value={pct(overallRate)}
@@ -591,7 +691,7 @@ function Activity({ stats }: { stats: Stats }) {
   );
 }
 
-const BODIES: Record<Tab, (p: { stats: Stats }) => React.ReactNode> = {
+const BODIES: Record<Tab, (p: { stats: Stats; window: StatsWindow }) => React.ReactNode> = {
   Activity,
   Multiplayer,
   Trends,
@@ -614,6 +714,7 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     columnGap: space.sm,
   },
+  coverage: { marginHorizontal: 2 * space.lg },
   heatmap: { flexDirection: "row" },
   note: { textAlign: "center" },
   scale: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.sm },
@@ -624,6 +725,8 @@ const styles = StyleSheet.create({
   tab: {
     borderRadius: radius.control,
     flexGrow: 1,
+    // Larger text sizes shrink to fit rather than run past the track.
+    flexShrink: 1,
     minHeight: minTarget,
     padding: space.sm,
     justifyContent: "center",
@@ -634,4 +737,12 @@ const styles = StyleSheet.create({
     padding: space.xs,
     marginHorizontal: space.lg,
   },
+  window: {
+    borderRadius: radius.control,
+    flex: 1,
+    minHeight: minTarget,
+    padding: space.sm,
+    justifyContent: "center",
+  },
+  windows: { flexDirection: "row", gap: space.sm, marginHorizontal: space.lg },
 });

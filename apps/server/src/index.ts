@@ -68,7 +68,7 @@ const handler = {
       case "GET /me":
         return getMe(uid, env);
       case "GET /stats":
-        return getStats(uid, env);
+        return getStats(uid, env, url.searchParams.getAll("since"));
       case "GET /users/search":
         return searchUsers(uid, url.searchParams.get("q"), env);
       case "POST /challenges":

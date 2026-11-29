@@ -26,6 +26,7 @@ it("applies the schema", async () => {
     "results",
     "stats_resets",
     "type_stats",
+    "type_stats_daily",
     "users",
   ]);
 });

@@ -10,7 +10,7 @@ const RECORD_ATTEMPTS = 3;
 
 /**
  * The game-end write (reqs 22, 23, 30): `matches`, `match_players`, `ratings`, and
- * `type_stats` in one D1 batch. A uid with no `users` row is a deleted account: its seat is
+ * total and daily type stats in one D1 batch. A uid with no `users` row is a deleted account: its seat is
  * stored with uid NULL, its timeline takes with `by` null, and it gets no user-keyed write,
  * though it still sits in the `rate` call so the others' ranks are unchanged. An early end is
  * stored unrated. `matchId` is stable across retries: a match already stored writes nothing.
@@ -121,7 +121,9 @@ async function recordOnce(
       ),
     );
     if (!kept) continue;
-    stmts.push(...typeStatsWrites(p.uid, end.stats[p.uid], end.startedAt, env));
+    stmts.push(
+      ...typeStatsWrites(p.uid, end.stats[p.uid], end.startedAt, end.localDates[p.uid], env),
+    );
     if (!next) continue;
     ratings[p.uid] = { after: Math.round(ordAfter!), before: Math.round(ordBefore!) };
     stmts.push(

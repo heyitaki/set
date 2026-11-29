@@ -27,6 +27,7 @@ test("settings default on and persist changes made on the Settings screen", asyn
     appearance: "light",
     sounds: true,
     haptics: true,
+    statsWindow: null,
   });
   await render(<SettingsScreen />);
 
@@ -39,6 +40,7 @@ test("settings default on and persist changes made on the Settings screen", asyn
     appearance: "light",
     sounds: false,
     haptics: true,
+    statsWindow: null,
   });
 });
 
@@ -47,7 +49,13 @@ test("settings ignore keys the app no longer has", () => {
     const storage = jest.requireMock<{ default: typeof Storage }>("expo-sqlite/kv-store").default;
     storage.setItemSync("settings", JSON.stringify({ theme: "bold", colorblind: true }));
     const { getSettings: load } = jest.requireActual<typeof import("../settings")>("../settings");
-    expect(load()).toEqual({ theme: "bold", appearance: "light", sounds: true, haptics: true });
+    expect(load()).toEqual({
+      theme: "bold",
+      appearance: "light",
+      sounds: true,
+      haptics: true,
+      statsWindow: null,
+    });
   });
 });
 

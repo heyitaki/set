@@ -1,6 +1,8 @@
 import { emptyTypeStats, weaknessProfile } from "@set/core";
 import type { Env } from "./index";
 
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 const DAY_MS = 86_400_000;
 // 52 weeks plus a day of slack: local dates can run a day ahead of UTC. The client clips.
 const ACTIVITY_DAYS = 52 * 7 + 1;
@@ -28,24 +30,43 @@ interface TypeRow {
   type_mask: number;
 }
 
+function typeStats(rows: TypeRow[]) {
+  const stats = emptyTypeStats();
+  for (const r of rows) {
+    stats[r.type_mask] = {
+      drillAttempts: r.drill_attempts,
+      drillCorrect: r.drill_correct,
+      drillMs: r.drill_ms,
+      opportunities: r.opportunities,
+      takes: r.takes,
+      totalMs: r.total_ms,
+    };
+  }
+  return stats;
+}
+
 /**
  * GET /stats, backing reqs 31-34 in one D1 round trip. Trends cover validated results per
  * mode and local day, with multiplayer as mode `multiplayer` (sets per game in the score
  * columns); the client picks each mode's primary metric. Games from before the caller's last
  * reset are left out.
  */
-export async function getStats(uid: string, env: Env): Promise<Response> {
-  const since = new Date(Date.now() - ACTIVITY_DAYS * DAY_MS).toISOString().slice(0, 10);
-  const [trends, types, record, rating, history, activity] = await env.DB.batch([
+export async function getStats(uid: string, env: Env, since: string[] = []): Promise<Response> {
+  if (since.length > 4 || since.some((d) => !DATE_RE.test(d)))
+    return Response.json({ error: "since_invalid" }, { status: 400 });
+  const dates = [...new Set(since)];
+  const activitySince = new Date(Date.now() - ACTIVITY_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const [trends, types, record, rating, history, activity, daily, coverage] = await env.DB.batch([
     env.DB.prepare(
       `SELECT mode, local_date AS localDate, COUNT(*) AS games,
          MIN(duration_ms) AS minDurationMs, AVG(duration_ms) AS avgDurationMs,
          MAX(score) AS maxScore, AVG(score) AS avgScore,
-         MIN(mean_ms) AS minMeanMs, AVG(mean_ms) AS avgMeanMs
+         MIN(mean_ms) AS minMeanMs, AVG(mean_ms) AS avgMeanMs, NULL AS wins
        FROM results WHERE uid = ?1 AND validated = 1 AND ${RESULT_COUNTS}
        GROUP BY mode, local_date
        UNION ALL
-       SELECT 'multiplayer', mp.local_date, COUNT(*), NULL, NULL, MAX(sets), AVG(sets), NULL, NULL
+       SELECT 'multiplayer', mp.local_date, COUNT(*), NULL, NULL, MAX(sets), AVG(sets), NULL, NULL,
+         SUM(rank = 1)
        FROM ${COUNTED_MATCHES} GROUP BY mp.local_date
        ORDER BY localDate, mode`,
     ).bind(uid),
@@ -65,22 +86,29 @@ export async function getStats(uid: string, env: Env): Promise<Response> {
          SELECT local_date FROM results WHERE uid = ?1 AND ${RESULT_COUNTS}
          UNION ALL SELECT mp.local_date FROM ${COUNTED_MATCHES})
        WHERE local_date >= ?2 GROUP BY local_date ORDER BY local_date`,
-    ).bind(uid, since),
+    ).bind(uid, activitySince),
+    env.DB.prepare(
+      `SELECT d.value AS since, t.type_mask, SUM(t.opportunities) AS opportunities,
+         SUM(t.takes) AS takes, SUM(t.total_ms) AS total_ms,
+         SUM(t.drill_attempts) AS drill_attempts, SUM(t.drill_correct) AS drill_correct,
+         SUM(t.drill_ms) AS drill_ms
+       FROM json_each(?2) d JOIN type_stats_daily t ON t.local_date >= d.value
+       WHERE t.uid = ?1 GROUP BY d.value, t.type_mask`,
+    ).bind(uid, JSON.stringify(dates)),
+    env.DB.prepare(
+      `SELECT MIN(created_at) AS first,
+         COALESCE(SUM(opportunities + takes + drill_attempts), 0) =
+           (SELECT COALESCE(SUM(opportunities + takes + drill_attempts), 0)
+            FROM type_stats WHERE uid = ?1) AS complete
+       FROM type_stats_daily WHERE uid = ?1`,
+    ).bind(uid),
   ]);
-  const stats = emptyTypeStats();
-  for (const r of types.results as TypeRow[]) {
-    stats[r.type_mask] = {
-      drillAttempts: r.drill_attempts,
-      drillCorrect: r.drill_correct,
-      drillMs: r.drill_ms,
-      opportunities: r.opportunities,
-      takes: r.takes,
-      totalMs: r.total_ms,
-    };
-  }
+  const dated = coverage.results[0] as { complete: number; first: number | null };
+  const dailyRows = daily.results as (TypeRow & { since: string })[];
   const r = rating.results[0] as { mu: number; sigma: number } | undefined;
   return Response.json({
     activity: activity.results,
+    datedSince: dated.complete ? null : (dated.first ?? Date.now()),
     multiplayer: {
       ...(record.results[0] as { games: number; setsPerGame: number | null; wins: number }),
       rating: r ? ordinal(r.mu, r.sigma) : null,
@@ -90,7 +118,10 @@ export async function getStats(uid: string, env: Env): Promise<Response> {
       })),
     },
     trends: trends.results,
-    weakness: weaknessProfile(stats),
+    weakness: weaknessProfile(typeStats(types.results as TypeRow[])),
+    weaknessSince: Object.fromEntries(
+      dates.map((d) => [d, weaknessProfile(typeStats(dailyRows.filter((r) => r.since === d)))]),
+    ),
   });
 }
 
