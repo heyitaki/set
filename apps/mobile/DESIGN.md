@@ -213,8 +213,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 
 ### Primary
 
-- **Label Ink** (`label-ink` light, `label-ink-dark` dark): primary text, unaccented icons, the game clock. The code also exposes it as `primary`, which nothing paints with now that buttons take the action ink.
-- **On Ink** (`on-ink`, `on-ink-dark`): kept in `colors.ts`; buttons on an ink use white.
+- **Label Ink** (`label-ink` light, `label-ink-dark` dark): primary text, unaccented icons, the game clock.
 
 ### Neutral
 
@@ -260,7 +259,6 @@ The card theme files in `src/themes/` (Classic table, Bold contrast) supply the 
 - **Subheadline** (400, 15/20): row subtitles, the streak line, theme names; small button labels use it at weight 600.
 - **Footnote** (400, 13/18): section headers and footers, toasts, and at 600 the HUD counter and the take player-name label.
 - **Caption 1** (400, 12/16): stats chart labels, and scoreboard names at 600.
-- Title 3, Callout and Caption 2 exist in the scale but no screen uses them yet.
 
 ### Named Rules
 
@@ -285,7 +283,7 @@ All values are iOS points; the spacing scale is `xs` 4, `sm` 8, `md` 12, `lg` 16
 ### Game HUD layout
 
 - Game screens set `statusBarHidden` and hide the navigation header; the HUD replaces both.
-- **Ears (Dynamic Island phones, top inset 59pt or more and width at least 390pt):** the HUD lives in the top inset, so the board starts right under it. The island is 125.3pt wide on every island iPhone (126 in the code) and its center sits 29.7pt above the top safe inset (measured: 59pt inset on iPhone 16, 62pt on 17 Pro and Pro Max, 68pt on Air). Each ear is `(screen width - 126) / 2` wide; the Back control is centered in the left ear and the readouts in the right one, both centered vertically on the island, which keeps them clear of the screen's corner curves. Island phones narrower than 390pt use the bar, including iPhone Air under Display Zoom (about 375pt wide, inset still past 59pt).
+- **Ears (Dynamic Island phones, top inset 59pt or more and width at least 390pt):** the HUD lives in the top inset, so the board starts right under it. The island is 125.3pt wide on every island iPhone (126 in the code) and its center sits 29.7pt above the top safe inset (measured: 59pt inset on iPhone 16, 62pt on 17 Pro and Pro Max, 68pt on Air). Each ear is `(screen width - 126) / 2` wide; the Back control is centered in the left ear and the readouts in the right one, both centered vertically on the island, which keeps them clear of the screen's corner curves.
 - **Bar (notch and home-button phones, plus island phones narrower than 390pt, including iPhone Air under Display Zoom at about 375pt with an inset still past 59pt):** a 44pt row right under the top safe inset (at least 8pt from the top on a home-button phone, whose inset is zero with the status bar hidden), its sides lined up with the board's edges. Notch ears are too short for the two-line readout, and on the older, wider notches its top corner would reach the screen's curve.
 - **Back control:** an iOS back button, the `chevron.left` symbol (17pt, semibold) beside "Back" in Body, both in label ink, no background, a 44pt-tall target at least 44pt wide, 40% opacity while pressed, Dynamic Type capped at 1.3; accessibility label "Back, leave game", which starts with the visible word so Voice Control finds it. It returns to the previous screen, or home when there is none. About 60pt wide, it fits the narrowest island ear (133pt on a 393pt screen) with room on both sides.
 - **Readouts:** the clock (whole seconds, `m:ss` or `h:mm:ss` from `formatClock`; a trial's countdown rounds up so it opens on 1:00 and ends on 0:00; Headline at 20pt leading, label, tabular) over the counter (Footnote 600 at 16pt leading, HUD secondary label, tabular, shrinks to fit), centered in an ear or right-aligned in the bar. Both cap Dynamic Type at 1.3 and stay on one line; the island clock caps its width at 88pt to clear the screen corner. Trials show the sets taken, find-all the sets found and drills the round (the daily is a find-all board). Full deck shows the cards left in the deck as the `rectangle.portrait.on.rectangle.portrait` glyph beside the number, no word (accessibility label "N cards left"). Solo modes pass their clock and drills count from mount. Room games show no clock, since a rejoin would restart a local one, so their cards-left count takes the clock's place and style.
@@ -352,10 +350,6 @@ SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted la
 ### Navigation
 
 Native stack. Opaque header on the grouped background (clear on backdrop screens), no shadow, minimal back button (chevron only), action-ink tint. Home draws its own header row; Settings, Stats and Friends use large titles.
-
-### Game HUD
-
-See Layout.
 
 ### Scoreboard
 
