@@ -302,7 +302,6 @@ The chrome is flat. Depth comes from tonal layering (grouped cells on the groupe
 - **Card shadow** (from the theme's `cardShadow`): content, drawn on every card.
 - **Selection ring** (`0 0 0 3px` in the theme's `selRing`, layered over the card shadow): a selected card.
 - **Own-take glow** (`0 0 8px 0px` in the theme's `selRing` at 50% alpha): only on the ghost copies of a set you just took.
-- **Pause tile** (`0 6px 20px` black at 12%): only on the app-icon tile of the pause cover. The tile stands in for the app icon, not chrome, and shares its field's color, so the shadow is its only edge.
 
 ### Named Rules
 
@@ -346,11 +345,11 @@ SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted la
 
 ### Logo
 
-`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): Spotter, a capsule in the theme's green ink with eyes in the card white and a face in the theme text ink, leaning 6 degrees and cropped flat at the bottom so it peeks over whatever it sits on; its box is centered on the lean, so neither side is cropped. It has no backdrop, so it reads on the light and dark grouped backgrounds alike. It sits beside the home title, above the sign-in title (64pt) and in the Settings footer with the version. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic colors on a 15% tint of the green (`iconField`).
+`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): Spotter, a capsule in the theme's green ink with eyes in the card white and a face in the theme text ink, leaning 6 degrees and cropped flat at the bottom so it peeks over whatever it sits on; its box is centered on the lean, so neither side is cropped. It has no backdrop, so it reads on the light and dark grouped backgrounds alike. It sits beside the home title, above the sign-in title (64pt), beside the name on the pause cover (56pt) and in the Settings footer with the version. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic colors on a 15% tint of the green (`iconField`).
 
 ### Pause cover
 
-`PauseCover` (`src/components/PauseCover.tsx`): whenever the app is not active (backgrounded, the app switcher, Control Center, a call), a solo game hides under a full-screen `iconField` of the chosen theme (Classic `#dcefe4`, Bold `#d9f2e9`), the same in light and dark, with the app icon as a centered 120pt tile with continuous 22.5% corners and the pause tile shadow. No text, no button, and no animation in or out, so the board never shows in the switcher. Every solo clock stops with it (`src/clock.ts`) and resumes from the same value when it lifts. Rooms never show it.
+`PauseCover` (`src/components/PauseCover.tsx`): whenever the app is not active (backgrounded, the app switcher, Control Center, a call), a solo game hides under a full-screen `iconField` of the chosen theme (Classic `#dcefe4`, Bold `#d9f2e9`), the same in light and dark, with the home header's lockup centered on it at 56pt: the `Logo` beside "Set", the name in the theme's text ink, which stays dark in dark mode since the field does. No tile, no shadow, no other text, no button, and no animation in or out, so the board never shows in the switcher. Every solo clock stops with it (`src/clock.ts`) and resumes from the same value when it lifts. Rooms never show it.
 
 ### Navigation
 

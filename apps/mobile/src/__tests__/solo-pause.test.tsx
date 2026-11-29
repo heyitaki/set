@@ -1,7 +1,20 @@
 import { findAllBoard, isSet, isSetRounds, replay, setsOn } from "@set/core";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react-native";
 import { router } from "expo-router";
-import { AppState, type AppStateStatus, type NativeEventSubscription } from "react-native";
+import {
+  AppState,
+  type AppStateStatus,
+  type NativeEventSubscription,
+  useColorScheme,
+} from "react-native";
 import type * as SoloRoute from "../app/solo/[mode]";
 import type * as Clock from "../clock";
 import type * as Drill from "../components/Drill";
@@ -276,4 +289,18 @@ test("a game mounted mid-pause is covered from its first frame, in the card them
   expect(screen.getByTestId("pause-cover")).toHaveStyle({ backgroundColor: "#dcefe4" });
   await act(() => updateSettings({ theme: "bold" }));
   expect(screen.getByTestId("pause-cover")).toHaveStyle({ backgroundColor: "#d9f2e9" });
+});
+
+test("the cover is the same in dark mode, its name in the theme's dark text ink", async () => {
+  jest.mocked(useColorScheme).mockReturnValue("dark");
+  try {
+    mockParams = { mode: "full" };
+    await state("inactive");
+    await render(<SoloScreen />);
+    const cover = screen.getByTestId("pause-cover");
+    expect(cover).toHaveStyle({ backgroundColor: "#dcefe4" });
+    expect(within(cover).getByText("Set")).toHaveStyle({ color: "#161a22" });
+  } finally {
+    jest.mocked(useColorScheme).mockReturnValue("light");
+  }
 });
