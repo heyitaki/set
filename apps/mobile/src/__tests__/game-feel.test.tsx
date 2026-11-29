@@ -35,7 +35,8 @@ jest.mock("partysocket", () => {
   class FakeSocket {
     static last: FakeSocket;
     listeners: Record<string, ((e: unknown) => void)[]> = {};
-    reconnect = jest.fn();
+    // As partysocket does, for a socket that is open.
+    reconnect = jest.fn(() => this.emit("close", { code: 1000 }));
     close = jest.fn();
     send = jest.fn();
     constructor() {
@@ -285,11 +286,10 @@ test("a pending claim does not reconnect after another player takes the last set
   });
   expect(result.current.pending).toBe(1);
   expect(setsOn(result.current.board)).toHaveLength(0);
-  await advance(5001);
+  await advance(29_999);
   expect(socket().reconnect).not.toHaveBeenCalled();
   expect(result.current.reconnecting).toBe(false);
   // But a game_over that never arrives does not hold the room for good.
-  await advance(29_998);
   expect(socket().reconnect).not.toHaveBeenCalled();
   await advance(1);
   expect(socket().reconnect).toHaveBeenCalledTimes(1);
@@ -314,6 +314,72 @@ test("a game_over in time ends the wait for the last claim's reply", async () =>
   expect(socket().reconnect).not.toHaveBeenCalled();
 });
 
+test("a game_over lost after our last set reconnects after 30 s", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  await server(roomState([0, 1, 2, 3]));
+  for (const id of [0, 1, 2]) await act(() => result.current.tap(id));
+  await server({ result: "ok", seq: 1, type: "claim_result" });
+  await server({
+    board: [3],
+    by: "me",
+    cards: [0, 1, 2],
+    deck_left: 0,
+    scores: { me: 1 },
+    type: "set_taken",
+    v: 2,
+  });
+  await advance(29_999);
+  expect(socket().reconnect).not.toHaveBeenCalled();
+  await advance(1);
+  expect(socket().reconnect).toHaveBeenCalledTimes(1);
+});
+
+test("a claim on a board with no set left does not shorten the wait for game_over", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  await server(roomState([0, 1, 2, 3, 4, 9]));
+  await server({
+    board: [3, 4, 9],
+    by: "bo",
+    cards: [0, 1, 2],
+    deck_left: 0,
+    scores: { bo: 1 },
+    type: "set_taken",
+    v: 2,
+  });
+  for (const id of [3, 4, 9]) await act(() => result.current.tap(id));
+  expect(result.current.pending).toBe(1);
+  await advance(29_999);
+  expect(socket().reconnect).not.toHaveBeenCalled();
+});
+
+test("a take that leaves a set on the board starts no wait for game_over", async () => {
+  await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  const cards = setsOn(deal.board)[0];
+  const next = takeSet(deal, cards).state;
+  await server({
+    board: next.board,
+    by: "bo",
+    cards,
+    deck_left: next.deck.length,
+    scores: { bo: 1 },
+    type: "set_taken",
+    v: 2,
+  });
+  await advance(60_000);
+  expect(socket().reconnect).not.toHaveBeenCalled();
+});
+
+test("a reconnect's room_state drops a selected card that was taken meanwhile", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  await server(roomState([0, 1, 2, 3]));
+  for (const id of [0, 3]) await act(() => result.current.tap(id));
+  await act(() => socket().emit("close", { code: 1006 }));
+  await server({ ...roomState([0, 1, 2]), v: 5 });
+  expect(result.current.selected).toEqual([0]);
+});
+
 test("a join with no room_state for 10 s reconnects", async () => {
   const { result } = await renderHook(() => useRoom("QX7K", "me"));
   await act(() => socket().emit("open", {}));
@@ -332,6 +398,42 @@ test("a join whose socket closes leaves reconnecting to the socket", async () =>
   await renderHook(() => useRoom("QX7K", "me"));
   await act(() => socket().emit("open", {}));
   await act(() => socket().emit("close", { code: 1006 }));
+  await advance(10_000);
+  expect(socket().reconnect).not.toHaveBeenCalled();
+});
+
+test("a room_state for the account's other device leaves this one's claim in flight", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  const cards = setsOn(deal.board)[0];
+  for (const id of cards) await act(() => result.current.tap(id));
+  await server({ ...roomState(deal.board), v: 2 });
+  expect(result.current).toMatchObject({ pending: 1, selected: cards });
+  await server({ result: "ok", seq: 1, type: "claim_result" });
+  expect(jest.mocked(Haptics.notificationAsync).mock.calls).toEqual([["success"]]);
+  for (const id of cards) await act(() => result.current.tap(id));
+  expect(result.current.selected).toEqual([]);
+});
+
+test("a claim still times out after a room_state for the account's other device", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  for (const id of setsOn(deal.board)[0]) await act(() => result.current.tap(id));
+  await server({ ...roomState(deal.board), v: 2 });
+  await advance(5000);
+  expect(socket().reconnect).toHaveBeenCalledTimes(1);
+});
+
+test("messages that came while the app was suspended go before an overdue timeout", async () => {
+  const { result } = await renderHook(() => useRoom("QX7K", "me"));
+  const deal = startDeal(seed).state;
+  await server(roomState(deal.board));
+  for (const id of setsOn(deal.board)[0]) await act(() => result.current.tap(id));
+  // The overdue timer fires once, ahead of the waiting reply.
+  await act(() => jest.runOnlyPendingTimers());
+  await server({ result: "too_slow", seq: 1, type: "claim_result" });
   await advance(10_000);
   expect(socket().reconnect).not.toHaveBeenCalled();
 });
@@ -379,7 +481,7 @@ test("a same-account socket's matching seq leaves our untaken cards selectable",
 
 test.each([
   ["answered", { lockout_until: 0, result: "too_slow", seq: 1, type: "claim_result" }],
-  ["already resynced", { ...roomState([]), v: 2 }],
+  ["cut off by the game's end", { ...roomState([]), phase: "lobby", v: 2 }],
 ])("a room claim that was %s never times out", async (_, reply) => {
   const { result } = await renderHook(() => useRoom("QX7K", "me"));
   const deal = startDeal(seed).state;
@@ -500,7 +602,9 @@ test("a finished room game is stored at once and notifies subscribers later, eve
   expect(subscriber.result.current).toBe(version);
   await unmount();
   expect(subscriber.result.current).toBe(version);
-  await advance(0);
+  await advance(99);
+  expect(subscriber.result.current).toBe(version);
+  await advance(1);
   expect(subscriber.result.current).toBe(version + 1);
   expect(playedDates()).toContain("2026-01-05");
 });
@@ -514,6 +618,7 @@ test("a tap re-renders only the card it changes", async () => {
   const tap = jest.fn();
   await view.rerender(<Board cards={cards} selected={[cards[4]]} onPressIn={tap} />);
   expect(renders.mock.calls.map(([p]) => p.id)).toEqual([cards[4]]);
+  renders.mockRestore();
   // The cards that did not re-render call the newest handler.
   await fireEvent(screen.getByTestId(`card-${cards[0]}`), "touchStart");
   expect(tap).toHaveBeenCalledWith(cards[0]);

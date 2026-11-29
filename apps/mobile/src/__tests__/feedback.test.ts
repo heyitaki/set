@@ -318,6 +318,17 @@ test.each(["unfinished", "pending rewind", "failed rewind"])(
   },
 );
 
+test("a stranded voice is not replaced once sounds are off", async () => {
+  const { feedback, players, preloadFeedback, updateSettings } = load();
+  preloadFeedback();
+  await flush();
+  feedback.set();
+  updateSettings({ sounds: false });
+  jest.advanceTimersByTime(1500);
+  expect(players("set.wav")[0].remove).toHaveBeenCalledTimes(1);
+  expect(players("set.wav")).toHaveLength(3);
+});
+
 test("a reused voice survives its first play's timer and expires on its own deadline", async () => {
   const { feedback, players, preloadFeedback } = load();
   preloadFeedback();

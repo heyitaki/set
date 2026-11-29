@@ -472,6 +472,8 @@ describe("game end", () => {
           v: over.v + 1,
         });
         expect(client.msgs.slice(-2).map((m) => m.type)).toEqual(["game_over", "room_state"]);
+        const lastTakes = client.msgs.filter((m) => m.type === "set_taken" && m.v === lastTakeV);
+        expect(lastTakes).toHaveLength(1);
       }
     } finally {
       released = true;

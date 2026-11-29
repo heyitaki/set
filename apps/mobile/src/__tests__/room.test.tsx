@@ -20,7 +20,8 @@ jest.mock("partysocket", () => {
     static last: FakeSocket;
     listeners: Record<string, ((e: unknown) => void)[]> = {};
     sent: Record<string, unknown>[] = [];
-    reconnect = jest.fn();
+    // As partysocket does, for a socket that is open.
+    reconnect = jest.fn(() => this.emit("close", { code: 1000 }));
     close = jest.fn();
     opts: Record<string, unknown>;
     constructor(mockOpts: Record<string, unknown>) {

@@ -103,7 +103,7 @@ function play(name: Sound): void {
   // A lost route or failed rewind must not strand a voice.
   voice.timer = setTimeout(() => {
     discardVoice(name, voice);
-    fillPools();
+    if (getSettings().sounds) fillPools();
   }, 1500);
   voice.player.play();
 }
