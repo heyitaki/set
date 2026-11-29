@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { dailySeed, newSeed } from "@set/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { api, changingLog, drillLog, findAllLog, result, submit } from "./play";
 
 // Ranked starts and the pace floor (spec .claude/specs/ranked-start.md, reqs 1-4).
@@ -70,6 +70,17 @@ describe("start endpoint", () => {
     const yesterday = dailySeed(new Date(Date.now() - DAY_MS)).slice(6);
     await startDaily("sw", "game-z", yesterday);
     expect(await starts("sw")).toEqual([{ key: `daily:${yesterday}`, result_id: "game-z" }]);
+  });
+
+  it("stores nothing for an impossible date inside its normalized date's window", async () => {
+    // Only Date: 2026-02-30 parses as 2026-03-02, inside today's window, so parseSeed must refuse it.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.setSystemTime(new Date("2026-03-01T12:00:00Z"));
+    expect((await startDaily("sd", "game-x", "2026-02-30")).status).toBe(204);
+    expect(await starts("sd")).toEqual([]);
   });
 
   it("refuses a malformed body with 400 and a guest with 401", async () => {
@@ -200,24 +211,35 @@ describe("pace floor", () => {
 
   it("timed trials: 60 sets in trial60 ranks, 61 does not; 181 in trial180 does not", async () => {
     const t60 = await challenge("pt0", "trial60");
-    const at60 = (uid: string, gap: number) =>
-      submit(uid, result(t60.seed, changingLog(t60.seed, gap, 60_000), { challengeId: t60.id }));
-    await at60("pt1", 1000); // 60 sets
-    await at60("pt2", 983); // 61 sets
+    const at60 = (gap: number) =>
+      result(t60.seed, changingLog(t60.seed, gap, 60_000), { challengeId: t60.id });
+    await submit("pt1", at60(1000)); // 60 sets
+    const fast60 = at60(983); // 61 sets
+    await submit("pt2", fast60);
+    expect(await rows("SELECT validated FROM results WHERE id = ?", fast60.id)).toEqual([
+      { validated: 1 },
+    ]);
     expect(await challengeEntry("pt1", t60.id)).toHaveLength(1);
     expect(await challengeEntry("pt2", t60.id)).toEqual([]);
 
     const t180 = await challenge("pt0", "trial180");
-    await submit(
-      "pt3",
-      result(t180.seed, changingLog(t180.seed, 994, 180_000), { challengeId: t180.id }),
-    );
+    const fast180 = result(t180.seed, changingLog(t180.seed, 994, 180_000), {
+      challengeId: t180.id,
+    });
+    await submit("pt3", fast180);
+    expect(await rows("SELECT validated FROM results WHERE id = ?", fast180.id)).toEqual([
+      { validated: 1 },
+    ]);
     expect(await challengeEntry("pt3", t180.id)).toEqual([]);
   });
 
   it("drills: 299 ms per answer is unranked, 300 ranks", async () => {
     const c = await challenge("pd0", "isset");
-    await submit("pd1", result(c.seed, drillLog(c.seed, 20, 299), { challengeId: c.id }));
+    const fast = result(c.seed, drillLog(c.seed, 20, 299), { challengeId: c.id });
+    await submit("pd1", fast);
+    expect(await rows("SELECT validated FROM results WHERE id = ?", fast.id)).toEqual([
+      { validated: 1 },
+    ]);
     await submit("pd2", result(c.seed, drillLog(c.seed, 20, 300), { challengeId: c.id }));
     expect(await challengeEntry("pd1", c.id)).toEqual([]);
     expect(await challengeEntry("pd2", c.id)).toHaveLength(1);
@@ -237,6 +259,9 @@ describe("pace floor", () => {
     const seed2 = newSeed("findall");
     const fast = result(seed2, findAllLog(seed2, 500));
     await submit("ps2", fast);
+    expect(await rows("SELECT validated FROM results WHERE id = ?", fast.id)).toEqual([
+      { validated: 1 },
+    ]);
     const c2 = await (
       await api("ps2", "/challenges", "POST", { resultId: fast.id })
     ).json<{
