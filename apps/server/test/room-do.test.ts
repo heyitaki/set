@@ -798,4 +798,31 @@ describe("game end", () => {
       clients.forEach((c) => c.close());
     });
   }
+
+  it("a game started before an account was deleted stays out of the account made again", async () => {
+    const [a, b, back] = ["a", "b", "back"].map((x) => `redo-${x}`);
+    await addUsers(a, b, back);
+    const { board, clients, code } = await game(a, b, back);
+    expect((await clients[2].claim(firstSet(board), 50)).result).toBe("ok");
+    const [{ board: next }] = await Promise.all(clients.map((c) => c.next("set_taken")));
+    clients[2].close();
+    await until(code, (s) => s?.seats[2].connected === false);
+    const res = await exports.default.fetch("http://x/me", {
+      headers: authHeader(back),
+      method: "DELETE",
+    });
+    expect(res.status).toBe(200);
+    // The same Firebase user signs in again and picks a username before the game ends.
+    await addUsers(back);
+    const overs = await playOut(clients.slice(0, 2), next, (i) => clients[i % 2]);
+    expect(Object.keys(overs[0].ratings!).sort()).toEqual([a, b].sort());
+    const [match] = await rows("SELECT * FROM matches WHERE room_code = ?", code);
+    expect(match.events_json).not.toContain(back);
+    const players = await rows("SELECT uid FROM match_players WHERE match_id = ?", match.id);
+    expect(players.map((p) => p.uid).sort()).toEqual([a, b, null].sort());
+    expect(await rows("SELECT * FROM ratings WHERE uid = ?", back)).toEqual([]);
+    expect(await rows("SELECT * FROM type_stats WHERE uid = ?", back)).toEqual([]);
+    expect(await rows("SELECT * FROM type_stats_daily WHERE uid = ?", back)).toEqual([]);
+    clients.forEach((c) => c.close());
+  });
 });

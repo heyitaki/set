@@ -54,7 +54,12 @@ async function recordOnce(
     sigma?: number;
     uid: string;
   }>([
-    env.DB.prepare(`SELECT uid FROM users WHERE uid IN (${marks})`).bind(...uids),
+    // An account deleted since the game started stays out even when it has been made again, as
+    // the results_deleted_account trigger keeps such a solo game out.
+    env.DB.prepare(
+      `SELECT uid FROM users WHERE uid IN (${marks})
+         AND uid NOT IN (SELECT uid FROM deleted_accounts WHERE deleted_at >= ?)`,
+    ).bind(...uids, end.startedAt),
     env.DB.prepare(`SELECT uid, mu, sigma, games FROM ratings WHERE uid IN (${marks})`).bind(
       ...uids,
     ),
