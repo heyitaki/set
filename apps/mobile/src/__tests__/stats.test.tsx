@@ -371,6 +371,17 @@ describe("time windows", () => {
       .filter((r) => r.props.accessibilityState?.checked)
       .map((r) => r.props.testID);
 
+  test("the opening Multiplayer tab carries its choice to an unvisited Trends tab", async () => {
+    await signedInStats(windowed());
+    expect(screen.getByTestId("stats-tab-multiplayer")).toHaveProp("accessibilityState", {
+      selected: true,
+    });
+    expect(screen.getByTestId("stats-multiplayer")).toBeTruthy();
+    await pick("all");
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-all"]);
+  });
+
   test("trends count, chart and name their best within the window", async () => {
     await signedInStats(windowed());
     await act(async () => openTab("trends"));
@@ -430,6 +441,16 @@ describe("time windows", () => {
     expect(screen.queryByText(note)).toBeNull();
     await pick("all");
     expect(screen.queryByText(note)).toBeNull();
+  });
+
+  test("weakness shows the coverage note on the window's first day", async () => {
+    const at = daysAgo(29);
+    await signedInStats({ ...windowed(), datedSince: at.getTime() });
+    await act(async () => openTab("weakness"));
+    expect(selected()).toEqual(["stats-window-30d"]);
+    expect(
+      screen.getByText(`Some games from ${formatDate(at)} or earlier are only in All time.`),
+    ).toBeTruthy();
   });
 
   /** No games in the last 30 days, but some in the last 3 months. */
@@ -544,6 +565,40 @@ describe("time windows", () => {
     expect(selected()).toEqual(["stats-window-3m"]);
   });
 
+  test("a tab with no data chooses its window when its first games arrive", async () => {
+    await signedInStats({
+      ...windowed(),
+      multiplayer: emptyStats.multiplayer,
+      trends: windowed().trends.filter((r) => r.mode !== "multiplayer"),
+    });
+    await act(async () => openTab("multiplayer"));
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(screen.getByText("Play a game with friends to start your record")).toBeTruthy();
+    reply = windowed();
+    await act(async () => changed());
+    await flush();
+    expect(screen.getByTestId("stats-tab-multiplayer")).toHaveProp("accessibilityState", {
+      selected: true,
+    });
+    expect(selected()).toEqual(["stats-window-30d"]);
+  });
+
+  test("an older server does not freeze the window before a newer reply arrives", async () => {
+    weaknessSince = null;
+    await signedInStats(windowed());
+    expect(screen.getByTestId("stats-tab-multiplayer")).toHaveProp("accessibilityState", {
+      selected: true,
+    });
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    weaknessSince = () => quiet(5);
+    await act(async () => changed());
+    await flush();
+    expect(screen.getByTestId("stats-tab-multiplayer")).toHaveProp("accessibilityState", {
+      selected: true,
+    });
+    expect(selected()).toEqual(["stats-window-30d"]);
+  });
+
   test("a wider choice on one tab carries to the next", async () => {
     await signedInStats(windowed());
     await act(async () => openTab("trends"));
@@ -572,6 +627,8 @@ describe("time windows", () => {
     const { calls } = (AppState.addEventListener as jest.Mock).mock;
     const before = calls.length;
     await signedInStats(windowed());
+    await act(async () => openTab("weakness"));
+    expect(screen.getByText(/Found 20% of 5 chances/)).toBeTruthy();
     const starts = () => asked.filter((p) => p.startsWith("/stats?")).map((p) => p.slice(-10));
     expect(starts()).toHaveLength(1);
     const resume = () =>
@@ -586,6 +643,7 @@ describe("time windows", () => {
     try {
       await resume();
       await flush();
+      expect(screen.getByText(/Found 20% of 5 chances/)).toBeTruthy();
     } finally {
       jest.useRealTimers();
     }

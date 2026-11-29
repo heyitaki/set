@@ -51,7 +51,7 @@ function typeStats(rows: TypeRow[]) {
  * columns); the client picks each mode's primary metric. Games from before the caller's last
  * reset are left out.
  */
-export async function getStats(uid: string, env: Env, since: string[] = []): Promise<Response> {
+export async function getStats(uid: string, env: Env, since: string[]): Promise<Response> {
   if (since.length > 4 || since.some((d) => !DATE_RE.test(d)))
     return Response.json({ error: "since_invalid" }, { status: 400 });
   const dates = [...new Set(since)];

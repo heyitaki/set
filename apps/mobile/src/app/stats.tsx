@@ -144,8 +144,8 @@ function Tabs({ uid }: { uid: string }) {
   // Each tab's window this visit, picked or the one it opened on, so a refetch never switches it.
   const [windows, setWindows] = useState<Partial<Record<Tab, StatsWindow>>>({});
   const hasData = stats !== null && TABS.some((t) => HAS_DATA[t](stats));
-  if (hasData && !order) setOrder(tabOrder(stats));
-  const tabs = order ?? TABS;
+  const tabs = order ?? (hasData ? tabOrder(stats) : TABS);
+  if (hasData && !order) setOrder(tabs);
   const [picked, setPicked] = useState<Tab | null>(null);
   const tab = picked ?? tabs[0];
 

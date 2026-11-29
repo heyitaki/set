@@ -10,12 +10,12 @@ const RECORD_ATTEMPTS = 3;
 
 /**
  * The game-end write (reqs 22, 23, 30): `matches`, `match_players`, `ratings`, and
- * total and daily type stats in one D1 batch. A uid with no `users` row is a deleted account: its seat is
- * stored with uid NULL, its timeline takes with `by` null, and it gets no user-keyed write,
- * though it still sits in the `rate` call so the others' ranks are unchanged. An early end is
- * stored unrated. `matchId` is stable across retries: a match already stored writes nothing.
- * Returns the saved rating changes as rounded ordinals for `game_over`, or null for an early
- * end or an already stored match.
+ * total and daily type stats in one D1 batch. A uid with no `users` row is a deleted account:
+ * its seat is stored with uid NULL, its timeline takes with `by` null, and it gets no
+ * user-keyed write, though it still sits in the `rate` call so the others' ranks are unchanged.
+ * An early end is stored unrated. `matchId` is stable across retries: a match already stored
+ * writes nothing. Returns the saved rating changes as rounded ordinals for `game_over`, or null
+ * for an early end or an already stored match.
  *
  * Another room can rate the same players between this read and write (a retry overlapping a
  * new game), so each rating write checks the row's presence, games, mu, and sigma. After a reset,

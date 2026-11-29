@@ -38,7 +38,7 @@ export interface Stats {
   multiplayer: {
     games: number;
     rating: number | null;
-    /** `localDate` is missing from older servers. */
+    /** A server that sends `weaknessSince` always sends `localDate`. */
     ratingHistory: { at: number; localDate?: string; rating: number }[];
     setsPerGame: number | null;
     wins: number;
@@ -64,9 +64,7 @@ export function statsSince(stats: Stats, from: string | null): Stats {
         ? multiplayer.reduce((n, r) => n + r.games * (r.avgScore ?? 0), 0) / games
         : null,
       // By the game's own date, like the games above, whatever the phone's time zone now.
-      ratingHistory: stats.multiplayer.ratingHistory.filter(
-        (h) => (h.localDate ?? localDate(new Date(h.at))) >= from,
-      ),
+      ratingHistory: stats.multiplayer.ratingHistory.filter((h) => h.localDate! >= from),
     },
     weakness: stats.weaknessSince[from],
   };
