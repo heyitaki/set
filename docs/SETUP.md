@@ -6,7 +6,7 @@ The identity constants live in two files that must stay in sync: `apps/mobile/sr
 
 Renaming these does not break the server tests, `bench:room`, or local dev: they pin their own values (`apps/server/vitest.config.ts`, and `--var FIREBASE_PROJECT_ID:demo-set` on every `wrangler dev`). Three other places hardcode them and need the same edit:
 
-- The Maestro flows: `appId: me.akshath.set` in every file under `apps/mobile/e2e/` (including `subflows/`). Change them with the bundle id, or `npm run e2e:ios` cannot launch the app.
+- The Maestro flows: `appId: me.akshath.set` in every `.yaml` file under `apps/mobile/e2e/` (including `subflows/`). Change them with the bundle id, or `npm run e2e:ios` cannot launch the app.
 - `BUNDLE_ID` in `.github/app.env`, which the release workflow signs, uploads and waits for. Change it with the bundle id.
 - The mobile unit tests expect `akshath.me/set` in challenge links (`apps/mobile/src/__tests__/challenges.test.tsx`). Change them with `DOMAIN`.
 

@@ -10,3 +10,6 @@ apps/mobile/ios/
 *-debug.log
 expo-env.d.ts
 apps/mobile/fingerprint.json
+# Xcode writes these when the multi-finger probe is built or opened.
+apps/mobile/e2e/multitouch/Tap.xcodeproj/project.xcworkspace/
+apps/mobile/e2e/multitouch/Tap.xcodeproj/xcuserdata/
