@@ -32,7 +32,6 @@ defaults:
     shell: bash
 
 env:
-  ASC_VERSION: 7.8.0
   ASC_TELEMETRY_DISABLED: 1
 
 jobs:
@@ -44,9 +43,9 @@ jobs:
       native: ${{ steps.decide.outputs.native }}
       fingerprint: ${{ steps.decide.outputs.fingerprint }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: cat .github/app.env >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -101,15 +100,15 @@ jobs:
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
       FINGERPRINT: ${{ needs.ota.outputs.fingerprint }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - run: cat .github/app.env >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/Library/Caches/CocoaPods
@@ -125,13 +124,14 @@ jobs:
           CI=1 npx expo prebuild --platform ios | tee "$RUNNER_TEMP/prebuild.log"
           node ../../scripts/check-pods.mjs "$RUNNER_TEMP/prebuild.log"
 
+      # The hashes are pinned in app.env, not read from the release's checksum file, so a replaced
+      # release asset fails here. app.env is appended to GITHUB_ENV, which takes no comment lines.
       - name: Install asc
         run: |
           cd "$RUNNER_TEMP"
           f=asc_${ASC_VERSION}_macOS_arm64
-          base=https://github.com/rorkai/App-Store-Connect-CLI/releases/download/$ASC_VERSION
-          curl -fsSLO "$base/$f" -O "$base/asc_${ASC_VERSION}_checksums.txt"
-          grep " $f\$" "asc_${ASC_VERSION}_checksums.txt" | shasum -a 256 -c
+          curl -fsSLO "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/$ASC_VERSION/$f"
+          echo "$ASC_SHA256_MACOS_ARM64  $f" | shasum -a 256 -c
           mkdir -p bin && install -m 755 "$f" bin/asc && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       # The highest number App Store Connect has seen across every version, or one above the newest
@@ -280,16 +280,15 @@ jobs:
       BUILD: ${{ needs.store.outputs.build }}
       STARTED: ${{ needs.store.outputs.started }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: cat .github/app.env >> "$GITHUB_ENV"
 
       - name: Install asc
         run: |
           cd "$RUNNER_TEMP"
           f=asc_${ASC_VERSION}_linux_amd64
-          base=https://github.com/rorkai/App-Store-Connect-CLI/releases/download/$ASC_VERSION
-          curl -fsSLO "$base/$f" -O "$base/asc_${ASC_VERSION}_checksums.txt"
-          grep " $f\$" "asc_${ASC_VERSION}_checksums.txt" | shasum -a 256 -c
+          curl -fsSLO "https://github.com/rorkai/App-Store-Connect-CLI/releases/download/$ASC_VERSION/$f"
+          echo "$ASC_SHA256_LINUX_AMD64  $f" | shasum -a 256 -c
           mkdir -p bin && install -m 755 "$f" bin/asc && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       # Nobody can install an INVALID or FAILED build, so its tag goes and the ota job treats the
