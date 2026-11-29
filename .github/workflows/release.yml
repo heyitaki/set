@@ -59,6 +59,8 @@ jobs:
         run: |
           (cd apps/mobile && npx hot-updater fingerprint create)
           fp=$(node -p 'require("./apps/mobile/fingerprint.json").ios.hash')
+          # An empty or "undefined" hash would match any tag message and any binary.
+          [[ "$fp" =~ ^[0-9a-f]{40,}$ ]] || { echo "::error::hot-updater fingerprint is '$fp'"; exit 1; }
           git fetch origin 'refs/tags/store/ios/*:refs/tags/store/ios/*'
           store=$(git for-each-ref --sort=-creatordate --count=1 --format='%(contents:subject)' refs/tags/store/ios/)
           native=$([[ "$fp" == "$store" && "$FORCE_STORE" != true ]] && echo false || echo true)
@@ -176,6 +178,15 @@ jobs:
           s=$RUNNER_TEMP/signing
           mkdir -p "$s"
           base64 -d <<<"$DIST_P12_BASE64" > "$s/dist.p12"
+          # The identity's name ("Apple Distribution: <name> (<team>)") is the owner's legal name and
+          # the logs are public: mask it for the rest of the job before any signing tool can print it.
+          # /usr/bin/openssl is LibreSSL, which reads the .p12's legacy ciphers without -legacy.
+          # utf8,sep_multiline prints each field unescaped on its own line, as signing tools print it.
+          subject=$(/usr/bin/openssl pkcs12 -in "$s/dist.p12" -nokeys -clcerts -passin env:DIST_P12_PASSWORD 2> /dev/null |
+            /usr/bin/openssl x509 -noout -subject -nameopt utf8,sep_multiline,sname) || subject=
+          name=$(sed -nE 's/^ *CN=[^:]+: (.+) \([A-Z0-9]+\)$/\1/p' <<<"$subject")
+          [[ -n "$name" ]] || { echo "::error::cannot read the signing identity's name to mask it"; exit 1; }
+          echo "::add-mask::$name"
           printf %s "$DIST_P12_PASSWORD" > "$s/p12-password"
           printf %s "$(uuidgen)" > "$s/keychain-password"
           asc signing keychain install --identity "$s/dist.p12" --identity-password-file "$s/p12-password" \
@@ -216,7 +227,9 @@ jobs:
       # decided on, or JS-only pushes would publish bundles this build never accepts. grep reads the
       # binary itself: piping strings into grep -q fails under pipefail on a match (broken pipe).
       - name: Check the embedded fingerprint
-        run: grep -aqF "$FINGERPRINT" "$RUNNER_TEMP"/App.xcarchive/Products/Applications/*.app/Frameworks/HotUpdater.framework/HotUpdater
+        run: |
+          grep -aqF "$FINGERPRINT" "$RUNNER_TEMP"/App.xcarchive/Products/Applications/*.app/Frameworks/HotUpdater.framework/HotUpdater ||
+            { echo "::error::the archive does not embed fingerprint $FINGERPRINT"; exit 1; }
 
       - name: Export
         run: |
@@ -231,7 +244,7 @@ jobs:
       - name: Tag the build
         id: tag
         run: |
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+          git -c user.name=github-actions -c "user.email=41898282+github-actions[bot]@users.noreply.github.com" \
             tag -a "store/ios/$BUILD" -m "$FINGERPRINT" "$GITHUB_SHA"
           git push origin "refs/tags/store/ios/$BUILD"
           echo "tagged=true" >> "$GITHUB_OUTPUT"
@@ -264,9 +277,6 @@ jobs:
       contents: write
     timeout-minutes: 45
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
       BUILD: ${{ needs.store.outputs.build }}
       STARTED: ${{ needs.store.outputs.started }}
     steps:
@@ -286,6 +296,10 @@ jobs:
       # fingerprint as unbuilt again. A timeout or a build that never appeared keeps the tag; the
       # ios-release skill has the recovery.
       - name: Wait for App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
           if asc builds wait --app "$BUNDLE_ID" --build-number "$BUILD" --platform IOS --since "$STARTED" \
             --fail-on-invalid --timeout 30m; then
