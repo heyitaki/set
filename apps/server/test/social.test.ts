@@ -5,7 +5,7 @@ import {
 } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { dailySeed, newSeed } from "@set/core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import worker from "../src/index";
 import type { PushData } from "../src/push";
 import { api, changingLog, findAllLog, result, submit } from "./play";
@@ -377,20 +377,21 @@ describe("account deletion", () => {
       while (!deletionDone) await tick();
       return batch(stmts);
     }) as typeof env.DB.batch);
+    // Frees the deletion however the test ends, a timeout included: vitest runs this hook even
+    // when the test body is still suspended.
+    onTestFinished(() => {
+      released = true;
+    });
     const deleted = api("held", "/me", "DELETE");
+    // The upload starts only once DELETE /me's batch is the one waiting.
+    await vi.waitFor(() => expect(calls).toBe(1), { interval: 1, timeout: 4000 });
+    // Started after DELETE /me was sent, so only a deletion time read as its batch runs refuses it.
+    await new Promise((r) => setTimeout(r, 5));
     const fa = newSeed("findall");
-    let r!: ReturnType<typeof result>;
-    let res!: Response;
-    try {
-      // The upload starts only once DELETE /me's batch is the one waiting.
-      await vi.waitFor(() => expect(calls).toBe(1), { interval: 1, timeout: 4000 });
-      // Started after DELETE /me was sent, so only a deletion time read as its batch runs refuses it.
-      await new Promise((r) => setTimeout(r, 5));
-      r = result(fa, findAllLog(fa), { localDate: today(), startedAt: Date.now() });
-      res = await api("held", "/results", "POST", { results: [r], sentAt: Date.now() });
-    } finally {
-      released = true; // Frees the deletion even if the upload never reached its batch.
-    }
+    const r = result(fa, findAllLog(fa), { localDate: today(), startedAt: Date.now() });
+    const res = await api("held", "/results", "POST", { results: [r], sentAt: Date.now() });
+    // The upload's batch is the one that freed the deletion.
+    expect(calls).toBe(2);
     expect((await deleted).status).toBe(200);
     expect(await res.json()).toEqual({ acked: [r.id] });
     expect(await rows("SELECT 1 FROM results WHERE uid = 'held'")).toEqual([]);
