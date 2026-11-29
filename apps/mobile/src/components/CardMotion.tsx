@@ -2,7 +2,6 @@ import { type ReactNode, useEffect } from "react";
 import Animated, {
   Easing,
   FadeIn,
-  FlipInEasyY,
   LinearTransition,
   ReduceMotion,
   useAnimatedStyle,
@@ -19,8 +18,18 @@ type Props = {
 };
 
 // Every card flips in at once and stops dead: no stagger, no spring, so the whole board is
-// readable in 200ms.
-const dealIn = FlipInEasyY.duration(200).easing(Easing.out(Easing.cubic));
+// readable in 200ms. The flip is a flat horizontal scale, not a perspective rotateY: Core
+// Animation draws a 3D-rotated card in one depth-sorted space with the rest of the screen, which
+// hid each card's far half and every view right of the rightmost card's axis until the flip ended.
+const dealIn = () => {
+  "worklet";
+  return {
+    initialValues: { transform: [{ scaleX: 0 }] },
+    animations: {
+      transform: [{ scaleX: withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) }) }],
+    },
+  };
+};
 const fadeIn = FadeIn.duration(120).reduceMotion(ReduceMotion.Never);
 
 export function CardMotion({ children, miss = 0, entering = true }: Props) {

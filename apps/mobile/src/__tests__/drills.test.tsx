@@ -29,6 +29,13 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
 }));
 
+let mockReduce = false;
+jest.mock("react-native-reanimated", () => ({
+  ...jest.requireActual("react-native-reanimated"),
+  __esModule: true,
+  useReducedMotion: () => mockReduce,
+}));
+
 const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 
 async function claim(cards: number[]) {
@@ -49,6 +56,7 @@ beforeEach(() => {
   jest.mocked(router.replace).mockClear();
   mockRedirect.mockClear();
   mockFocused = true;
+  mockReduce = false;
 });
 afterEach(() => jest.useRealTimers());
 
@@ -167,6 +175,33 @@ test("a second touch before the next round renders answers nothing", async () =>
     onTouchStart();
   });
   expect(screen.getByTestId("drill-round")).toHaveTextContent("Round 2 of 20");
+});
+
+test("an answer while a miss is still showing leaves one board", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  const rounds = isSetRounds(seed);
+  await fireEvent(screen.getByTestId(rounds[0].isSet ? "answer-no" : "answer-yes"), "touchStart");
+  await advance(100);
+  await fireEvent(screen.getByTestId(rounds[1].isSet ? "answer-yes" : "answer-no"), "touchStart");
+  await advance(0);
+  expect(screen.getAllByTestId(/^card-\d+$/)).toHaveLength(3);
+});
+
+test("turning Reduce Motion on after a miss does not show the miss again", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  const rounds = isSetRounds(seed);
+  await fireEvent(screen.getByTestId(rounds[0].isSet ? "answer-no" : "answer-yes"), "touchStart");
+  const ghost = () => screen.queryAllByTestId(/^miss-card-/, { includeHiddenElements: true });
+  expect(ghost()).toHaveLength(3);
+  await advance(300);
+  expect(ghost()).toHaveLength(0);
+  mockReduce = true;
+  await screen.rerender(<SoloScreen />);
+  expect(ghost()).toHaveLength(0);
 });
 
 test("a third-card practice run keeps its mask in the seed and in Play again", async () => {

@@ -521,6 +521,18 @@ test("only the first deal flips in; replacement cards appear without a flip", as
   expect(next.board.filter((id) => !entering(id))).toHaveLength(3);
 });
 
+test("the deal flip is flat: a perspective rotateY cut cards and the HUD in half on iOS", async () => {
+  const { board } = startDeal(seed).state;
+  await render(<Board cards={board} />);
+  let node = screen.getByTestId(`card-${board[0]}`).parent;
+  while (node && !("entering" in node.props)) node = node.parent;
+  const entering = node!.props.entering;
+  const build = typeof entering === "function" ? entering : entering.build();
+  const { initialValues, animations } = build({});
+  const keys = [...initialValues.transform, ...animations.transform].flatMap(Object.keys);
+  expect(keys).toEqual(["scaleX", "scaleX"]);
+});
+
 test("a 378 by 700 area keeps twelve cards in three columns with 10 pt gaps", () => {
   const { cols, cardW } = boardLayout(378, 700, 12);
   expect(cols).toBe(3);

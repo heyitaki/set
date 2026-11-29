@@ -112,13 +112,14 @@ function DrillBoard({
   const missedN = missed?.n;
   const setBoardWidth = useContext(BoardWidthContext)?.setWidth;
 
-  // A round number identifies the snapshot even when its parent rerenders.
+  // A round number identifies the snapshot even when its parent rerenders. Only a new miss shows
+  // it: `missed` stays set after its ghost is gone, so a Reduce Motion change must not replay it.
   useEffect(() => {
     if (!missed) return;
     setGhost(missed);
     const timer = setTimeout(() => setGhost(null), reduce ? 120 : 250);
     return () => clearTimeout(timer);
-  }, [missedN, reduce]);
+  }, [missedN]);
 
   let cols = 1;
   let width = 0;
@@ -201,7 +202,8 @@ function DrillBoard({
       <View key={round}>{renderCards({ shown, options })}</View>
       {ghost && (
         <Animated.View
-          key={ghost.n}
+          // Prefixed: the miss of round n - 1 has n, the board's key for the round after it.
+          key={`miss-${ghost.n}`}
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"

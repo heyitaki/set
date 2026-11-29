@@ -376,7 +376,7 @@ Find-all only: one hairline slot per set to find, sized from the screen width wi
 Motion runs on the UI thread through Reanimated; all values below are in the code.
 
 - **Select:** the selection ring appears instantly; the card does not move.
-- **Deal in:** every card of a board's first deal flips in at once (`FlipInEasyY`, rotateY 90 to 0 degrees over 200ms, ease-out cubic) and then stays still: no stagger, no spring. Cards that replace a take or fill out the board appear in place with no motion, under the take's ghosts.
+- **Deal in:** every card of a board's first deal flips in at once (a horizontal scale from 0 to 1 over 200ms, ease-out cubic; never a perspective rotateY, which cut cards and the HUD in half mid-flip, see `CardMotion.tsx`) and then stays still: no stagger, no spring. Cards that replace a take or fill out the board appear in place with no motion, under the take's ghosts.
 - **Reflow:** board and cards use a 200ms linear layout transition; scoreboard entries re-sort without one.
 - **Set take (yours):** ghost copies of the three cards sit over the board, staggered 25ms; each springs from 1 to 1.04 (perceptual 40ms, settling in about 60ms, damping ratio 0.7) with the own-take glow, then shrinks to 0.6 over 140ms (ease-in quad) while fading out from 60ms over 140ms. Ghosts are removed after 260ms.
 - **Set take (another player's):** ghosts make the same swell without glow and fade; the player's name rises 12pt in a fill capsule and fades over 600ms.
