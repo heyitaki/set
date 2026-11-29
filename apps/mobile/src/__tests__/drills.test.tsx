@@ -177,6 +177,21 @@ test("a second touch before the next round renders answers nothing", async () =>
   expect(screen.getByTestId("drill-round")).toHaveTextContent("Round 2 of 20");
 });
 
+test("a contact that lands again just after the next round renders answers nothing", async () => {
+  const seed = "isset:ABCDEFGHJKMN";
+  mockParams = { mode: "isset", seed };
+  await render(<SoloScreen />);
+  await advance(700);
+  await fireEvent(screen.getByTestId("answer-yes"), "touchStart");
+  expect(screen.getByTestId("drill-round")).toHaveTextContent("Round 2 of 20");
+  await advance(30);
+  await fireEvent(screen.getByTestId("answer-yes"), "touchStart");
+  expect(screen.getByTestId("drill-round")).toHaveTextContent("Round 2 of 20");
+  await advance(150);
+  await fireEvent(screen.getByTestId("answer-yes"), "touchStart");
+  expect(screen.getByTestId("drill-round")).toHaveTextContent("Round 3 of 20");
+});
+
 test("an answer while a miss is still showing leaves one board", async () => {
   const seed = "isset:ABCDEFGHJKMN";
   mockParams = { mode: "isset", seed };
@@ -184,7 +199,9 @@ test("an answer while a miss is still showing leaves one board", async () => {
   const rounds = isSetRounds(seed);
   await fireEvent(screen.getByTestId(rounds[0].isSet ? "answer-no" : "answer-yes"), "touchStart");
   await advance(100);
+  expect(screen.getAllByTestId(/^miss-card-/, { includeHiddenElements: true })).toHaveLength(3);
   await fireEvent(screen.getByTestId(rounds[1].isSet ? "answer-yes" : "answer-no"), "touchStart");
+  expect(screen.getByTestId("drill-round")).toHaveTextContent("Round 3 of 20");
   await advance(0);
   expect(screen.getAllByTestId(/^card-\d+$/)).toHaveLength(3);
 });

@@ -125,9 +125,9 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
 
   const tap = (id: number) => {
     const t = Math.floor(activeNow() - g.t0);
-    if (g.over || t < g.lockoutT || (trialMs !== undefined && t > trialMs)) return;
+    if (g.over || t < g.lockoutT || (trialMs !== undefined && t > trialMs)) return false;
     // A taken card stays drawn until the transition below commits.
-    if (!g.deal.board.includes(id)) return;
+    if (!g.deal.board.includes(id)) return false;
     const sel = g.selected.includes(id) ? g.selected.filter((x) => x !== id) : [...g.selected, id];
     const fresh =
       sel.length === 3 &&
@@ -135,7 +135,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
       !(fixed && g.found.some((s) => sameSet(s, sel)));
     // The replay validator rejects a take under 400 ms after the last one or the start
     // (req 6); the tap is ignored rather than recording a log the server would reject.
-    if (fresh && t - g.lastTakeT < MIN_TAKE_GAP_MS) return;
+    if (fresh && t - g.lastTakeT < MIN_TAKE_GAP_MS) return false;
     if (sel.length < 3) feedback.tap();
     g.selected = sel.length < 3 ? sel : [];
     if (sel.length === 3) {

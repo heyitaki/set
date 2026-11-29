@@ -2,7 +2,7 @@ import { attrsOf } from "@set/core";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { processColor } from "react-native";
 import { boardLayout } from "../components/Board";
-import { CARD_RATIO, Card } from "../components/Card";
+import { CARD_GAP, CARD_RATIO, Card } from "../components/Card";
 import { bold } from "../themes/bold";
 import { classic } from "../themes/classic";
 
@@ -60,10 +60,17 @@ test("a card registers on raw touch-down without claiming the single JS touch re
   await render(<Card id={0} theme={classic} width={120} onPressIn={onPressIn} />);
   const card = screen.getByTestId("card-0");
   expect(card.props.onStartShouldSetResponder).toBeUndefined();
-  await fireEvent(card, "touchStart");
+  await fireEvent(card, "touchStart", { nativeEvent: { timestamp: 0 } });
   expect(onPressIn).toHaveBeenCalledTimes(1);
   // VoiceOver activation selects the card without a synthesized touch.
   expect(card.props.accessible).toBe(true);
   await fireEvent(card, "accessibilityTap");
   expect(onPressIn).toHaveBeenCalledTimes(2);
+});
+
+test("a card's touch area reaches halfway across the gap to its neighbours", async () => {
+  // Both boards leave 10 pt between cards; a finger landing in that gap belongs to the nearest card
+  // instead of the board behind it, which handles no touches.
+  await render(<Card id={0} theme={classic} width={120} onPressIn={() => {}} />);
+  expect(screen.getByTestId("card-0").props.hitSlop).toBe(CARD_GAP / 2);
 });

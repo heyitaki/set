@@ -1,12 +1,20 @@
 import { attrsOf } from "@set/core";
-import { useId } from "react";
-import { StyleSheet, View } from "react-native";
+import { useId, useRef } from "react";
+import { type GestureResponderEvent, StyleSheet, View } from "react-native";
 import Svg, { Defs, G, Mask, Path } from "react-native-svg";
 import type { Theme } from "../themes";
 import { CLASSIC_SHAPE_NAMES } from "../themes/shapes";
 
 export const CARD_RATIO = 1.55;
 const FILL_NAMES = ["solid", "striped", "empty"];
+/** The gap the game and drill boards leave between cards. */
+export const CARD_GAP = 10;
+/**
+ * A landing finger's contact can drop and come straight back, which reaches JS as a second touch
+ * start. Inside this window it is still the first press: nobody taps the same card, or answers
+ * the next drill round, on purpose this soon.
+ */
+export const REPRESS_MS = 80;
 
 type Props = {
   id: number;
@@ -14,8 +22,8 @@ type Props = {
   /** Card width in points; height is `width * CARD_RATIO` (portrait). */
   width: number;
   selected?: boolean;
-  /** Fires on touch-down. */
-  onPressIn?: () => void;
+  /** Fires on touch-down; returns false when the game ignored the tap. */
+  onPressIn?: () => boolean | void;
   /** Defaults to `card-<id>`, which e2e flows tap; set it for display-only copies. */
   testID?: string;
 };
@@ -33,19 +41,35 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
   const st = theme.stripe;
   const pid = `stripe${useId()}`;
   const stripes = f === 1 ? stripeLines(st, vbW, vbH) : "";
+  const lastPress = useRef(-Infinity);
+  const touchStart =
+    onPressIn &&
+    ((e: GestureResponderEvent) => {
+      const t = e.nativeEvent.timestamp;
+      // A contact that keeps flickering stays inside the window until it settles.
+      if (t - lastPress.current < REPRESS_MS) {
+        lastPress.current = t;
+        return;
+      }
+      // Only an accepted press opens the window: a retry after an ignored tap must count.
+      if (onPressIn() !== false) lastPress.current = t;
+    });
   const label = `${n + 1} ${FILL_NAMES[f]} ${theme.names[c].toLowerCase()} ${CLASSIC_SHAPE_NAMES[s]}${n ? "s" : ""}`;
 
   return (
     // A raw touch start rather than a Pressable: React Native's JS responder system serves one
     // touch at a time, so a second finger landing on another card while the first is still down
-    // never reached that card's onPressIn. Every new touch gets its own touchstart.
+    // never reached that card's onPressIn. Every new touch gets its own touchstart, also when
+    // several fingers land in one frame: React Native dispatches that event to each touched card.
+    // The hit area reaches into the gap, so a finger between two cards still lands on one.
     <View
       testID={testID ?? `card-${id}`}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessible
       accessibilityState={{ selected: !!selected, disabled: !onPressIn }}
-      onTouchStart={onPressIn}
+      hitSlop={CARD_GAP / 2}
+      onTouchStart={touchStart}
       onAccessibilityTap={onPressIn}
       style={[
         styles.card,

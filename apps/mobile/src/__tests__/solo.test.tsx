@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import ResultsScreen from "../app/results/[id]";
 import SoloScreen from "../app/solo/[mode]";
+import { REPRESS_MS } from "../components/Card";
 import { getResult, queuedResultIds, saveResult, type LocalResult } from "../db";
 
 let mockParams: Record<string, string> = {};
@@ -185,4 +186,131 @@ test.each(["findall", "daily"])("%s shows the sets found and no deck count", asy
   await render(<SoloScreen />);
   expect(screen.getByTestId("game-status")).toHaveTextContent(/^Found 0 of \d$/);
   expect(screen.queryByTestId("deck-left")).toBeNull();
+});
+
+/**
+ * Fingers that land in the same frame arrive as one native touch event: React Native dispatches it
+ * to each touched card in turn, every dispatch carrying all of the frame's touches, with no render
+ * between them (RCTSurfaceTouchHandler's _dispatchActiveTouches).
+ */
+let nextTouch = 0;
+const touchTogether = (cards: number[], timestamp = performance.now()) => {
+  const changedTouches = cards.map(() => ({ identifier: nextTouch++, timestamp }));
+  const starts = cards.map((id) => screen.getByTestId(`card-${id}`).props.onTouchStart);
+  const nativeEvent = { changedTouches, timestamp, touches: changedTouches };
+  return act(() => starts.forEach((start) => start({ nativeEvent })));
+};
+const touchEvent = (timestamp: number) => ({ nativeEvent: { timestamp } });
+
+test.each(["trial60", "findall"])(
+  "%s: three cards touched at once all select and are checked as one claim",
+  async (mode) => {
+    mockParams = { mode };
+    await render(<SoloScreen />);
+    await advance(500);
+    const set = setsOn(boardIds())[0];
+    await touchTogether(set);
+    expect(screen.getByTestId("game-status")).toHaveTextContent(
+      mode === "trial60" ? "Sets 1" : /^Found 1 of/,
+    );
+    expect(screen.queryByTestId("lockout-overlay")).toBeNull();
+    for (const id of boardIds()) expect(screen.getByTestId(`card-${id}`)).not.toBeSelected();
+
+    await advance(500);
+    await touchTogether(wrongTriple(boardIds()));
+    expect(screen.getByTestId("lockout-overlay")).toBeTruthy();
+  },
+);
+
+test("two fingers in one frame and the third a frame later take the set", async () => {
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  await advance(500);
+  const set = setsOn(boardIds())[0];
+  await touchTogether(set.slice(0, 2));
+  expect(screen.getByTestId(`card-${set[0]}`)).toBeSelected();
+  expect(screen.getByTestId(`card-${set[1]}`)).toBeSelected();
+  await advance(8);
+  await touchTogether(set.slice(2));
+  expect(screen.getByTestId("game-status")).toHaveTextContent("Sets 1");
+});
+
+test("a finger whose contact drops and lands again at once stays one press", async () => {
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  const [a] = boardIds();
+  const card = () => screen.getByTestId(`card-${a}`);
+  await fireEvent(card(), "touchStart", touchEvent(1000));
+  await fireEvent(card(), "touchEnd", touchEvent(1020));
+  await fireEvent(card(), "touchStart", touchEvent(1030));
+  expect(card()).toBeSelected();
+  // A contact that flickers again is still the same press.
+  await fireEvent(card(), "touchStart", touchEvent(1030 + REPRESS_MS - 10));
+  expect(card()).toBeSelected();
+  // A deliberate second tap still deselects.
+  await fireEvent(card(), "touchStart", touchEvent(1500));
+  expect(card()).not.toBeSelected();
+});
+
+test("two fingers on one card in the same frame select it once", async () => {
+  // Two fingers on two symbols of one card are two touched views: both dispatches bubble to it.
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  const [a] = boardIds();
+  await touchTogether([a, a]);
+  expect(screen.getByTestId(`card-${a}`)).toBeSelected();
+});
+
+test("a third card the 400 ms take gap held back counts when tapped again right after", async () => {
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  await advance(500);
+  await touchTogether(setsOn(boardIds())[0]);
+  // The second set's third card lands 370 ms after the take, inside the gap, and the retry 40 ms
+  // later, past the gap but inside the card's re-press window had the ignored touch opened it.
+  await advance(370);
+  const second = setsOn(boardIds())[0];
+  await touchTogether(second);
+  expect(screen.getByTestId("game-status")).toHaveTextContent("Sets 1");
+  await advance(40);
+  expect(40).toBeLessThan(REPRESS_MS);
+  await touchTogether([second[2]]);
+  expect(screen.getByTestId("game-status")).toHaveTextContent("Sets 2");
+});
+
+test("overlapping touches, each finger still down as the next lands, take the set", async () => {
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  await advance(500);
+  const set = setsOn(boardIds())[0];
+  // No touchEnd between them: every finger is still down when the next starts.
+  await fireEvent(screen.getByTestId(`card-${set[0]}`), "touchStart", touchEvent(0));
+  await fireEvent(screen.getByTestId(`card-${set[1]}`), "touchStart", touchEvent(0));
+  expect(screen.getByTestId(`card-${set[0]}`)).toBeSelected();
+  expect(screen.getByTestId(`card-${set[1]}`)).toBeSelected();
+  await fireEvent(screen.getByTestId(`card-${set[2]}`), "touchStart", touchEvent(0));
+  expect(screen.getByTestId("game-status")).toHaveTextContent("Sets 1");
+});
+
+test("a finger that slides onto a card or is cancelled by iOS changes no selection", async () => {
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  const [a, b] = boardIds();
+  await fireEvent(screen.getByTestId(`card-${a}`), "touchStart", touchEvent(0));
+  await fireEvent(screen.getByTestId(`card-${b}`), "touchMove");
+  expect(screen.getByTestId(`card-${b}`)).not.toBeSelected();
+  // A system gesture cancels touches after they began; the selection they made stands.
+  await fireEvent(screen.getByTestId(`card-${a}`), "touchCancel");
+  expect(screen.getByTestId(`card-${a}`)).toBeSelected();
+});
+
+test("four cards touched at once: the first three are checked and the fourth starts anew", async () => {
+  mockParams = { mode: "trial60" };
+  await render(<SoloScreen />);
+  await advance(500);
+  const set = setsOn(boardIds())[0];
+  const fourth = boardIds().find((c) => !set.includes(c))!;
+  await touchTogether([...set, fourth]);
+  expect(screen.getByTestId("game-status")).toHaveTextContent("Sets 1");
+  expect(screen.getByTestId(`card-${fourth}`)).toBeSelected();
 });

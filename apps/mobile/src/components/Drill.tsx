@@ -20,7 +20,7 @@ import { feedback } from "../feedback";
 import { useSettings } from "../settings";
 import { themeById } from "../themes";
 import { hitSlop, radius, space, typography, useAccents } from "../ui";
-import { CARD_RATIO, Card } from "./Card";
+import { CARD_GAP, CARD_RATIO, Card, REPRESS_MS } from "./Card";
 import { BRIEF_MISS_MS, CardMotion } from "./CardMotion";
 import { GameHud } from "./GameHud";
 import { BoardWidthContext, GameSurface } from "./GameSurface";
@@ -48,8 +48,12 @@ function useDrill(
   const answer = (value: Answer) => {
     const r = g.events.length;
     // A second touch before the next round has rendered, or after the last.
-    if (r !== round) return;
-    g.events.push({ answer: value, round: r, t: Math.floor(activeNow() - g.t0) });
+    if (r !== round) return false;
+    const t = Math.floor(activeNow() - g.t0);
+    // A contact that drops and lands again after the next round renders: each round remounts
+    // its cards, so Card's own window does not reach it.
+    if (r > 0 && t - g.events[r - 1].t < REPRESS_MS) return false;
+    g.events.push({ answer: value, round: r, t });
     const correct = isCorrect(r, value);
     if (correct) feedback.set();
     else feedback.miss();
@@ -97,7 +101,8 @@ function DrillBoard({
   missed,
   round,
 }: Cards & {
-  onAnswer?: (id: number) => void;
+  /** Returns false when the drill ignored the answer. */
+  onAnswer?: (id: number) => boolean | void;
   missed: (Cards & { n: number }) | null;
   round: number;
 }) {
@@ -134,15 +139,15 @@ function DrillBoard({
       ? 1 + Math.ceil(options.length / candidate)
       : Math.ceil(shown.length / candidate);
     const size = Math.min(
-      (area.width - (candidate - 1) * 10) / candidate,
-      (area.height - (rows - 1) * 10 - (options ? space.md : 0)) / rows / CARD_RATIO,
+      (area.width - (candidate - 1) * CARD_GAP) / candidate,
+      (area.height - (rows - 1) * CARD_GAP - (options ? space.md : 0)) / rows / CARD_RATIO,
     );
     if (size > width) {
       cols = candidate;
       width = size;
     }
   }
-  const boardWidth = cols * width + (cols - 1) * 10;
+  const boardWidth = cols * width + (cols - 1) * CARD_GAP;
 
   // A spare pixel, taken back by the margin: cards that fill the row exactly can wrap.
   const spare = 1 / PixelRatio.get();
@@ -309,13 +314,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingVertical: space.md,
   },
-  cards: { alignItems: "center", gap: 10 },
+  cards: { alignItems: "center", gap: CARD_GAP },
   missed: {
     ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     opacity: 0.5,
   },
-  options: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: space.md },
-  row: { flexDirection: "row", gap: 10, justifyContent: "center" },
+  options: { flexDirection: "row", flexWrap: "wrap", gap: CARD_GAP, marginTop: space.md },
+  row: { flexDirection: "row", gap: CARD_GAP, justifyContent: "center" },
 });

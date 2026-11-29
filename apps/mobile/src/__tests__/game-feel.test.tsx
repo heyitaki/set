@@ -776,7 +776,9 @@ test("a tap re-renders only the card it changes", async () => {
   expect(renders.mock.calls.map(([p]) => p.id)).toEqual([cards[4]]);
   renders.mockRestore();
   // The cards that did not re-render call the newest handler.
-  await fireEvent(screen.getByTestId(`card-${cards[0]}`), "touchStart");
+  await fireEvent(screen.getByTestId(`card-${cards[0]}`), "touchStart", {
+    nativeEvent: { timestamp: performance.now() },
+  });
   expect(tap).toHaveBeenCalledWith(cards[0]);
   await view.rerender(<Board cards={cards} selected={[cards[4]]} />);
   for (const id of cards)

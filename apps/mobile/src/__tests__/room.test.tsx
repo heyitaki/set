@@ -350,3 +350,26 @@ test("a room shows no pause cover while the app is not active", async () => {
   expect(screen.getByTestId("board")).toBeTruthy();
   expect(screen.queryByTestId("pause-cover")).toBeNull();
 });
+
+test("three cards touched at once send one claim holding all three", async () => {
+  await inGame();
+  const set = setsOn(board)[0];
+  // One native event: a dispatch per card, each carrying every touch, with no render between them.
+  const changedTouches = set.map((_, identifier) => ({ identifier, timestamp: 1000 }));
+  const nativeEvent = { changedTouches, timestamp: 1000, touches: changedTouches };
+  const starts = set.map((id) => screen.getByTestId(`card-${id}`).props.onTouchStart);
+  await act(() => starts.forEach((start) => start({ nativeEvent })));
+  const claims = socket().sent.filter((m) => m.type === "claim");
+  expect(claims).toEqual([{ cards: set, seq: 1, type: "claim" }]);
+  for (const id of set) expect(screen.getByTestId(`card-${id}`)).toBeSelected();
+  // A fourth finger while the claim is in flight changes nothing, and a retry once the claim is
+  // answered counts at once: the ignored touch did not start the card's re-press window.
+  const other = board.find((c) => !set.includes(c))!;
+  const touchOther = (timestamp: number) =>
+    fireEvent(screen.getByTestId(`card-${other}`), "touchStart", { nativeEvent: { timestamp } });
+  await touchOther(2000);
+  expect(screen.getByTestId(`card-${other}`)).not.toBeSelected();
+  await server({ result: "too_slow", seq: 1, type: "claim_result" });
+  await touchOther(2050);
+  expect(screen.getByTestId(`card-${other}`)).toBeSelected();
+});

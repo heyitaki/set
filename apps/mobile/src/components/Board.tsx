@@ -12,14 +12,13 @@ import Animated, {
 import { useSettings } from "../settings";
 import { type Theme, themeById } from "../themes";
 import { space } from "../ui";
-import { CARD_RATIO, Card } from "./Card";
+import { CARD_GAP, CARD_RATIO, Card } from "./Card";
 import { CardMotion } from "./CardMotion";
 import { BoardWidthContext } from "./GameSurface";
 import { LockoutOverlay } from "./LockoutOverlay";
 import { type Rect, type Take, type TakeSnapshot, TakeGhosts, ghostReach } from "./TakeGhosts";
 
-const GAP = 10;
-const rowWidth = (cols: number, cardW: number) => cols * cardW + (cols - 1) * GAP;
+const rowWidth = (cols: number, cardW: number) => cols * cardW + (cols - 1) * CARD_GAP;
 
 /** Where the card at `index` of `count` sits in the board area. */
 function slotRect(
@@ -30,11 +29,11 @@ function slotRect(
   area: { width: number; height: number },
 ): Rect {
   const rows = Math.ceil(count / cols);
-  const height = rows * cardW * CARD_RATIO + (rows - 1) * GAP;
+  const height = rows * cardW * CARD_RATIO + (rows - 1) * CARD_GAP;
   return {
     width: cardW,
-    x: (area.width - rowWidth(cols, cardW)) / 2 + (index % cols) * (cardW + GAP),
-    y: (area.height - height) / 2 + Math.floor(index / cols) * (cardW * CARD_RATIO + GAP),
+    x: (area.width - rowWidth(cols, cardW)) / 2 + (index % cols) * (cardW + CARD_GAP),
+    y: (area.height - height) / 2 + Math.floor(index / cols) * (cardW * CARD_RATIO + CARD_GAP),
   };
 }
 
@@ -60,8 +59,8 @@ export function boardLayout(
   for (let cols = 3; cols <= 7; cols++) {
     const rows = Math.max(4, Math.ceil(count / cols));
     const cardW = Math.min(
-      (width - (cols - 1) * GAP) / cols,
-      (height - (rows - 1) * GAP) / rows / CARD_RATIO,
+      (width - (cols - 1) * CARD_GAP) / cols,
+      (height - (rows - 1) * CARD_GAP) / rows / CARD_RATIO,
     );
     if (cardW > best.cardW) best = { cols, cardW };
   }
@@ -80,7 +79,7 @@ const BoardCard = memo(function BoardCard({
   hidden: boolean;
   id: number;
   miss: number;
-  onPressIn?: (id: number) => void;
+  onPressIn?: (id: number) => boolean | void;
   selected: boolean;
   theme: Theme;
   width: number;
@@ -97,7 +96,8 @@ type Props = {
   /** `performance.now()` timestamp when the wrong-claim lockout ends, independent of animation. */
   lockoutUntil?: number;
   selected?: number[];
-  onPressIn?: (id: number) => void;
+  /** Returns false when the game ignored the tap. */
+  onPressIn?: (id: number) => boolean | void;
   lastTake?: Take | null;
   lastMiss?: { cards: number[]; n: number } | null;
   uid?: string;
@@ -271,7 +271,7 @@ export function Board({
             marginRight: -spare,
             flexDirection: "row",
             flexWrap: "wrap",
-            gap: GAP,
+            gap: CARD_GAP,
           },
           dim,
         ]}

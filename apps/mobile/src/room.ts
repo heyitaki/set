@@ -268,10 +268,10 @@ export function useRoom(code: string, uid: string) {
 
   /** Tap 1 and 2 highlight; tap 3 sends the claim and waits on its reply (Behavior notes). */
   const tap = (id: number) => {
-    if (r.phase !== "game" || r.reconnecting || r.pending !== null) return;
-    if (r.lockoutUntil !== undefined && performance.now() < r.lockoutUntil) return;
+    if (r.phase !== "game" || r.reconnecting || r.pending !== null) return false;
+    if (r.lockoutUntil !== undefined && performance.now() < r.lockoutUntil) return false;
     // A taken card stays drawn until its set_taken arrives and the new board renders.
-    if (!r.board.includes(id) || accepted.current.includes(id)) return;
+    if (!r.board.includes(id) || accepted.current.includes(id)) return false;
     feedback.tap();
     r.selected = r.selected.includes(id) ? r.selected.filter((c) => c !== id) : [...r.selected, id];
     if (r.selected.length === 3) {

@@ -373,7 +373,7 @@ Find-all only: one hairline slot per set to find, sized from the screen width wi
 
 ### Cards (content)
 
-`Card` draws a theme's shapes, counts, fills and stripes (stripes run across the symbol's short axis and run up to its outline); registers on touch-down through a raw `onTouchStart`, not a Pressable: React Native's JS responder serves one touch at a time, so a Pressable misses a second thumb that lands while the first is still down. Its look belongs to the theme files.
+`Card` draws a theme's shapes, counts, fills and stripes (stripes run across the symbol's short axis and run up to its outline); registers on touch-down through a raw `onTouchStart`, not a Pressable: React Native's JS responder serves one touch at a time, so a Pressable misses a second thumb that lands while the first is still down. Its touch area reaches 5pt into the gap around it (half the 10pt board gap), so a finger between two cards still lands on one. A second touch start within 80ms of an accepted press on the same card is the same finger's contact dropping and landing again, and is ignored; drills likewise ignore an answer within 80ms of the previous one. Its look belongs to the theme files.
 
 ### Motion
 
