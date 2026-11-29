@@ -6,11 +6,16 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3, 4, 5, 6]
+        files:
+          - "test/social.test.ts"
+          - "test/room-do.test.ts"
+          - "--exclude test/social.test.ts"
+          - "test/social.test.ts test/room-do.test.ts"
+        copy: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,24 +23,21 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: server workers suite, verbose, hang detector
+      - name: probe
         working-directory: apps/server
         run: |
-          for i in 1 2 3; do
-            echo "::group::attempt $i"
-            npx vitest run --reporter=verbose > /tmp/v.log 2>&1 &
+          hangs=0
+          for i in 1 2 3 4 5 6 7 8; do
+            npx vitest run --reporter=verbose ${{ matrix.files }} > /tmp/v.log 2>&1 &
             pid=$!
-            tail -f /tmp/v.log | grep --line-buffered -E 'PROBE|✓|×|stderr|FAIL' &
-            tp=$!
-            for s in $(seq 1 120); do kill -0 $pid 2>/dev/null || break; sleep 1; done
-            kill $tp || true
+            for s in $(seq 1 60); do kill -0 $pid 2>/dev/null || break; sleep 1; done
             if kill -0 $pid 2>/dev/null; then
-              echo "::endgroup::"
+              hangs=$((hangs+1))
               echo "HANG on attempt $i"
-              ps -eo pid,ppid,pcpu,etime,cmd | grep -E 'workerd|vitest|node' | grep -v grep
-              exit 1
+              grep -E 'PROBE|✓|×|FAIL' /tmp/v.log | tail -8
+              pkill -f vitest || true; pkill -f workerd || true; sleep 2
+            else
+              wait $pid && echo "attempt $i ok" || { echo "attempt $i FAILED"; grep -E '×|FAIL|Error' /tmp/v.log | head -10; }
             fi
-            wait $pid; echo "exit $?"
-            grep -E 'Test Files|Tests ' /tmp/v.log
-            echo "::endgroup::"
           done
+          echo "RESULT files=[${{ matrix.files }}] hangs=$hangs/8"
