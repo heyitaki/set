@@ -10,6 +10,9 @@ import { startNotifications } from "../notifications";
 import { applyAppearance } from "../settings";
 import { ACTION_INK, DARK, useAccents, useColors } from "../ui";
 
+// Put Home beneath deep links so Results and Daily always have a way back.
+export const unstable_settings = { anchor: "index" };
+
 applyAppearance();
 
 // Screens with the falling-card backdrop: a clear bar lets the cards pass behind it from the top of

@@ -28,16 +28,18 @@ type Tab = "friends" | "global";
  * Global and friends tabs for a daily or challenge leaderboard (reqs 14, 15, 28). `path` is
  * the leaderboard route; the server requires sign-in, so guests see a sign-in prompt. `onLoad`
  * gets each reply for the current `path` (null when it failed), never a late one for an earlier
- * path.
+ * path. Changing `reload` fetches a fresh reply.
  */
 export function Leaderboard({
   mode,
   path,
   onLoad,
+  reload,
 }: {
   mode: Mode;
   path: string;
   onLoad?: (board: Board | null) => void;
+  reload?: number;
 }) {
   const account = useAccount();
   const colors = useColors();
@@ -68,7 +70,7 @@ export function Leaderboard({
     return () => {
       live = false;
     };
-  }, [onLoad, path, synced, tab, uid]);
+  }, [onLoad, path, reload, synced, tab, uid]);
 
   if (!uid) {
     return (

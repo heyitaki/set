@@ -34,25 +34,41 @@ export default function DailyScreen() {
   // The daily changes at UTC midnight, which is some other hour on the device's clock.
   const next = new Date(now);
   next.setUTCHours(24, 0, 0, 0);
-  const wait = next.getTime() - now.getTime();
+  const deadline = next.getTime();
   useEffect(() => {
-    const t = setTimeout(refresh, wait);
+    const t = setTimeout(refresh, deadline - Date.now());
     return () => clearTimeout(t);
-  }, [refresh, wait]);
+  }, [refresh, deadline]);
 
   // The server's answer for the signed-in player: their own row, or null when they have none
-  // or the leaderboard failed. Tagged with its seed, so a reply never counts for another day.
-  const [server, setServer] = useState<{ me: Entry | null; seed: string } | null>(null);
+  // or the leaderboard failed. Only a reply for this day and account counts.
+  const [server, setServer] = useState<{
+    me: Entry | null;
+    seed: string;
+    uid: string | null;
+    at: number;
+  } | null>(null);
+  const at = now.getTime();
   const onLoad = useCallback(
-    (board: Board | null) => setServer({ me: board?.me ?? null, seed }),
-    [seed],
+    (board: Board | null) =>
+      setServer((previous) => ({
+        me:
+          board === null && previous?.seed === seed && previous.uid === uid
+            ? previous.me
+            : (board?.me ?? null),
+        seed,
+        uid,
+        at,
+      })),
+    [seed, uid, at],
   );
-  const mine = server?.seed === seed ? server.me : null;
+  const answer = server?.seed === seed && server.uid === uid ? server : null;
+  const mine = answer?.me ?? null;
   // The server's row is the first attempt the leaderboard counts, so it wins over a local game.
   const result = mine ?? firstResult(seed, uid);
   const done = result !== null || hasPlayed(seed, uid);
   // Signed in, Play waits for the server's answer, so a daily played elsewhere stays unplayable.
-  const canPlay = !done && (account === null || server?.seed === seed);
+  const canPlay = !done && (account === null || answer?.at === at);
   return (
     <Screen backdrop contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Daily" }} />
@@ -106,6 +122,7 @@ export default function DailyScreen() {
         mode="daily"
         path={`/daily/${seed.slice("daily:".length)}/leaderboard`}
         onLoad={onLoad}
+        reload={at}
       />
     </Screen>
   );

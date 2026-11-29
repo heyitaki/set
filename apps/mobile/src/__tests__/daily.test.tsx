@@ -2,8 +2,10 @@ import * as fb from "@react-native-firebase/auth";
 import { dailySeed, setsOn } from "@set/core";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
+import { renderRouter } from "expo-router/testing-library";
 import { AppState, Text as MockText } from "react-native";
 import { startAccount } from "../account";
+import { unstable_settings } from "../app/_layout";
 import DailyScreen from "../app/daily";
 import ResultsScreen from "../app/results/[id]";
 import SoloScreen from "../app/solo/[mode]";
@@ -12,6 +14,12 @@ import { clearGames, gameIds, saveResult, type LocalResult } from "../db";
 import { formatScore } from "../modes";
 
 let mockParams: Record<string, string> = {};
+
+jest.mock("@hot-updater/react-native", () => ({
+  HotUpdater: {
+    init: () => ({ wrap: () => (component: React.ComponentType) => component }),
+  },
+}));
 
 jest.mock("expo-router", () => {
   const { useEffect } = jest.requireActual<typeof import("react")>("react");
@@ -209,12 +217,12 @@ test("yesterday's leaderboard landing after midnight does not mark today done", 
 });
 
 test("a screen left open on a done daily offers the next one at UTC midnight", async () => {
-  jest.useFakeTimers({ now: new Date("2026-12-10T23:59:00Z") });
+  jest.useFakeTimers({ now: new Date("2026-12-10T23:59:59.500Z") });
   signIn(null);
   saveResult(daily(dailySeed(new Date())));
   await render(<DailyScreen />);
   expect(screen.queryByTestId("daily-play")).toBeNull();
-  await act(async () => jest.advanceTimersByTime(60_000));
+  await act(async () => jest.advanceTimersByTime(1_000));
   expect(screen.getByTestId("daily-status")).toHaveTextContent("Not played yet");
   expect(screen.getByTestId("daily-play")).toBeTruthy();
 });
@@ -262,4 +270,138 @@ test("finishing today's daily opens Results, which offers no Play again", async 
   mockParams = { id: "full-1" };
   await render(<ResultsScreen />);
   expect(screen.getByTestId("play-again")).toBeTruthy();
+});
+
+test("signing out drops the previous account's server row and offers Play", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-02T12:00:00Z") });
+  serve(async () => Response.json({ entries: [mine(me)], me: mine(me) }));
+  signIn("me");
+  await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-result")).toBeTruthy());
+
+  await act(async () => mockAuthState.setUser(null));
+  expect(screen.getByTestId("leaderboard-sign-in")).toBeTruthy();
+  expect(screen.queryByTestId("daily-result")).toBeNull();
+  expect(screen.getByTestId("daily-status")).toHaveTextContent("Not played yet");
+  expect(screen.getByTestId("daily-play")).toBeTruthy();
+});
+
+test("switching accounts hides Play until the new account answers", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-03T12:00:00Z") });
+  serve(async () => Response.json({ entries: [], me: null }));
+  signIn("me");
+  await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-play")).toBeTruthy());
+
+  let answer: (r: Response) => void = () => {};
+  serve(() => new Promise((resolve) => (answer = resolve)));
+  await act(async () => mockAuthState.setUser("other"));
+  expect(screen.queryByTestId("daily-play")).toBeNull();
+  await act(async () => answer(Response.json({ entries: [], me: null })));
+  expect(screen.getByTestId("daily-play")).toBeTruthy();
+});
+
+test("a failed Friends reply keeps a known server completion", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-04T12:00:00Z") });
+  serve(async (url) =>
+    url.includes("tab=friends")
+      ? Response.json({ error: "offline" }, { status: 500 })
+      : Response.json({ entries: [mine(me)], me: mine(me) }),
+  );
+  signIn("me");
+  await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-result")).toBeTruthy());
+
+  await fireEvent.press(screen.getByTestId("leaderboard-tab-friends"));
+  await waitFor(() => expect(screen.getByText("Couldn't load the leaderboard")).toBeTruthy());
+  expect(screen.getByTestId("daily-result")).toHaveTextContent(formatScore("daily", me));
+  expect(screen.getByTestId("daily-status")).toHaveTextContent("Done today, 0 misses");
+  expect(screen.queryByTestId("daily-play")).toBeNull();
+});
+
+test("foregrounding rechecks the server and waits before offering Play", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-05T12:00:00Z") });
+  const listeners: ((s: string) => void)[] = [];
+  jest.spyOn(AppState, "addEventListener").mockImplementation((_type, l) => {
+    listeners.push(l as (s: string) => void);
+    return { remove: () => {} };
+  });
+  const requests = jest.fn(async () => Response.json({ entries: [], me: null }));
+  serve(requests);
+  signIn("me");
+  await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-play")).toBeTruthy());
+  const initialRequests = requests.mock.calls.length;
+
+  let answer: (r: Response) => void = () => {};
+  requests.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  await act(async () => listeners.forEach((l) => l("background")));
+  jest.setSystemTime(new Date("2030-01-05T12:01:00Z"));
+  await act(async () => listeners.forEach((l) => l("active")));
+  expect(screen.queryByTestId("daily-play")).toBeNull();
+  expect(requests).toHaveBeenCalledTimes(initialRequests + 1);
+
+  await act(async () => answer(Response.json({ entries: [mine(me)], me: mine(me) })));
+  expect(screen.getByTestId("daily-result")).toHaveTextContent(formatScore("daily", me));
+  expect(screen.queryByTestId("daily-play")).toBeNull();
+
+  jest.setSystemTime(new Date("2030-01-05T12:02:00Z"));
+  await act(async () => listeners.forEach((l) => l("active")));
+  expect(screen.getByTestId("daily-result")).toHaveTextContent(formatScore("daily", me));
+  await act(async () => answer(Response.json({ error: "offline" }, { status: 500 })));
+  expect(screen.getByTestId("daily-result")).toHaveTextContent(formatScore("daily", me));
+  expect(screen.queryByTestId("daily-play")).toBeNull();
+});
+
+test("the midnight timer re-arms after a refresh exactly at midnight", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-08T00:00:00Z") });
+  const schedule = setTimeout;
+  const midnights: (() => void)[] = [];
+  jest.spyOn(global, "setTimeout").mockImplementation((callback, delay, ...args) => {
+    if (delay === 86_400_000) midnights.push(callback as () => void);
+    return schedule(callback, delay, ...args);
+  });
+  const paths: string[] = [];
+  serve(async (url) => {
+    paths.push(url);
+    return Response.json({ entries: [], me: null });
+  });
+  signIn("me");
+  await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-play")).toBeTruthy());
+  expect(paths.at(-1)).toContain("/daily/2030-01-08/leaderboard");
+  expect(midnights).toHaveLength(1);
+
+  jest.setSystemTime(new Date("2030-01-09T00:00:00Z"));
+  await act(async () => midnights[0]());
+  expect(paths.at(-1)).toContain("/daily/2030-01-09/leaderboard");
+  expect(midnights).toHaveLength(2);
+
+  jest.setSystemTime(new Date("2030-01-10T00:00:00Z"));
+  await act(async () => midnights[1]());
+  expect(paths.at(-1)).toContain("/daily/2030-01-10/leaderboard");
+});
+
+test("a cold daily link can go Home after Results replaces it", async () => {
+  const { Stack: NavigationStack, router: navigation } =
+    jest.requireActual<typeof import("expo-router")>("expo-router");
+  saveResult(daily("daily:2030-02-01", { id: "cold-daily" }));
+  mockParams = { id: "cold-daily" };
+  const view = await renderRouter(
+    {
+      _layout: { default: () => <NavigationStack />, unstable_settings },
+      index: () => <MockText>Home</MockText>,
+      "solo/[mode]": () => <MockText>Solo</MockText>,
+      "results/[id]": ResultsScreen,
+    },
+    { initialUrl: "/solo/daily" },
+  );
+  expect(view.getPathname()).toBe("/solo/daily");
+  await act(() => navigation.replace("/results/cold-daily"));
+  expect(view.getPathname()).toBe("/results/cold-daily");
+  expect(screen.getByTestId("result-score")).toBeTruthy();
+  expect(screen.queryByTestId("play-again")).toBeNull();
+  expect(navigation.canGoBack()).toBe(true);
+  await act(() => navigation.back());
+  expect(view.getPathname()).toBe("/");
 });
