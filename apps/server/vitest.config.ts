@@ -17,6 +17,7 @@ export default defineConfig(async () => {
             DOMAIN: "set.example",
             FIREBASE_PROJECT_ID: "demo-set",
             EXPO_PUSH_URL: "https://expo.test/push",
+            SENTRY_DSN: "",
             TEST_MIGRATIONS: migrations,
           },
         },
