@@ -4,9 +4,10 @@ Steps the build loop could not do: accounts, real credentials, deploys, and on-d
 
 The identity constants live in two files that must stay in sync: `apps/mobile/src/config.ts` and `apps/mobile/app.config.ts` (Expo's config loader cannot import TS modules). The Worker's copies are the `vars` in `apps/server/wrangler.jsonc`.
 
-Renaming these does not break the server tests, `bench:room`, or local dev: they pin their own values (`apps/server/vitest.config.ts`, and `--var FIREBASE_PROJECT_ID:demo-set` on every `wrangler dev`). Two other places hardcode them and need the same edit:
+Renaming these does not break the server tests, `bench:room`, or local dev: they pin their own values (`apps/server/vitest.config.ts`, and `--var FIREBASE_PROJECT_ID:demo-set` on every `wrangler dev`). Three other places hardcode them and need the same edit:
 
 - The Maestro flows: `appId: me.akshath.set` in every file under `apps/mobile/e2e/` (including `subflows/`). Change them with the bundle id, or `npm run e2e:ios` cannot launch the app.
+- `BUNDLE_ID` in `.github/app.env`, which the release workflow signs, uploads and waits for. Change it with the bundle id.
 - The mobile unit tests expect `akshath.me/set` in challenge links (`apps/mobile/src/__tests__/challenges.test.tsx`). Change them with `DOMAIN`.
 
 ## 1. Apple Developer Program
@@ -15,7 +16,7 @@ Renaming these does not break the server tests, `bench:room`, or local dev: they
 2. In Certificates, Identifiers & Profiles, create an App ID with your bundle id (for example `com.<you>.set`) and enable the Sign in with Apple and Associated Domains capabilities.
 3. Copy the 10-character team id from Membership details.
 4. Replace the placeholders:
-   - `BUNDLE_ID` in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, and `apps/server/wrangler.jsonc` (`me.akshath.set` today).
+   - `BUNDLE_ID` in `apps/mobile/src/config.ts`, `apps/mobile/app.config.ts`, `apps/server/wrangler.jsonc`, and `.github/app.env` (`me.akshath.set` today).
    - `APPLE_TEAM_ID` in `apps/server/wrangler.jsonc` (`7Q3YBVM9K4` today). The Worker uses it in `/.well-known/apple-app-site-association`.
 5. Regenerate the native project so the new bundle id lands in Xcode:
 
@@ -204,19 +205,14 @@ gh run watch
 
 ## 8. First TestFlight build
 
-1. Regenerate and open the native project:
+1. The team has no registered devices, so Xcode's automatic signing cannot archive, and Xcode on the laptop has no Apple account. Builds come from CI instead: create the app record, App Store profile and internal TestFlight group as the global `ios-release` skill's "New app: Apple records" lists, set the five release secrets, then dispatch a build:
 
 ```sh
-cd apps/mobile
-npx expo prebuild --platform ios --clean
-cd ios && pod install && cd ..
-open ios/Set.xcworkspace
+gh workflow run release.yml -f store=true
 ```
 
-2. In Xcode, select the Set target, Signing & Capabilities, choose your team, and keep automatic signing.
-3. Select "Any iOS Device (arm64)", then Product, Archive. In the Organizer, Distribute App, App Store Connect, Upload.
-4. In App Store Connect, create the app record if prompted (privacy policy URL `https://<DOMAIN>/privacy`), wait for the build to finish processing, then under TestFlight create an external group, add the build, and submit it for beta review.
-5. Enable the group's public link and copy it. Set `TESTFLIGHT_URL` in `apps/server/src/links.ts` and push so the link fallback pages use it.
+2. The app record's privacy policy URL is `https://<DOMAIN>/privacy`. Once the build finishes processing, under TestFlight create an external group, add the build, and submit it for beta review.
+3. Enable the group's public link and copy it. Set `TESTFLIGHT_URL` in `apps/server/src/links.ts` and push so the link fallback pages use it.
 
 ## 9. Checks on real phones
 

@@ -85,7 +85,8 @@ jobs:
     if: needs.ota.outputs.native == 'true'
     runs-on: macos-26
     concurrency: testflight
-    # Pushes the store/ios tag.
+    # Pushes the store/ios tag. The App Store Connect key is set only on the steps that call it, so
+    # install scripts, CocoaPods and build phases never see it.
     permissions:
       contents: write
     timeout-minutes: 60
@@ -97,9 +98,6 @@ jobs:
       # No Sentry auth token exists, so the debug-symbol upload phase must not run.
       SENTRY_DISABLE_AUTO_UPLOAD: "true"
       FINGERPRINT: ${{ needs.ota.outputs.fingerprint }}
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -139,13 +137,17 @@ jobs:
       # listed yet.
       - name: Pick the build number
         id: number
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
           started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           next=$(asc builds next-build-number --app "$BUNDLE_ID" --platform IOS --output json | jq -r .nextBuildNumber)
           [[ "$next" =~ ^[0-9]+$ ]] || { echo "::error::next-build-number returned '$next'"; exit 1; }
-          top=$(git ls-remote --tags origin 'refs/tags/store/ios/*' | sed -n 's|.*refs/tags/store/ios/\([0-9][0-9]*\)$|\1|p' | sort -n | tail -1)
+          top=$(git ls-remote --tags origin 'refs/tags/store/ios/*' | sed -n 's|.*refs/tags/store/ios/\([1-9][0-9]*\)$|\1|p' | sort -n | tail -1)
           build=$(( next > ${top:-0} + 1 ? next : ${top:-0} + 1 ))
-          echo "next-build-number $next, highest store tag ${top:-none}: BUILD=$build"
+          echo "next-build-number $next, highest store tag ${top:-none}: BUILD=$build, started $started"
           rc=0; git ls-remote --exit-code --tags origin "refs/tags/store/ios/$build" > /dev/null || rc=$?
           [[ $rc == 2 ]] || { echo "::error::store/ios/$build exists or origin is unreachable (ls-remote exit $rc)"; exit 1; }
           echo "BUILD=$build" >> "$GITHUB_ENV"
@@ -160,13 +162,15 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion $(CURRENT_PROJECT_VERSION)' "$APP_INFO_PLIST"
 
       # The team has no registered devices, so automatic signing cannot archive (it signs for
-      # development first). asc signs each app or extension target manually with the distribution
-      # identity and the App Store profile it fetches per run; Pods targets keep their own settings.
-      # A missing profile fails the run rather than minting one.
+      # development first), so the app and extension targets are signed manually; Pods targets keep
+      # their own settings. A missing profile fails the run rather than minting one.
       - name: Install signing material
         env:
           DIST_P12_BASE64: ${{ secrets.DIST_P12_BASE64 }}
           DIST_P12_PASSWORD: ${{ secrets.DIST_P12_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: |
           umask 077
           s=$RUNNER_TEMP/signing
@@ -212,7 +216,7 @@ jobs:
       # decided on, or JS-only pushes would publish bundles this build never accepts. grep reads the
       # binary itself: piping strings into grep -q fails under pipefail on a match (broken pipe).
       - name: Check the embedded fingerprint
-        run: grep -aqF "$FINGERPRINT" "$RUNNER_TEMP/App.xcarchive/Products/Applications/Set.app/Frameworks/HotUpdater.framework/HotUpdater"
+        run: grep -aqF "$FINGERPRINT" "$RUNNER_TEMP"/App.xcarchive/Products/Applications/*.app/Frameworks/HotUpdater.framework/HotUpdater
 
       - name: Export
         run: |
@@ -237,6 +241,10 @@ jobs:
       # gets this one once processing finishes.
       - name: Upload
         continue-on-error: true
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: asc builds upload --app "$BUNDLE_ID" --ipa "$RUNNER_TEMP/App.ipa"
 
       # The runner is discarded after the job, so a failed cleanup must not fail it.
@@ -247,8 +255,9 @@ jobs:
 
   verify:
     needs: store
-    # A tagged build may have reached Apple even if the store job died after the tag push.
-    if: ${{ !cancelled() && needs.store.outputs.tagged == 'true' }}
+    # A tagged build may have reached Apple even if the store job was cancelled or timed out after
+    # the tag push.
+    if: ${{ always() && needs.store.outputs.tagged == 'true' }}
     runs-on: ubuntu-latest
     # Deletes the tag of a build Apple rejected.
     permissions:
@@ -282,8 +291,9 @@ jobs:
             --fail-on-invalid --timeout 30m; then
             exit 0
           fi
-          state=$(asc builds info --app "$BUNDLE_ID" --build-number "$BUILD" --platform IOS --output json |
-            jq -r .data.attributes.processingState) || state=
+          # Without an explicit state filter App Store Connect may leave out INVALID and FAILED builds.
+          state=$(asc builds list --app "$BUNDLE_ID" --platform IOS --build-number "$BUILD" --processing-state all \
+            --output json | jq -r '.data[0].attributes.processingState // empty') || state=
           echo "::error::build $BUILD did not become VALID (state: ${state:-not found})"
           if [[ "$state" == INVALID || "$state" == FAILED ]]; then
             git push origin ":refs/tags/store/ios/$BUILD"
