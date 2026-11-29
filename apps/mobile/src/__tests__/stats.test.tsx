@@ -21,7 +21,7 @@ import {
   saveResult,
 } from "../db";
 import { getSettings, updateSettings } from "../settings";
-import { type Stats, type TrendRow, windowStart } from "../stats";
+import { type Stats, type StatsWindow, type TrendRow, windowStart } from "../stats";
 import { syncResults } from "../sync";
 
 jest.mock("expo-router", () => ({
@@ -648,6 +648,79 @@ describe("time windows", () => {
       jest.useRealTimers();
     }
     expect(starts()).toEqual([expect.any(String), windowStart("3m", tomorrow)]);
+  });
+
+  test("leaving stats removes its app-state listener", async () => {
+    reply = windowed();
+    await act(async () => mockAuthState.setUser("me"));
+    const { results } = (AppState.addEventListener as jest.Mock).mock;
+    const before = results.length;
+    await render(<StatsScreen />);
+    await flush();
+    const subs = results.slice(before).map((r) => r.value as { remove: jest.Mock });
+    expect(subs).toHaveLength(1);
+    await screen.unmount();
+    expect(subs[0].remove).toHaveBeenCalledTimes(1);
+  });
+
+  test("a reply for the last account never shows after a switch", async () => {
+    const answer = global.fetch;
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let holding = true;
+    global.fetch = (async (url: string) => {
+      const res = await answer(url);
+      // The first account's stats reply waits until the next account is on screen.
+      if (holding && new URL(url).pathname.endsWith("/stats")) {
+        holding = false;
+        await held;
+      }
+      return res;
+    }) as unknown as typeof fetch;
+    reply = windowed();
+    await act(async () => mockAuthState.setUser("me"));
+    await render(<StatsScreen />);
+    await flush();
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    reply = emptyStats;
+    await act(async () => mockAuthState.setUser("other"));
+    await flush();
+    await act(async () => release());
+    await flush();
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    expect(screen.queryAllByRole("tab")).toEqual([]);
+  });
+
+  test("a failed load says so, and a failed refetch keeps the stats and window on screen", async () => {
+    const answer = global.fetch;
+    const down = (async (url: string) =>
+      new URL(url).pathname.endsWith("/stats")
+        ? Response.json({ error: "down" }, { status: 500 })
+        : answer(url)) as unknown as typeof fetch;
+    global.fetch = down;
+    await signedInStats(idle());
+    expect(screen.getByText("Couldn't load your stats")).toBeTruthy();
+
+    global.fetch = answer;
+    await act(async () => changed());
+    await flush();
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-3m"]);
+    expect(screen.getByText("Full deck · 1 game")).toBeTruthy();
+
+    global.fetch = down;
+    await act(async () => changed());
+    await flush();
+    expect(screen.getByText("Full deck · 1 game")).toBeTruthy();
+    expect(selected()).toEqual(["stats-window-3m"]);
+  });
+
+  test("an unknown saved window opens on 30 days", async () => {
+    // Saved by a version with other windows.
+    updateSettings({ statsWindow: "1y" as StatsWindow });
+    await signedInStats(windowed());
+    await act(async () => openTab("trends"));
+    expect(selected()).toEqual(["stats-window-30d"]);
   });
 });
 

@@ -408,6 +408,48 @@ it("per-day counters go wherever the totals go, and skip games from before a res
   expect(await daily("pd")).toEqual([]);
 });
 
+it("daily counts match the totals through a refused and a repeated upload", async () => {
+  const sums = async (table: string) =>
+    (
+      await rows(
+        `SELECT TOTAL(opportunities) AS o, TOTAL(takes) AS t FROM ${table} WHERE uid = 'rf'`,
+      )
+    )[0];
+  // Refused: a game from before the account's deletion stores nothing at all.
+  await api("rf", "/me", "DELETE");
+  await new Promise((r) => setTimeout(r, 5));
+  const [old, fa] = [newSeed("findall"), newSeed("findall")];
+  const stale = result(old, findAllLog(old), { localDate: today, startedAt: Date.now() - 60_000 });
+  expect(await (await submit("rf", stale)).json()).toEqual({ acked: [stale.id] });
+  expect(await sums("type_stats_daily")).toEqual({ o: 0, t: 0 });
+  expect(await sums("type_stats")).toEqual({ o: 0, t: 0 });
+  // Repeated: the reply was lost, so the phone sends the same game again.
+  const game = result(fa, findAllLog(fa), { localDate: today, startedAt: Date.now() });
+  await submit("rf", game);
+  const once = await sums("type_stats_daily");
+  expect(once.t).toBe(findAllLog(fa).length);
+  await submit("rf", game, game);
+  expect(await sums("type_stats_daily")).toEqual(once);
+  expect(await sums("type_stats")).toEqual(once);
+});
+
+it("games an older Worker stores later stay in All time only", async () => {
+  const fa = newSeed("findall");
+  await submit("ow", result(fa, findAllLog(fa), { localDate: today }));
+  expect((await stats("ow")).datedSince).toBeNull();
+  const [{ first }] = await rows(
+    "SELECT MIN(created_at) AS first FROM type_stats_daily WHERE uid = 'ow'",
+  );
+  // A rolled-back Worker adds a game to the totals alone.
+  await env.DB.exec(
+    "UPDATE type_stats SET opportunities = opportunities + 40, takes = takes + 30 WHERE uid = 'ow' AND type_mask = (SELECT MIN(type_mask) FROM type_stats WHERE uid = 'ow')",
+  );
+  const s = await stats("ow", today);
+  expect(taken(s.weakness)).toBe(taken(s.weaknessSince[today]) + 30);
+  // Known limit: the date says when dating began, though this game came after it.
+  expect(s.datedSince).toBe(first);
+});
+
 it("multiplayer trend rows carry the day's wins", async () => {
   await match("w1", 1, 2, ["w-a", "w-b"]);
   await match("w2", 3, 4, ["w-a", "w-b"]);
