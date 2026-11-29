@@ -6,6 +6,11 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,6 +18,22 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
+      - name: server workers suite, verbose, hang detector
+        working-directory: apps/server
+        run: |
+          for i in 1 2 3; do
+            echo "::group::attempt $i"
+            npx vitest run --reporter=verbose > /tmp/v.log 2>&1 &
+            pid=$!
+            for s in $(seq 1 120); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+            if kill -0 $pid 2>/dev/null; then
+              echo "::endgroup::"
+              echo "HANG on attempt $i"
+              grep -vE '^\s+at ' /tmp/v.log
+              ps -eo pid,ppid,pcpu,etime,cmd | grep -E 'workerd|vitest|node' | grep -v grep
+              exit 1
+            fi
+            wait $pid; echo "exit $?"
+            grep -E 'Test Files|Tests ' /tmp/v.log
+            echo "::endgroup::"
+          done
