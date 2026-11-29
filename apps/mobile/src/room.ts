@@ -1,4 +1,4 @@
-import { LOCKOUT_MS, setsOn } from "@set/core";
+import { hasSet, LOCKOUT_MS } from "@set/core";
 import PartySocket from "partysocket";
 import { startTransition, useEffect, useReducer, useRef } from "react";
 // Type-only: the protocol types live with the server's reducer (spec Architecture).
@@ -21,11 +21,12 @@ export const CLOSE_MESSAGES: Record<number, string> = {
 };
 
 const TOAST_MS = 1500;
-/** A reply this late is taken as lost: to a claim, to a join, and game_over after the last set. */
+// A reply this late is taken as lost.
 const CLAIM_TIMEOUT_MS = 5000;
 const JOIN_TIMEOUT_MS = 10_000;
-/** game_over waits for the ratings write. */
+/** For game_over after the last set, which waits for the ratings write. */
 const END_TIMEOUT_MS = 30_000;
+/** The end of each wait, in which messages queued during a suspension go first. */
 const DRAIN_MS = 500;
 
 interface RoomView {
@@ -120,7 +121,7 @@ export function useRoom(code: string, uid: string) {
       resync();
       rerender();
     };
-    // After a suspension the timer is overdue, and this lets the messages that came meanwhile go first.
+    // A timer overdue from a suspension can run before the messages that came meanwhile.
     replyTimer.current = setTimeout(() => {
       replyTimer.current = setTimeout(late, DRAIN_MS);
     }, ms - DRAIN_MS);
@@ -231,8 +232,8 @@ export function useRoom(code: string, uid: string) {
           r.board = m.board;
           r.deckLeft = m.deck_left;
           r.scores = m.scores;
-          // Reconnecting before the game_over that follows would miss it.
-          if (setsOn(r.board).length === 0) expectReply(END_TIMEOUT_MS);
+          // Replaces a pending claim's shorter wait, whose reconnect would miss the game_over.
+          if (!hasSet(r.board)) expectReply(END_TIMEOUT_MS);
           return;
       }
     };
@@ -269,14 +270,14 @@ export function useRoom(code: string, uid: string) {
   const tap = (id: number) => {
     if (r.phase !== "game" || r.reconnecting || r.pending !== null) return;
     if (r.lockoutUntil !== undefined && performance.now() < r.lockoutUntil) return;
-    // A taken card stays drawn until its render commits.
+    // A taken card stays drawn until its set_taken arrives and the new board renders.
     if (!r.board.includes(id) || accepted.current.includes(id)) return;
     feedback.tap();
     r.selected = r.selected.includes(id) ? r.selected.filter((c) => c !== id) : [...r.selected, id];
     if (r.selected.length === 3) {
       const claim = (r.pending = ++seq.current);
       // With no set left, set_taken's wait for game_over is already running.
-      if (setsOn(r.board).length > 0) expectReply(CLAIM_TIMEOUT_MS, () => r.pending === claim);
+      if (hasSet(r.board)) expectReply(CLAIM_TIMEOUT_MS, () => r.pending === claim);
       pendingCards.current = [...r.selected];
       send({ cards: r.selected, seq: claim, type: "claim" });
     }

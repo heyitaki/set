@@ -71,6 +71,15 @@ const roomState = (board: number[]) => ({
   type: "room_state",
   v: 1,
 });
+const setTaken = (by: string, cards: number[], board: number[], deck_left = 0) => ({
+  board,
+  by,
+  cards,
+  deck_left,
+  scores: { [by]: 1 },
+  type: "set_taken",
+  v: 2,
+});
 const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
 const seed = "full:ABCDEFGHJKMN";
 
@@ -180,15 +189,7 @@ test("room take counters advance and invalid replies retain the sent claim after
   for (const id of cards) await act(() => result.current.tap(id));
   expect(Haptics.impactAsync).toHaveBeenCalledTimes(3);
   const next = takeSet(deal, cards).state;
-  await server({
-    board: next.board,
-    by: "bo",
-    cards,
-    deck_left: next.deck.length,
-    scores: { bo: 1 },
-    type: "set_taken",
-    v: 2,
-  });
+  await server(setTaken("bo", cards, next.board, next.deck.length));
   expect(result.current.lastTake).toEqual({ by: "bo", cards, n: 1 });
   expect(result.current.selected).toEqual([]);
   await server({ result: "invalid", seq: 1, type: "claim_result" });
@@ -215,15 +216,7 @@ test("a room touch on a taken card that is still drawn selects nothing", async (
   await server(roomState(deal.board));
   const cards = setsOn(deal.board)[0];
   const next = takeSet(deal, cards).state;
-  await server({
-    board: next.board,
-    by: "bo",
-    cards,
-    deck_left: next.deck.length,
-    scores: { bo: 1 },
-    type: "set_taken",
-    v: 2,
-  });
+  await server(setTaken("bo", cards, next.board, next.deck.length));
   await act(() => result.current.tap(cards[0]));
   expect(result.current.selected).toEqual([]);
   expect(Haptics.impactAsync).not.toHaveBeenCalled();
@@ -271,43 +264,26 @@ test("a room claim with no reply for 5 s resyncs the room, and the snapshot free
   expect(socket().reconnect).toHaveBeenCalledTimes(1);
 });
 
-test("a pending claim does not reconnect after another player takes the last set", async () => {
+test("a pending claim waits 30 s for game_over after another player takes the last set", async () => {
   const { result } = await renderHook(() => useRoom("QX7K", "me"));
   await server(roomState([0, 1, 2, 3]));
   for (const id of [0, 1, 2]) await act(() => result.current.tap(id));
-  await server({
-    board: [3],
-    by: "bo",
-    cards: [0, 1, 2],
-    deck_left: 0,
-    scores: { bo: 1 },
-    type: "set_taken",
-    v: 2,
-  });
+  await server(setTaken("bo", [0, 1, 2], [3]));
   expect(result.current.pending).toBe(1);
   expect(setsOn(result.current.board)).toHaveLength(0);
   await advance(29_999);
   expect(socket().reconnect).not.toHaveBeenCalled();
   expect(result.current.reconnecting).toBe(false);
   // But a game_over that never arrives does not hold the room for good.
-  expect(socket().reconnect).not.toHaveBeenCalled();
   await advance(1);
   expect(socket().reconnect).toHaveBeenCalledTimes(1);
 });
 
-test("a game_over in time ends the wait for the last claim's reply", async () => {
+test("a game_over in time ends the wait after the last set", async () => {
   const { result } = await renderHook(() => useRoom("QX7K", "me"));
   await server(roomState([0, 1, 2, 3]));
   for (const id of [0, 1, 2]) await act(() => result.current.tap(id));
-  await server({
-    board: [3],
-    by: "bo",
-    cards: [0, 1, 2],
-    deck_left: 0,
-    scores: { bo: 1 },
-    type: "set_taken",
-    v: 2,
-  });
+  await server(setTaken("bo", [0, 1, 2], [3]));
   await advance(10_000);
   await server({ breakdown: { players: [] }, ratings: null, type: "game_over", v: 3 });
   await advance(60_000);
@@ -319,15 +295,7 @@ test("a game_over lost after our last set reconnects after 30 s", async () => {
   await server(roomState([0, 1, 2, 3]));
   for (const id of [0, 1, 2]) await act(() => result.current.tap(id));
   await server({ result: "ok", seq: 1, type: "claim_result" });
-  await server({
-    board: [3],
-    by: "me",
-    cards: [0, 1, 2],
-    deck_left: 0,
-    scores: { me: 1 },
-    type: "set_taken",
-    v: 2,
-  });
+  await server(setTaken("me", [0, 1, 2], [3]));
   await advance(29_999);
   expect(socket().reconnect).not.toHaveBeenCalled();
   await advance(1);
@@ -337,15 +305,7 @@ test("a game_over lost after our last set reconnects after 30 s", async () => {
 test("a claim on a board with no set left does not shorten the wait for game_over", async () => {
   const { result } = await renderHook(() => useRoom("QX7K", "me"));
   await server(roomState([0, 1, 2, 3, 4, 9]));
-  await server({
-    board: [3, 4, 9],
-    by: "bo",
-    cards: [0, 1, 2],
-    deck_left: 0,
-    scores: { bo: 1 },
-    type: "set_taken",
-    v: 2,
-  });
+  await server(setTaken("bo", [0, 1, 2], [3, 4, 9]));
   for (const id of [3, 4, 9]) await act(() => result.current.tap(id));
   expect(result.current.pending).toBe(1);
   await advance(29_999);
@@ -358,15 +318,7 @@ test("a take that leaves a set on the board starts no wait for game_over", async
   await server(roomState(deal.board));
   const cards = setsOn(deal.board)[0];
   const next = takeSet(deal, cards).state;
-  await server({
-    board: next.board,
-    by: "bo",
-    cards,
-    deck_left: next.deck.length,
-    scores: { bo: 1 },
-    type: "set_taken",
-    v: 2,
-  });
+  await server(setTaken("bo", cards, next.board, next.deck.length));
   await advance(60_000);
   expect(socket().reconnect).not.toHaveBeenCalled();
 });
@@ -455,15 +407,13 @@ test("a same-account socket's matching seq leaves our untaken cards selectable",
 
   // Replies go to every socket for the uid, so one could carry our seq.
   await server({ result: "ok", seq: 1, type: "claim_result" });
-  await server({
-    board: board.filter((c) => ![6, 7, 8].includes(c)),
-    by: "me",
-    cards: [6, 7, 8],
-    deck_left: 0,
-    scores: { me: 1 },
-    type: "set_taken",
-    v: 2,
-  });
+  await server(
+    setTaken(
+      "me",
+      [6, 7, 8],
+      board.filter((c) => ![6, 7, 8].includes(c)),
+    ),
+  );
   await server({
     lockout_until: Date.now() + 3000,
     result: "invalid",
