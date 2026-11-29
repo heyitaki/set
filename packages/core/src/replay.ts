@@ -31,6 +31,8 @@ export interface ReplayResult {
   misses: number;
   /** Full deck, find-all, daily: elapsed ms; trials: sets found; drills: correct answers. */
   score: number;
+  /** Fresh sets taken in board modes; rounds answered in drills. */
+  takes: number;
   typeStats: TypeStats;
 }
 
@@ -43,6 +45,16 @@ export type ReplayOutcome =
 
 /** Minimum ms between successful claims, and from the start to the first one. */
 export const MIN_TAKE_GAP_MS = 400;
+export const MIN_RANKED_MS_PER_SET = 1000;
+export const MIN_RANKED_MS_PER_ANSWER = 300;
+
+/** Leaderboard eligibility only; faster logs still validate and count for stats. */
+export function humanPace(mode: Mode, result: ReplayResult): boolean {
+  const floor =
+    mode === "isset" || mode === "third" ? MIN_RANKED_MS_PER_ANSWER : MIN_RANKED_MS_PER_SET;
+  return result.durationMs >= result.takes * floor;
+}
+
 /** Wrong-claim lockout (req 12). */
 export const LOCKOUT_MS = 3000;
 export const TRIAL_MS: Partial<Record<Mode, number>> = { trial180: 180_000, trial60: 60_000 };
@@ -129,10 +141,10 @@ function replayChanging(
     addBoardOpportunities(stats, state.board);
   }
   if (trialMs !== undefined)
-    return { durationMs: trialMs, meanMs: null, misses, score: takes, typeStats: stats };
+    return { durationMs: trialMs, meanMs: null, misses, score: takes, takes, typeStats: stats };
   if (!isOver(state)) reject("full deck log does not reach the end");
   const durationMs = raw.length ? (raw[raw.length - 1].t as number) : 0;
-  return { durationMs, meanMs: null, misses, score: durationMs, typeStats: stats };
+  return { durationMs, meanMs: null, misses, score: durationMs, takes, typeStats: stats };
 }
 
 /** Find-all and daily: a fixed board where found sets stay (reqs 5, 9, 14). */
@@ -165,7 +177,14 @@ function replayFixed(seed: string, raw: Record<string, unknown>[], stats: TypeSt
   }
   if (found.size !== k) reject(`found ${found.size} of ${k} sets`);
   const durationMs = raw[raw.length - 1].t as number;
-  return { durationMs, meanMs: null, misses, score: durationMs, typeStats: stats };
+  return {
+    durationMs,
+    meanMs: null,
+    misses,
+    score: durationMs,
+    takes: found.size,
+    typeStats: stats,
+  };
 }
 
 /** Is-it-a-set and third-card drills (reqs 10, 11): exactly one answer per round, in order. */
@@ -207,6 +226,7 @@ function replayDrill(
     meanMs: durationMs / DRILL_ROUNDS,
     misses: DRILL_ROUNDS - correct,
     score: correct,
+    takes: DRILL_ROUNDS,
     typeStats: stats,
   };
 }

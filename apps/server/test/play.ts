@@ -11,12 +11,12 @@ import {
 import { authHeader } from "./tokens";
 
 /** Find-all or daily: every set found, one every `gap` ms. */
-export function findAllLog(seed: string, gap = 500) {
+export function findAllLog(seed: string, gap = 1000) {
   return setsOn(findAllBoard(seed).board).map((cards, i) => ({ cards, t: gap * (i + 1) }));
 }
 
 /** Full deck to the end, or a trial until `stopMs`, taking the first set every `gap` ms. */
-export function changingLog(seed: string, gap = 500, stopMs = Infinity) {
+export function changingLog(seed: string, gap = 1000, stopMs = Infinity) {
   let { state } = startDeal(seed, stopMs !== Infinity);
   const events: { cards: number[]; t: number }[] = [];
   for (let t = gap; !isOver(state) && t <= stopMs; t += gap) {

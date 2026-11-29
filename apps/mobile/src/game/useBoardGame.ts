@@ -12,7 +12,7 @@ import {
   TRIAL_MS,
 } from "@set/core";
 import { startTransition, useEffect, useReducer, useRef, useState } from "react";
-import { activeNow, usePausedMs } from "../clock";
+import { activeNow, rankedClock, usePausedMs } from "../clock";
 import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";
 import type { BoardMode } from "../modes";
@@ -20,6 +20,7 @@ import type { BoardMode } from "../modes";
 interface Game {
   deal: DealState;
   events: BoardEvent[];
+  id: string;
   /** Find-all and daily: the sets found so far, in the order found. */
   found: number[][];
   /** Find-all and daily: the number of sets on the fixed board (req 5). */
@@ -30,20 +31,30 @@ interface Game {
   lastTakeT: number;
   /** Elapsed ms at which the current lockout ends (req 12). */
   lockoutT: number;
+  /** Fixed performance deadline for a ranked game's overlay. */
+  lockoutUntil: number | undefined;
   misses: number;
   /** Set by a re-claim of a found set (req 9). */
   notice: string | null;
+  now: () => number;
   over: boolean;
   selected: number[];
   startedAt: number;
-  /** `activeNow()` when the first board was shown; event `t` counts from here. */
+  /** The game's clock when the first board was shown; event `t` counts from here. */
   t0: number;
   takes: number;
 }
 
 const sameSet = (a: number[], b: number[]) => a.every((c) => b.includes(c));
 
-function newGame(mode: BoardMode, seed: string, trialMs: number | undefined, now: number): Game {
+function newGame(
+  mode: BoardMode,
+  seed: string,
+  trialMs: number | undefined,
+  id: string | undefined,
+  ranked: boolean,
+): Game {
+  const now = ranked ? rankedClock() : activeNow;
   const fixed = mode === "findall" || mode === "daily" ? findAllBoard(seed) : null;
   return {
     // A fixed board never deals, so its deck stays empty.
@@ -51,18 +62,21 @@ function newGame(mode: BoardMode, seed: string, trialMs: number | undefined, now
       ? { board: fixed.board, deck: [], endless: false, refills: 0, seed }
       : startDeal(seed, trialMs !== undefined).state,
     events: [],
+    id: id ?? randomCode(16),
     found: [],
     k: fixed?.k ?? 0,
     lastTake: null,
     lastMiss: null,
     lastTakeT: 0,
     lockoutT: 0,
+    lockoutUntil: undefined,
     misses: 0,
     notice: null,
+    now,
     over: false,
     selected: [],
     startedAt: Date.now(),
-    t0: now,
+    t0: now(),
     takes: 0,
   };
 }
@@ -73,15 +87,21 @@ function newGame(mode: BoardMode, seed: string, trialMs: number | undefined, now
  * logged as `{t, cards}` (req 6) with `t` floored, so the client's lockout and
  * trial-end checks match the server replay's integer comparisons exactly.
  */
-export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalResult) => void) {
+export function useBoardGame(
+  mode: BoardMode,
+  seed: string,
+  onFinish: (r: LocalResult) => void,
+  id?: string,
+  ranked = false,
+) {
   const trialMs = TRIAL_MS[mode];
   const ref = useRef<Game>(null);
-  ref.current ??= newGame(mode, seed, trialMs, activeNow());
+  ref.current ??= newGame(mode, seed, trialMs, id, ranked);
   const g = ref.current;
   const fixed = g.k > 0;
   const [, rerender] = useReducer((x: number) => x + 1, 0);
   const [elapsed, setElapsed] = useState(0);
-  // Converts the lockout deadline back to `performance.now()` for the board.
+  // Converts a practice lockout deadline back to `performance.now()` for the board.
   const paused = usePausedMs();
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
@@ -97,7 +117,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
       challengeId: null,
       durationMs,
       events: g.events,
-      id: randomCode(16),
+      id: g.id,
       localDate: localDate(new Date(g.startedAt)),
       meanMs: null,
       misses: g.misses,
@@ -111,7 +131,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
 
   useEffect(() => {
     const id = setInterval(() => {
-      const t = activeNow() - g.t0;
+      const t = g.now() - g.t0;
       if (trialMs !== undefined && t >= trialMs) {
         clearInterval(id);
         finish(trialMs);
@@ -124,8 +144,11 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
   }, []);
 
   const tap = (id: number) => {
-    const t = Math.floor(activeNow() - g.t0);
+    const t = Math.floor(g.now() - g.t0);
     if (g.over || t < g.lockoutT || (trialMs !== undefined && t > trialMs)) return false;
+    // A ranked game's clock counts device sleep but the overlay's deadline does not, so taps also
+    // wait out the overlay rather than landing on a board still shown as locked.
+    if (g.lockoutUntil !== undefined && performance.now() < g.lockoutUntil) return false;
     // A taken card stays drawn until the transition below commits.
     if (!g.deal.board.includes(id)) return false;
     const sel = g.selected.includes(id) ? g.selected.filter((x) => x !== id) : [...g.selected, id];
@@ -144,6 +167,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
         g.misses++;
         g.lastMiss = { cards: sel, n: g.misses };
         g.lockoutT = t + LOCKOUT_MS;
+        if (ranked) g.lockoutUntil = performance.now() + LOCKOUT_MS;
         feedback.miss();
       } else if (fixed && g.found.some((s) => sameSet(s, sel))) {
         // Legal, no penalty, and nothing changes (reqs 6, 9).
@@ -181,7 +205,7 @@ export function useBoardGame(mode: BoardMode, seed: string, onFinish: (r: LocalR
     k: g.k,
     lastTake: g.lastTake,
     lastMiss: g.lastMiss,
-    lockoutUntil: g.lockoutT > 0 ? g.t0 + g.lockoutT + paused : undefined,
+    lockoutUntil: ranked ? g.lockoutUntil : g.lockoutT > 0 ? g.t0 + g.lockoutT + paused : undefined,
     misses: g.misses,
     notice: g.notice,
     selected: g.selected,

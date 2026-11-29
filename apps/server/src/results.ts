@@ -1,4 +1,12 @@
-import { compareResults, MODES, type Mode, parseSeed, replay, type TypeStats } from "@set/core";
+import {
+  compareResults,
+  humanPace,
+  MODES,
+  type Mode,
+  parseSeed,
+  replay,
+  type TypeStats,
+} from "@set/core";
 import { usernameOf } from "./friends";
 import type { Env } from "./index";
 import { sendPush } from "./push";
@@ -9,6 +17,50 @@ const MAX_EVENTS = 2000;
 const DAY_MS = 86_400_000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Req 14: from a day before the seed's UTC date to the end of the following day. */
+function inDailyWindow(date: string, now: number): boolean {
+  const dayStart = Date.parse(`${date}T00:00:00Z`);
+  return now >= dayStart - DAY_MS && now < dayStart + 2 * DAY_MS;
+}
+
+/**
+ * The first opened game holds the ranked attempt, even if it never finishes. A challenge start
+ * names the board's seed and stores nothing for another board, so a crafted link that tags some
+ * other game with the challenge cannot use up the player's attempt.
+ */
+export async function startRanked(
+  uid: string,
+  target: { date: string } | { challengeId: string },
+  body: unknown,
+  env: Env,
+): Promise<Response> {
+  const { resultId, seed } = (body ?? {}) as Record<string, unknown>;
+  if (
+    typeof resultId !== "string" ||
+    !ID_RE.test(resultId) ||
+    ("challengeId" in target && typeof seed !== "string")
+  )
+    return Response.json({ error: "start_invalid" }, { status: 400 });
+  if ("date" in target) {
+    const key = `daily:${target.date}`;
+    if (parseSeed(key) && inDailyWindow(target.date, Date.now())) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO ranked_starts (key, uid, result_id) VALUES (?1, ?2, ?3)",
+      )
+        .bind(key, uid, resultId)
+        .run();
+    }
+  } else {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO ranked_starts (key, uid, result_id)
+       SELECT 'challenge:' || id, ?2, ?3 FROM challenges WHERE id = ?1 AND seed = ?4`,
+    )
+      .bind(target.challengeId, uid, resultId, seed)
+      .run();
+  }
+  return new Response(null, { status: 204 });
+}
 
 interface Submission {
   challengeId: string | null;
@@ -82,21 +134,19 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
   const stats = out.ok ? out.result.typeStats : out.typeStats;
   // The same time GET /stats counts a result from (RESULT_COUNTS).
   stmts.push(...typeStatsWrites(uid, stats, Math.min(now, s.startedAt), env));
-  // Leaderboards take only a validated, signed-in first attempt. "First" counts every earlier
+  // Leaderboards take only a validated, signed-in first attempt at a human pace. "First" counts every earlier
   // non-guest submission with the same seed or challenge, validated or not (reqs 14, 15, 27).
   // OR IGNORE: an entry conflict must never fail the batch, or the result could never be stored.
-  if (r && !s.guestUpload) {
+  if (r && !s.guestUpload && humanPace(s.mode, r)) {
     const date = parseSeed(s.seed)?.date;
-    // req 14: accepted until the end of the UTC day after the seed's date, and from a day
-    // before it starts in UTC (time zones ahead of UTC), never earlier.
-    const dayStart = date ? Date.parse(`${date}T00:00:00Z`) : 0;
-    if (date && now >= dayStart - DAY_MS && now < dayStart + 2 * DAY_MS) {
+    if (date && inDailyWindow(date, now)) {
       stmts.push(
         env.DB.prepare(
           `INSERT OR IGNORE INTO daily_entries (utc_date, uid, result_id, duration_ms, misses, received_at)
            SELECT ?1, ?2, ?3, ?4, ?5, ?6
            WHERE NOT EXISTS (SELECT 1 FROM results
-             WHERE uid = ?2 AND seed = ?7 AND guest_upload = 0 AND id != ?3)`,
+             WHERE uid = ?2 AND seed = ?7 AND guest_upload = 0 AND id != ?3)
+           AND NOT EXISTS (SELECT 1 FROM ranked_starts WHERE key = ?7 AND uid = ?2 AND result_id != ?3)`,
         ).bind(date, uid, s.id, r.durationMs, r.misses, now, s.seed),
       );
     }
@@ -106,7 +156,9 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
           `INSERT OR IGNORE INTO challenge_entries (challenge_id, uid, result_id)
            SELECT id, ?2, ?3 FROM challenges WHERE id = ?1 AND seed = ?4
            AND NOT EXISTS (SELECT 1 FROM results
-             WHERE uid = ?2 AND challenge_id = ?1 AND seed = ?4 AND guest_upload = 0 AND id != ?3)`,
+             WHERE uid = ?2 AND challenge_id = ?1 AND seed = ?4 AND guest_upload = 0 AND id != ?3)
+           AND NOT EXISTS (SELECT 1 FROM ranked_starts
+             WHERE key = 'challenge:' || ?1 AND uid = ?2 AND result_id != ?3)`,
         ).bind(s.challengeId, uid, s.id, s.seed),
       );
     }

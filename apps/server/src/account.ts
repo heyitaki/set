@@ -30,6 +30,7 @@ export async function deleteAccount(uid: string, env: Env): Promise<Response> {
     run("DELETE FROM stats_resets WHERE uid = ?1"),
     run("DELETE FROM daily_entries WHERE uid = ?1"),
     run("DELETE FROM challenge_entries WHERE uid = ?1"),
+    run("DELETE FROM ranked_starts WHERE uid = ?1"),
     // Before the match_players update, which is how these matches are found.
     run(`UPDATE matches SET events_json = replace(events_json, '"by":"' || ?1 || '"', '"by":null')
          WHERE id IN (SELECT match_id FROM match_players WHERE uid = ?1)`),

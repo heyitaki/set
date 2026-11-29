@@ -1,8 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { isSet, setMask } from "./cards";
 import { type DealState, isOver, setsOn, startDeal, takeSet } from "./dealing";
-import { findAllBoard, isSetRounds, thirdCardRounds } from "./generators";
-import { type BoardEvent, type DrillEvent, replay, type ReplayOutcome } from "./replay";
+import { DRILL_ROUNDS, findAllBoard, isSetRounds, thirdCardRounds } from "./generators";
+import {
+  type BoardEvent,
+  type DrillEvent,
+  humanPace,
+  MIN_RANKED_MS_PER_ANSWER,
+  MIN_RANKED_MS_PER_SET,
+  replay,
+  type ReplayOutcome,
+} from "./replay";
+import { MODES } from "./seeds";
 
 const seed = (mode: string, n = 0, mask?: number) =>
   `${mode}:ABCDEFGHJK${"MNPQRSTUVWXYZ"[n % 13]}${"23456789"[Math.floor(n / 13) % 8]}` +
@@ -274,4 +283,59 @@ test("rejects a seed that is malformed or for another mode", () => {
   expect(reason(replay("full", seed("findall"), []))).toContain("seed");
   expect(reason(replay("bogus", seed("full"), []))).toContain("seed");
   expect(reason(replay("full", seed("full", 0, 3), []))).toContain("seed");
+});
+
+describe("ranked pace", () => {
+  test.each(["full", "trial60", "trial180"])("%s counts fresh takes, not misses", (mode) => {
+    const s = seed(mode);
+    const trialMs = mode === "trial60" ? 60_000 : 180_000;
+    const { events } = changingLog(s, mode !== "full", 1000, (t) => t > trialMs - 3000);
+    const log = [
+      { cards: wrongOn(startDeal(s).state.board), t: 0 },
+      ...events.map((e) => ({ ...e, t: e.t + 3000 })),
+    ];
+    const out = replay(mode, s, log);
+    expect(out).toMatchObject({ ok: true, result: { takes: events.length, misses: 1 } });
+  });
+
+  test.each(["findall", "daily"])("%s does not count a re-claim as another take", (mode) => {
+    const s = mode === "daily" ? "daily:2026-11-23" : seed(mode);
+    const log = findAllLog(s);
+    const out = replay(mode, s, [log[0], { ...log[0], t: 1100 }, ...log.slice(1)]);
+    expect(out).toMatchObject({ ok: true, result: { takes: log.length } });
+  });
+
+  test.each(["isset", "third"])("%s counts every answer, including wrong ones", (mode) => {
+    const s = seed(mode);
+    const log =
+      mode === "isset"
+        ? isSetRounds(s).map((r, round) => ({ answer: !r.isSet, round, t: (round + 1) * 300 }))
+        : thirdCardRounds(s).map((r, round) => ({
+            answer: r.options.find((card) => card !== r.answer)!,
+            round,
+            t: (round + 1) * 300,
+          }));
+    expect(replay(mode, s, log)).toMatchObject({
+      ok: true,
+      result: { takes: DRILL_ROUNDS, misses: DRILL_ROUNDS, score: 0 },
+    });
+  });
+
+  test.each(MODES)(
+    "%s applies its floor only to ranking, including the boundary and zero takes",
+    (mode) => {
+      expect(MIN_RANKED_MS_PER_SET).toBe(1000);
+      expect(MIN_RANKED_MS_PER_ANSWER).toBe(300);
+      const floor = mode === "isset" || mode === "third" ? 300 : 1000;
+      const out = replay("trial60", seed("trial60"), []);
+      if (!out.ok) throw new Error(out.reason);
+      expect(out.result.takes).toBe(0);
+      expect(humanPace(mode, { ...out.result, durationMs: 0 })).toBe(true);
+      for (const delta of [-1, 0, 1]) {
+        expect(humanPace(mode, { ...out.result, takes: 20, durationMs: 20 * floor + delta })).toBe(
+          delta >= 0,
+        );
+      }
+    },
+  );
 });

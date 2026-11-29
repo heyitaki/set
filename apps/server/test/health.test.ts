@@ -21,6 +21,7 @@ it("applies the schema", async () => {
     "matches",
     "push_tickets",
     "push_tokens",
+    "ranked_starts",
     "ratings",
     "results",
     "stats_resets",

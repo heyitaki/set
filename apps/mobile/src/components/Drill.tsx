@@ -14,7 +14,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
-import { activeNow } from "../clock";
+import { activeNow, rankedClock } from "../clock";
 import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";
 import { useSettings } from "../settings";
@@ -38,9 +38,26 @@ function useDrill(
   seed: string,
   isCorrect: (round: number, answer: Answer) => boolean,
   onFinish: (r: LocalResult) => void,
+  id: string | undefined,
+  ranked: boolean,
 ) {
-  const ref = useRef<{ events: DrillEvent[]; startedAt: number; t0: number }>(null);
-  ref.current ??= { events: [], startedAt: Date.now(), t0: activeNow() };
+  const ref = useRef<{
+    events: DrillEvent[];
+    id: string;
+    /** Ms since the first round; the HUD readout and the log share it, so they always agree. */
+    elapsed: () => number;
+    startedAt: number;
+  }>(null);
+  if (!ref.current) {
+    const now = ranked ? rankedClock() : activeNow;
+    const t0 = now();
+    ref.current = {
+      elapsed: () => now() - t0,
+      events: [],
+      id: id ?? randomCode(16),
+      startedAt: Date.now(),
+    };
+  }
   const g = ref.current;
   const [round, setRound] = useState(0);
   const [missedRound, setMissedRound] = useState<number | null>(null);
@@ -49,7 +66,7 @@ function useDrill(
     const r = g.events.length;
     // A second touch before the next round has rendered, or after the last.
     if (r !== round) return false;
-    const t = Math.floor(activeNow() - g.t0);
+    const t = Math.floor(g.elapsed());
     // A contact that drops and lands again after the next round renders: each round remounts
     // its cards, so Card's own window does not reach it.
     if (r > 0 && t - g.events[r - 1].t < REPRESS_MS) return false;
@@ -70,7 +87,7 @@ function useDrill(
       challengeId: null,
       durationMs,
       events: g.events,
-      id: randomCode(16),
+      id: g.id,
       localDate: localDate(new Date(g.startedAt)),
       meanMs,
       misses,
@@ -82,10 +99,10 @@ function useDrill(
     });
   };
 
-  return { answer, round, missedRound };
+  return { answer, round, missedRound, elapsed: g.elapsed };
 }
 
-type Props = { seed: string; onFinish: (r: LocalResult) => void };
+type Props = { seed: string; onFinish: (r: LocalResult) => void; id?: string; ranked?: boolean };
 
 function useCardProps() {
   const settings = useSettings();
@@ -233,19 +250,25 @@ function DrillBoard({
 }
 
 /** Req 10: 20 rounds of 3 cards, answered Yes or No. */
-export function IsSetDrill({ seed, onFinish }: Props) {
+export function IsSetDrill({ seed, onFinish, id, ranked = false }: Props) {
   const [rounds] = useState(() => isSetRounds(seed));
-  const { answer, round, missedRound } = useDrill(
+  const { answer, round, missedRound, elapsed } = useDrill(
     "isset",
     seed,
     (r, a) => a === rounds[r].isSet,
     onFinish,
+    id,
+    ranked,
   );
   const accents = useAccents();
 
   return (
     <GameSurface>
-      <GameHud status={`Round ${round + 1} of ${DRILL_ROUNDS}`} statusTestID="drill-round" />
+      <GameHud
+        status={`Round ${round + 1} of ${DRILL_ROUNDS}`}
+        statusTestID="drill-round"
+        elapsed={elapsed}
+      />
       <DrillBoard
         shown={rounds[round].cards}
         round={round}
@@ -278,19 +301,25 @@ export function IsSetDrill({ seed, onFinish }: Props) {
 }
 
 /** Req 11: 2 cards plus 6 options; tap the card that completes the set. */
-export function ThirdCardDrill({ seed, onFinish }: Props) {
+export function ThirdCardDrill({ seed, onFinish, id, ranked = false }: Props) {
   const [rounds] = useState(() => thirdCardRounds(seed));
-  const { answer, round, missedRound } = useDrill(
+  const { answer, round, missedRound, elapsed } = useDrill(
     "third",
     seed,
     (r, a) => a === rounds[r].answer,
     onFinish,
+    id,
+    ranked,
   );
   const r = rounds[round];
 
   return (
     <GameSurface>
-      <GameHud status={`Round ${round + 1} of ${DRILL_ROUNDS}`} statusTestID="drill-round" />
+      <GameHud
+        status={`Round ${round + 1} of ${DRILL_ROUNDS}`}
+        statusTestID="drill-round"
+        elapsed={elapsed}
+      />
       <DrillBoard
         shown={r.shown}
         options={r.options}

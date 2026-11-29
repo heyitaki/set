@@ -223,7 +223,7 @@ test("a miss before the first tick has its whole lockout, after earlier pauses",
   expect(result.current.lockoutUntil! - performance.now()).toBe(1800);
 });
 
-test("the Daily stores active time, and still opens Results when a pause beats the save", async () => {
+test("the Daily stores time away, and still opens Results when a pause beats the save", async () => {
   mockParams = { mode: "daily" };
   await render(<SoloScreen />);
   const sets = setsOn(boardIds());
@@ -241,7 +241,7 @@ test("the Daily stores active time, and still opens Results when a pause beats t
   expect(router.replace).not.toHaveBeenCalled();
   await advance(0);
   const id = jest.mocked(router.replace).mock.calls[0][0].toString().replace("/results/", "");
-  expect(getResult(id)!.durationMs).toBe(sets.length * 500);
+  expect(getResult(id)!.durationMs).toBe(sets.length * 500 + 20_000);
 });
 
 test("an is-it-a-set drill's clock and stored time exclude time away", async () => {

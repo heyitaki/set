@@ -1,4 +1,4 @@
-import { CODE_ALPHABET } from "@set/core";
+import { CODE_ALPHABET, randomCode } from "@set/core";
 import { Redirect, router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -10,6 +10,7 @@ import { GameSurface } from "../../components/GameSurface";
 import { GameToast } from "../../components/GameToast";
 import { PauseCover } from "../../components/PauseCover";
 import { track } from "../../analytics";
+import { api } from "../../api";
 import { currentUid } from "../../auth";
 import { hasPlayed, type LocalResult, saveResult } from "../../db";
 import { useBoardGame } from "../../game/useBoardGame";
@@ -40,6 +41,8 @@ export default function SoloScreen() {
     challenge?: string;
   }>();
   const challengeId = challenge && CHALLENGE_RE.test(challenge) ? challenge : null;
+  const ranked = mode === "daily" || challengeId !== null;
+  const [id] = useState(() => randomCode(16));
   const [seed] = useState(() => (isMode(mode) ? seedFor(mode, given, mask) : null));
   // A daily plays once, whatever route got here (a deep link, a seed link). Read once: finishing
   // saves the result, and Results must still open.
@@ -50,6 +53,15 @@ export default function SoloScreen() {
   useEffect(() => {
     if (isMode(mode) && seed && !replay) track("mode_started", { mode });
   }, [mode, seed, replay]);
+  useEffect(() => {
+    if (!currentUid() || !ranked || replay || !seed || !isMode(mode)) return;
+    const path =
+      mode === "daily"
+        ? `/daily/${seed.slice("daily:".length)}/start`
+        : `/challenges/${challengeId}/start`;
+    api(path, { method: "POST", body: { resultId: id, seed } }).catch(() => {});
+    // Once per game: the id, seed and mode are fixed for the screen's lifetime.
+  }, []);
   const focused = useIsFocused();
   const [finishedId, setFinishedId] = useState<string | null>(null);
   useEffect(() => {
@@ -87,11 +99,11 @@ export default function SoloScreen() {
         }}
       />
       {mode === "isset" ? (
-        <IsSetDrill seed={seed} onFinish={onFinish} />
+        <IsSetDrill seed={seed} id={id} ranked={ranked} onFinish={onFinish} />
       ) : mode === "third" ? (
-        <ThirdCardDrill seed={seed} onFinish={onFinish} />
+        <ThirdCardDrill seed={seed} id={id} ranked={ranked} onFinish={onFinish} />
       ) : (
-        <BoardGame mode={mode} seed={seed} onFinish={onFinish} />
+        <BoardGame mode={mode} seed={seed} id={id} ranked={ranked} onFinish={onFinish} />
       )}
       {/* Last, so it draws over the whole game. */}
       <PauseCover />
@@ -99,10 +111,16 @@ export default function SoloScreen() {
   );
 }
 
-type GameProps = { mode: BoardMode; seed: string; onFinish: (r: LocalResult) => void };
+type GameProps = {
+  mode: BoardMode;
+  seed: string;
+  id: string;
+  ranked: boolean;
+  onFinish: (r: LocalResult) => void;
+};
 
-function BoardGame({ mode, seed, onFinish }: GameProps) {
-  const game = useBoardGame(mode, seed, onFinish);
+function BoardGame({ mode, seed, id, ranked, onFinish }: GameProps) {
+  const game = useBoardGame(mode, seed, onFinish, id, ranked);
   // Elapsed seconds round down, so a trial opens on its full minute and ends on 0:00.
   const clock = formatClock(
     game.trialMs === undefined ? game.elapsed : Math.max(0, game.trialMs / 1000 - game.elapsed),

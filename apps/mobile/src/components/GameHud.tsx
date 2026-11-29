@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { activeNow } from "../clock";
 import { preloadFeedback } from "../feedback";
 import { formatClock, plural } from "../modes";
 import { useSettings } from "../settings";
@@ -13,8 +12,10 @@ type Props = {
   /** The counter under the clock; omitted where `deckLeft` shows instead (full deck, rooms). */
   status?: string;
   statusTestID?: string;
-  /** Omitted: a local clock from mount (drills). Null: no clock (a rejoined room game would restart it). */
+  /** Omitted: the readout ticks from `elapsed`. Null: no clock (a rejoined room game would restart it). */
   clock?: string | null;
+  /** Drills: ms since the first round, from the same clock as the drill's log. */
+  elapsed?: () => number;
   /** Cards left in the deck: a card-stack glyph and the number, no word. */
   deckLeft?: number;
   notice?: ReactNode;
@@ -27,19 +28,24 @@ const readout = {
   adjustsFontSizeToFit: true,
 } as const;
 
-function Clock({ value, align }: { value?: string; align: "center" | "right" }) {
+function Clock({
+  value,
+  align,
+  elapsed: since,
+}: {
+  value?: string;
+  align: "center" | "right";
+  elapsed?: () => number;
+}) {
   const colors = useColors();
-  // Drills leave the readout to this clock (board modes pass `value`); it reads `activeNow` so it
-  // stops with theirs while the app is not active.
-  const [start] = useState(activeNow);
 
   // Whole seconds, so the 100ms tick re-renders only when the readout changes.
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
-    if (value !== undefined) return;
-    const timer = setInterval(() => setElapsed(Math.floor((activeNow() - start) / 1000)), 100);
+    if (value !== undefined || !since) return;
+    const timer = setInterval(() => setElapsed(Math.floor(since() / 1000)), 100);
     return () => clearInterval(timer);
-  }, [start, value]);
+  }, [since, value]);
   return (
     <Text
       testID="game-clock"
@@ -59,7 +65,14 @@ function Clock({ value, align }: { value?: string; align: "center" | "right" }) 
   );
 }
 
-export function GameHud({ status, statusTestID = "game-status", clock, deckLeft, notice }: Props) {
+export function GameHud({
+  status,
+  statusTestID = "game-status",
+  clock,
+  elapsed,
+  deckLeft,
+  notice,
+}: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -119,7 +132,7 @@ export function GameHud({ status, statusTestID = "game-status", clock, deckLeft,
 
       {/* The clock over the counter; without a clock the counter takes its place and style. */}
       <View testID="hud-readout-slot" style={[styles.slot, { top }, rightSlot]}>
-        {clock !== null && <Clock value={clock} align={align} />}
+        {clock !== null && <Clock value={clock} align={align} elapsed={elapsed} />}
         {status !== undefined && (
           <Text testID={statusTestID} {...readout} style={[counter, { textAlign: align }]}>
             {status}

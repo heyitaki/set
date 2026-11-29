@@ -13,7 +13,7 @@ import {
 import { challengeLeaderboard, dailyLeaderboard } from "./leaderboard";
 import { appleAppSiteAssociation, basePath, linkFallbackPage, privacyPage } from "./links";
 import { checkReceipts, deletePushToken, registerPushToken } from "./push";
-import { submitResults } from "./results";
+import { startRanked, submitResults } from "./results";
 import { getStats, resetStats } from "./stats";
 import { createRoom, joinRoom, type RoomDO } from "./room/room-do";
 import { getMe, setUsername } from "./users";
@@ -86,6 +86,10 @@ const handler = {
     }
     if ((m = /^GET \/daily\/(\d{4}-\d{2}-\d{2})\/leaderboard$/.exec(route)))
       return dailyLeaderboard(uid, m[1], friends, env);
+    if ((m = /^POST \/daily\/(\d{4}-\d{2}-\d{2})\/start$/.exec(route)))
+      return startRanked(uid, { date: m[1] }, await readJson(request), env);
+    if ((m = /^POST \/challenges\/([^/]+)\/start$/.exec(route)))
+      return startRanked(uid, { challengeId: m[1] }, await readJson(request), env);
     if ((m = /^GET \/challenges\/([^/]+)\/leaderboard$/.exec(route)))
       return challengeLeaderboard(uid, m[1], friends, env);
     if ((m = /^POST \/challenges\/([^/]+)\/send$/.exec(route)))

@@ -1,4 +1,13 @@
-import { MASKABLE_MODES, MODES, type Mode, newSeed, parseSeed, randomCode } from "@set/core";
+import {
+  humanPace,
+  MASKABLE_MODES,
+  MODES,
+  type Mode,
+  newSeed,
+  parseSeed,
+  randomCode,
+  replay,
+} from "@set/core";
 import { sendToFriends, usernameOf } from "./friends";
 import type { Env } from "./index";
 
@@ -29,20 +38,28 @@ function freshSeed(mode: unknown, targetMask: unknown): string | null {
 
 /**
  * POST /challenges (req 15): `{mode, targetMask?}` for "Challenge a friend" (fresh seed), or
- * `{resultId, seed?}` for "Share as challenge", which reuses the result's seed and enters it.
+ * `{resultId, seed?}` for "Share as challenge", which reuses the result's seed and enters it if eligible.
  * `seed` covers a result that never uploads (a guest game after the import, req 27): the
  * challenge is created from it, with no entry.
  */
 export async function createChallenge(uid: string, body: unknown, env: Env): Promise<Response> {
   const { mode, resultId, seed: localSeed, targetMask } = (body ?? {}) as Record<string, unknown>;
   let seed: string;
-  let source: { id: string } | null = null;
+  let source: { id: string; ranks: boolean } | null = null;
   if (typeof resultId === "string") {
     const result = await env.DB.prepare(
-      "SELECT id, mode, seed, challenge_id FROM results WHERE id = ? AND uid = ?",
+      "SELECT id, mode, seed, challenge_id, events_json, validated, guest_upload FROM results WHERE id = ? AND uid = ?",
     )
       .bind(resultId, uid)
-      .first<{ challenge_id: string | null; id: string; mode: Mode; seed: string }>();
+      .first<{
+        challenge_id: string | null;
+        events_json: string;
+        guest_upload: number;
+        id: string;
+        mode: Mode;
+        seed: string;
+        validated: number;
+      }>();
     if (!result) {
       if (typeof localSeed !== "string" || !parseSeed(localSeed))
         return Response.json({ error: "result_not_found" }, { status: 404 });
@@ -60,7 +77,12 @@ export async function createChallenge(uid: string, body: unknown, env: Env): Pro
         if (existing) return Response.json(view(existing, env));
       }
       seed = result.seed;
-      source = result;
+      // Replays only a result the flags have not already ruled out: up to 2000 events.
+      const out =
+        result.validated === 1 && result.guest_upload === 0
+          ? replay(result.mode, result.seed, JSON.parse(result.events_json))
+          : null;
+      source = { id: result.id, ranks: !!out?.ok && humanPace(result.mode, out.result) };
     }
   } else {
     const fresh = freshSeed(mode, targetMask);
@@ -77,15 +99,17 @@ export async function createChallenge(uid: string, body: unknown, env: Env): Pro
       ).bind(id, uid, challengeMode, seed, source?.id ?? null, Date.now()),
     ];
     if (source) {
-      // The source result becomes the creator's first attempt; it enters only if it validated
-      // and was not a guest upload, like any other submission.
+      // Even an unranked source uses up the creator's first attempt.
       stmts.push(
         env.DB.prepare("UPDATE results SET challenge_id = ?1 WHERE id = ?2").bind(id, source.id),
-        env.DB.prepare(
-          `INSERT INTO challenge_entries (challenge_id, uid, result_id)
-           SELECT ?1, uid, id FROM results WHERE id = ?2 AND validated = 1 AND guest_upload = 0`,
-        ).bind(id, source.id),
       );
+      if (source.ranks)
+        stmts.push(
+          env.DB.prepare(
+            `INSERT INTO challenge_entries (challenge_id, uid, result_id)
+           SELECT ?1, uid, id FROM results WHERE id = ?2 AND validated = 1 AND guest_upload = 0`,
+          ).bind(id, source.id),
+        );
     }
     try {
       await env.DB.batch(stmts);

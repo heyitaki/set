@@ -187,16 +187,16 @@ describe("push", () => {
     expect(seed).not.toBe(c.seed);
 
     // No creator entry yet: no push.
-    await submit("cb_early", play(400));
+    await submit("cb_early", play(1100));
     expect(pushesTo("cb_c")).toEqual([]);
 
-    await submit("cb_c", play(800)); // 75 sets
-    await submit("cb_slow", play(1000)); // 60 sets: below the creator
+    await submit("cb_c", play(1200)); // 50 sets
+    await submit("cb_slow", play(1500)); // 40 sets: below the creator
     expect(pushesTo("cb_c")).toEqual([]);
-    await submit("cb_fast", play(500)); // 120 sets: above
+    await submit("cb_fast", play(1000)); // 60 sets: above
     expect(pushesTo("cb_c")).toEqual([{ type: "challenge_beaten", challengeId: c.id }]);
     // A later, better attempt by cb_slow is history only and pushes nothing.
-    await submit("cb_slow", play(400));
+    await submit("cb_slow", play(1000));
     expect(pushesTo("cb_c")).toHaveLength(1);
   });
 

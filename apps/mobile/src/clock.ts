@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
-// Solo clocks stop while the app is not active: backgrounded, the app switcher, Control Center,
-// a call. `performance.now()` keeps counting through all of those.
+// Practice clocks stop while the app is not active: backgrounded, the app switcher, Control Center,
+// a call.
 let pausedMs = 0;
 // Route modules load lazily, so this can first load mid-pause, and the change listener never
 // replays the current state. "unknown" says nothing about a pause, so it counts as active.
@@ -33,6 +33,14 @@ function subscribe(listener: () => void) {
 /** `performance.now()` less the time spent outside the active state; frozen while paused. */
 export function activeNow(): number {
   return (pausedAt ?? performance.now()) - pausedMs;
+}
+
+/** One ranked game's elapsed ms: counts device sleep (Date) and never goes back when the clock is set back (performance). */
+export function rankedClock(): () => number {
+  const p0 = performance.now();
+  const d0 = Date.now();
+  let high = 0;
+  return () => (high = Math.max(high, performance.now() - p0, Date.now() - d0));
 }
 
 /** False while the app is not active (solo games show the pause cover). */

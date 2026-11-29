@@ -123,22 +123,22 @@ describe("daily leaderboard", () => {
   const date = today.slice(6);
 
   it("takes only the first submitted attempt, and only if it validates", async () => {
-    const log = findAllLog(today, 600);
+    const log = findAllLog(today, 1200);
     // d1's first attempt validates; a faster second attempt stays history.
     await submit("d1", result(today, log));
-    await submit("d1", result(today, findAllLog(today, 400)));
+    await submit("d1", result(today, findAllLog(today, 1000)));
     // d2's first attempt is rejected, so its valid second attempt cannot enter either.
     await submit("d2", result(today, log.slice(0, -1)));
-    await submit("d2", result(today, findAllLog(today, 400)));
+    await submit("d2", result(today, findAllLog(today, 1000)));
     // d3 is slower than d1.
-    await submit("d3", result(today, findAllLog(today, 700)));
+    await submit("d3", result(today, findAllLog(today, 1400)));
 
     const board = await leaderboard("d2", `/daily/${date}/leaderboard`);
     const order = board.entries.map((e) => e.uid).filter((u) => ["d1", "d2", "d3"].includes(u));
     expect(order).toEqual(["d1", "d3"]);
     expect(board.me).toBeNull();
     expect(await rows("SELECT duration_ms FROM daily_entries WHERE uid = 'd1'")).toEqual([
-      { duration_ms: 600 * log.length },
+      { duration_ms: 1200 * log.length },
     ]);
   });
 
@@ -182,7 +182,7 @@ describe("daily leaderboard", () => {
   it("keeps guest uploads off, and a guest daily is not the first attempt", async () => {
     await submit("gu", result(today, findAllLog(today), { guestUpload: true }));
     expect(await rows("SELECT uid FROM daily_entries WHERE uid = 'gu'")).toEqual([]);
-    const signedIn = result(today, findAllLog(today, 900));
+    const signedIn = result(today, findAllLog(today, 1000));
     await submit("gu", signedIn);
     expect(await rows("SELECT result_id FROM daily_entries WHERE uid = 'gu'")).toEqual([
       { result_id: signedIn.id },
@@ -245,17 +245,17 @@ describe("challenges", () => {
     const { body: c } = await create("t0", { mode: "trial60" });
     const play = (gap: number, extra = {}) =>
       result(c.seed, changingLog(c.seed, gap, 60_000), { challengeId: c.id, ...extra });
-    await submit("t1", play(1000)); // 60 sets
-    await submit("t1", play(500)); // faster second attempt: history only
-    await submit("t2", play(500)); // 120 sets
-    await submit("t3", play(500, { guestUpload: true })); // guest upload: never on a board
+    await submit("t1", play(1200)); // 50 sets
+    await submit("t1", play(1000)); // faster second attempt: history only
+    await submit("t2", play(1000)); // 60 sets
+    await submit("t3", play(1000, { guestUpload: true })); // guest upload: never on a board
     await submit("t4", result(c.seed, [{ cards: [0, 1, 2], t: 70_000 }], { challengeId: c.id }));
     const board = await leaderboard("t1", `/challenges/${c.id}/leaderboard`);
     expect(board.entries.map((e) => [e.uid, e.rank])).toEqual([
       ["t2", 1],
       ["t1", 2],
     ]);
-    expect(board.me).toMatchObject({ rank: 2, score: 60 });
+    expect(board.me).toMatchObject({ rank: 2, score: 50 });
     expect((await api("t1", "/challenges/NOPENOPE/leaderboard")).status).toBe(404);
   });
 
@@ -304,7 +304,7 @@ describe("challenges", () => {
     const board = await leaderboard("sh", `/challenges/${c.id}/leaderboard`);
     expect(board.me).toMatchObject({ rank: 1, uid: "sh" });
     // The creator's later play is not a first attempt.
-    await submit("sh", result(seed, changingLog(seed, 450), { challengeId: c.id }));
+    await submit("sh", result(seed, changingLog(seed, 1000), { challengeId: c.id }));
     expect(await rows("SELECT result_id FROM challenge_entries WHERE uid = 'sh'")).toEqual([
       { result_id: r.id },
     ]);
