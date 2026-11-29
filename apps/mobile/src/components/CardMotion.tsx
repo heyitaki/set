@@ -80,8 +80,9 @@ export function CardMotion({
     }
   }, [miss, flash, reduce, shake]);
 
-  // Keyed on `hidden` alone: a later Reduce Motion change must not replay the fade. A layout effect,
-  // so a card the re-layout moved under a ghost hides before the frame is drawn.
+  // Keyed on `hidden` alone: a later Reduce Motion change must not replay the fade.
+  // Shared-value writes reach the UI thread after commit. The plain style hides in the commit's
+  // own frame; the shared value carries the fade-in.
   useLayoutEffect(() => {
     if (hidden) opacity.value = 0;
     else if (wasHidden.current)
@@ -97,7 +98,7 @@ export function CardMotion({
     // The flip needs a view of its own inside one that is never flattened away. Without it, iOS drew
     // only the left half of each flipping card and nothing right of the rightmost card's axis
     // (buttons, the HUD) until the flip ended, and for the whole of a delayed deal.
-    <View collapsable={false}>
+    <View collapsable={false} style={hidden ? { opacity: 0 } : undefined}>
       <Animated.View entering={enter}>
         <Animated.View style={style}>{children}</Animated.View>
       </Animated.View>

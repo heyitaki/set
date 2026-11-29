@@ -2,6 +2,7 @@ import { setsOn, startDeal, takeSet, thirdCard } from "@set/core";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 import React from "react";
+import { StyleSheet } from "react-native";
 import RoomScreen from "../app/r/[code]";
 import { Board, boardLayout } from "../components/Board";
 import * as CardModule from "../components/Card";
@@ -640,6 +641,30 @@ test("a fixed board hides a found card under its ghost, then shows it again", as
   for (const id of cards) expect(opacityOf(id)).toBe(0);
   await play(400);
   for (const id of cards) expect(opacityOf(id)).toBe(1);
+});
+
+/** The plain style opacity on the never-flattened view around a card, committed with React's layout. */
+function gateOf(id: number) {
+  let node = screen.getByTestId(`card-${id}`).parent;
+  while (node && !("entering" in node.props)) node = node.parent;
+  return StyleSheet.flatten(node!.parent!.props.style)?.opacity ?? 1;
+}
+
+test("a card already on the board hides in the same commit that mounts the ghost over it", async () => {
+  // A shared-value write reaches the UI thread after the commit, so it alone would leave the card
+  // and its ghost drawn together for a frame.
+  const deal = startDeal(seed).state;
+  const cards = setsOn(deal.board)[0];
+  const view = await render(<Board cards={deal.board} />);
+  await play(400);
+  await view.rerender(<Board cards={deal.board} lastTake={{ cards, n: 1 }} />);
+  for (const id of cards) expect(gateOf(id)).toBe(0);
+  for (const id of deal.board.filter((id) => !cards.includes(id))) expect(gateOf(id)).toBe(1);
+  await play(400);
+  for (const id of cards) {
+    expect(gateOf(id)).toBe(1);
+    expect(opacityOf(id)).toBe(1);
+  }
 });
 
 test("a second take keeps the first take's held cards on their own timing", async () => {
