@@ -10,11 +10,12 @@ import {
 import { usernameOf } from "./friends";
 import type { Env } from "./index";
 import { sendPush } from "./push";
-import { afterReset, DATE_RE } from "./stats";
+import { afterReset } from "./stats";
 
 const MAX_BATCH = 100;
 const MAX_EVENTS = 2000;
 const DAY_MS = 86_400_000;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Req 14: from a day before the seed's UTC date to the end of the following day. */

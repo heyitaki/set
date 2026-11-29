@@ -722,6 +722,47 @@ describe("time windows", () => {
     await act(async () => openTab("trends"));
     expect(selected()).toEqual(["stats-window-30d"]);
   });
+
+  test("a Stats screen left open past midnight asks for the new day's windows", async () => {
+    const lateNight = new Date();
+    lateNight.setHours(23, 59, 59, 0);
+    jest.useFakeTimers({
+      doNotFake: ["setImmediate", "nextTick", "queueMicrotask"],
+      now: lateNight,
+    });
+    try {
+      await signedInStats(windowed());
+      const starts = () => asked.filter((p) => p.startsWith("/stats?")).map((p) => p.slice(-10));
+      expect(starts()).toHaveLength(1);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2000);
+      });
+      await flush();
+      expect(starts()).toEqual([expect.any(String), windowStart("3m", new Date())]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a reset while Stats is open leaves one message, and the next game brings the tabs back", async () => {
+    await signedInStats(windowed());
+    await act(async () => openTab("trends"));
+    await pick("3m");
+    reply = emptyStats;
+    weaknessSince = () => weaknessProfile(emptyTypeStats());
+    await act(async () => resetStats("me"));
+    await flush();
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    expect(screen.queryAllByRole("tab")).toEqual([]);
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    reply = windowed();
+    await act(async () => changed());
+    await flush();
+    expect(screen.getByTestId("stats-tab-trends")).toHaveProp("accessibilityState", {
+      selected: true,
+    });
+    expect(selected()).toEqual(["stats-window-3m"]);
+  });
 });
 
 describe("reset stats", () => {

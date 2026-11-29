@@ -88,13 +88,19 @@ export function useStats(uid: string | undefined, windows = false): StatsState {
     starts: null,
     stats: null,
   });
-  // A new day moves the windows: checked on each render and when the app comes back.
+  // A new day moves the windows: checked on each render, at local midnight, and on coming back.
   const [, resume] = useState(0);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => s === "active" && resume((n) => n + 1));
     return () => sub.remove();
   }, []);
   const today = localDate(new Date());
+  useEffect(() => {
+    const now = new Date();
+    const deadline = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+    const t = setTimeout(() => resume((n) => n + 1), deadline - Date.now());
+    return () => clearTimeout(t);
+  }, [today]);
   useEffect(() => {
     if (!uid) return setState({ error: false, starts: null, stats: null });
     let live = true;

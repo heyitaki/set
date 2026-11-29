@@ -1,7 +1,5 @@
-import { emptyTypeStats, weaknessProfile } from "@set/core";
+import { emptyTypeStats, parseSeed, weaknessProfile } from "@set/core";
 import type { Env } from "./index";
-
-export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const DAY_MS = 86_400_000;
 // 52 weeks plus a day of slack: local dates can run a day ahead of UTC. The client clips.
@@ -52,7 +50,8 @@ function typeStats(rows: TypeRow[]) {
  * reset are left out.
  */
 export async function getStats(uid: string, env: Env, since: string[]): Promise<Response> {
-  if (since.length > 4 || since.some((d) => !DATE_RE.test(d)))
+  // A daily seed's date must be on the calendar, so parseSeed is the date check.
+  if (since.length > 4 || since.some((d) => !parseSeed(`daily:${d}`)))
     return Response.json({ error: "since_invalid" }, { status: 400 });
   const dates = [...new Set(since)];
   const activitySince = new Date(Date.now() - ACTIVITY_DAYS * DAY_MS).toISOString().slice(0, 10);

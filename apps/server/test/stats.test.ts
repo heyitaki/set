@@ -469,3 +469,9 @@ it("rejects malformed or too many since dates", async () => {
   expect(await status(Array(5).fill("since=2026-11-01").join("&"))).toBe(400);
   expect(await status("since=2026-11-01&since=2026-11-01")).toBe(200);
 });
+
+it("rejects since dates that are not on the calendar", async () => {
+  for (const d of ["2026-02-29", "2026-02-31", "2026-13-01", "2026-00-10", "2026-11-00"])
+    expect((await api("bad", `/stats?since=${d}`)).status, d).toBe(400);
+  expect((await api("bad", "/stats?since=2028-02-29")).status).toBe(200);
+});
