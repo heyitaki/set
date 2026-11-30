@@ -206,7 +206,8 @@ const styles = StyleSheet.create({
     marginHorizontal: space.lg - smallPadding,
   },
   // Shrinks, never grows: Yoga gives a lone child that does both a zero basis, so at large text
-  // sizes it would collapse instead of wrapping.
+  // sizes it would collapse instead of wrapping. It has no end margin, so alone on its line it can
+  // run 14pt past the caption inset; a margin would send the accessory under it at smaller sizes.
   headerText: { flexShrink: 1, marginHorizontal: 0, marginStart: smallPadding },
   leading: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: space.md },
   row: {
