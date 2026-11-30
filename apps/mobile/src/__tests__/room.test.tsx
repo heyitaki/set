@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { startAccount } from "../account";
 import RoomScreen from "../app/r/[code]";
 import { localDate, playedDates } from "../db";
+import { GATHER_MS } from "../gather";
 
 jest.mock("expo-router", () => ({
   Redirect: () => null,
@@ -87,6 +88,8 @@ async function inGame() {
 }
 
 const tap = (id: number) => fireEvent(screen.getByTestId(`card-${id}`), "pressIn");
+/** Under fake timers: long enough that an accepted tap has drawn its ring. */
+const settle = () => act(() => jest.advanceTimersByTime(GATHER_MS));
 
 let stopAccount: () => void;
 beforeEach(() => {
@@ -119,11 +122,13 @@ test("joins with the room's base path, a fresh token, and the local date", async
 });
 
 test("a set_taken that removes a selected card clears the whole selection", async () => {
+  jest.useFakeTimers();
   await inGame();
   const [a, b, c] = setsOn(board)[0];
   const keep = board.find((x) => ![a, b, c].includes(x))!;
   await tap(keep);
   await tap(a);
+  await settle();
   expect(screen.getByTestId(`card-${keep}`)).toBeSelected();
 
   const next = board.filter((x) => ![a, b, c].includes(x));
@@ -191,10 +196,12 @@ test("close codes 4404 and 4409 show their messages and stop reconnecting", asyn
 });
 
 test("a dropped connection shows Reconnecting and freezes the board until room_state", async () => {
+  jest.useFakeTimers();
   await inGame();
   await act(() => socket().emit("close", { code: 1006 }));
   expect(screen.getByTestId("reconnecting")).toBeTruthy();
   await tap(board[0]);
+  await settle();
   expect(screen.getByTestId(`card-${board[0]}`)).not.toBeSelected();
 
   await act(() => socket().emit("open", {}));
@@ -215,6 +222,7 @@ test("a dropped connection shows Reconnecting and freezes the board until room_s
   });
   expect(screen.queryByTestId("reconnecting")).toBeNull();
   await tap(board[0]);
+  await settle();
   expect(screen.getByTestId(`card-${board[0]}`)).toBeSelected();
 });
 
@@ -352,6 +360,7 @@ test("a room shows no pause cover while the app is not active", async () => {
 });
 
 test("three cards touched at once send one claim holding all three", async () => {
+  jest.useFakeTimers();
   await inGame();
   const set = setsOn(board)[0];
   // One native event: a dispatch per card, each carrying every touch, with no render between them.
@@ -368,8 +377,31 @@ test("three cards touched at once send one claim holding all three", async () =>
   const touchOther = (timestamp: number) =>
     fireEvent(screen.getByTestId(`card-${other}`), "touchStart", { nativeEvent: { timestamp } });
   await touchOther(2000);
+  await settle();
   expect(screen.getByTestId(`card-${other}`)).not.toBeSelected();
   await server({ result: "too_slow", seq: 1, type: "claim_result" });
   await touchOther(2050);
+  await settle();
   expect(screen.getByTestId(`card-${other}`)).toBeSelected();
+});
+
+test("cards touched a few frames apart show no ring until the third draws all three", async () => {
+  jest.useFakeTimers();
+  await inGame();
+  const set = setsOn(board)[0];
+  const touch = (id: number) =>
+    fireEvent(screen.getByTestId(`card-${id}`), "touchStart", {
+      nativeEvent: { timestamp: performance.now() },
+    });
+  await touch(set[0]);
+  await act(() => jest.advanceTimersByTime(GATHER_MS - 10));
+  await touch(set[1]);
+  // A render the server causes meanwhile draws neither ring early.
+  const renamed = [seats[0], { ...seats[1], username: "bobo" }];
+  await server({ host: ME, seats: renamed, teams: null, type: "player_update", v: 4 });
+  expect(screen.getByTestId("score-bo")).toHaveTextContent(/bobo/);
+  await act(() => jest.advanceTimersByTime(GATHER_MS - 10));
+  for (const id of set) expect(screen.getByTestId(`card-${id}`)).not.toBeSelected();
+  await touch(set[2]);
+  for (const id of set) expect(screen.getByTestId(`card-${id}`)).toBeSelected();
 });

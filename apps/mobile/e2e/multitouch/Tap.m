@@ -219,7 +219,12 @@ static BOOL validMode(NSArray<NSString *> *m) {
       BOOL on = [a.selected containsObject:pick[t]], left = !a.frames[pick[t]];
       stuck += on;
       gone += left;
-      [cards appendFormat:@" %@:%@", pick[t], on ? @"SEL" : left ? @"gone" : @"-"];
+      // Logs each card's rect from before the burst, in finger order, so a screen recording of the
+      // run can be scored for the video frame in which each finger's ring first shows.
+      CGRect f = b.frames[pick[t]].CGRectValue;
+      [cards appendFormat:@" %@:%@@%.1f,%.1f,%.1f,%.1f", pick[t],
+                          on ? @"SEL" : left ? @"gone" : @"-", f.origin.x, f.origin.y,
+                          f.size.width, f.size.height];
     }
     int newFound = (int)a.found.count - (int)b.found.count, extra = (int)a.selected.count - stuck;
     // Two fingers leave both cards selected. Three fingers leave none: a miss locks the board, a set

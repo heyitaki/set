@@ -8,6 +8,7 @@ import { Board, boardLayout } from "../components/Board";
 import * as CardModule from "../components/Card";
 import { playedDates, useGamesVersion } from "../db";
 import { useBoardGame } from "../game/useBoardGame";
+import { GATHER_MS, useGather } from "../gather";
 import { useRoom } from "../room";
 import { updateSettings } from "../settings";
 
@@ -139,6 +140,7 @@ test("a touch on a taken card that is still drawn selects nothing", async () => 
     for (const id of cards) tap(id);
     tap(cards[0]);
   });
+  await advance(GATHER_MS);
   expect(result.current.takes).toBe(1);
   expect(result.current.selected).toEqual([]);
 });
@@ -175,6 +177,29 @@ test("a solo take queues its render after the set haptic instead of ahead of it"
     transition.mock.invocationCallOrder[0],
   );
   transition.mockRestore();
+});
+
+test("a solo tap that leaves the claim open gives its haptic at once and draws later", async () => {
+  const { result } = await renderHook(() => useBoardGame("full", seed, jest.fn()));
+  const [a] = result.current.board;
+  await act(() => result.current.tap(a));
+  expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([
+    [Haptics.ImpactFeedbackStyle.Light],
+  ]);
+  expect(result.current.selected).toEqual([]);
+  await advance(GATHER_MS);
+  expect(result.current.selected).toEqual([a]);
+});
+
+test("a screen that closes while a tap waits drops the wait and the held selection", async () => {
+  const rerender = jest.fn();
+  const { result, unmount } = await renderHook(() => useGather(rerender));
+  result.current.tapped([1], false);
+  expect(result.current.drawn([1, 2])).toEqual([1]);
+  await unmount();
+  expect(result.current.drawn([1, 2])).toEqual([1, 2]);
+  jest.advanceTimersByTime(GATHER_MS);
+  expect(rerender).not.toHaveBeenCalled();
 });
 
 test("a solo miss replaces the third tap haptic and preserves the claimed cards for shaking", async () => {
@@ -233,9 +258,11 @@ test("a room touch on a taken card that is still drawn selects nothing", async (
   const next = takeSet(deal, cards).state;
   await server(setTaken("bo", cards, next.board, next.deck.length));
   await act(() => result.current.tap(cards[0]));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([]);
   expect(Haptics.impactAsync).not.toHaveBeenCalled();
   await act(() => result.current.tap(next.board[0]));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([next.board[0]]);
 });
 
@@ -247,13 +274,16 @@ test("a room touch between an accepted claim and its set_taken cannot select a t
   for (const id of cards) await act(() => result.current.tap(id));
   await server({ result: "ok", seq: 1, type: "claim_result" });
   for (const id of cards) await act(() => result.current.tap(id));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([]);
   // The rest of the board stays live, and a new deal may hold the same cards.
   const other = deal.board.find((id) => !cards.includes(id))!;
   await act(() => result.current.tap(other));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([other]);
   await server({ ...roomState(deal.board), v: 2 });
   await act(() => result.current.tap(cards[0]));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([other, cards[0]]);
 });
 
@@ -274,6 +304,7 @@ test("a room claim with no reply for 5 s resyncs the room, and the snapshot free
   await server({ ...roomState(deal.board), v: 9 });
   expect(result.current).toMatchObject({ pending: null, reconnecting: false, selected: [] });
   await act(() => result.current.tap(cards[0]));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([cards[0]]);
   await advance(5000);
   expect(socket().reconnect).toHaveBeenCalledTimes(1);
@@ -342,6 +373,7 @@ test("a reconnect's room_state drops a selected card that was taken meanwhile", 
   const { result } = await renderHook(() => useRoom("QX7K", "me"));
   await server(roomState([0, 1, 2, 3]));
   for (const id of [0, 3]) await act(() => result.current.tap(id));
+  await advance(GATHER_MS);
   await act(() => socket().emit("close", { code: 1006 }));
   await server({ ...roomState([0, 1, 2]), v: 5 });
   expect(result.current.selected).toEqual([0]);
@@ -380,6 +412,7 @@ test("a room_state for the account's other device leaves this one's claim in fli
   await server({ result: "ok", seq: 1, type: "claim_result" });
   expect(jest.mocked(Haptics.notificationAsync).mock.calls).toEqual([["success"]]);
   for (const id of cards) await act(() => result.current.tap(id));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([]);
 });
 
@@ -439,6 +472,7 @@ test("a same-account socket's matching seq leaves our untaken cards selectable",
   for (const id of [0, 1, 3]) {
     expect(result.current.board).toContain(id);
     await act(() => result.current.tap(id));
+    await advance(GATHER_MS);
     expect(result.current.selected).toEqual([id]);
     await act(() => result.current.tap(id));
   }
@@ -489,8 +523,11 @@ test.each([
     // Only the server knows whether another player took a card first, so nothing is ruled yet.
     expect(jest.mocked(Haptics.impactAsync).mock.calls).toEqual([["light"], ["light"], ["light"]]);
     expect(Haptics.notificationAsync).not.toHaveBeenCalled();
-    // Each tap's render queues behind its haptic, as in solo.
-    expect(transition).toHaveBeenCalledTimes(3);
+    // The claim's render queues behind its haptic, as in solo; the taps before it wait to draw.
+    expect(transition).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(Haptics.impactAsync).mock.invocationCallOrder[2]).toBeLessThan(
+      transition.mock.invocationCallOrder[0],
+    );
     transition.mockRestore();
 
     await server({

@@ -8,6 +8,7 @@ import type * as SoloRoute from "../app/solo/[mode]";
 import type * as Clock from "../clock";
 import { getResult, type LocalResult } from "../db";
 import type * as Game from "../game/useBoardGame";
+import { GATHER_MS } from "../gather";
 import { formatClock } from "../modes";
 
 const listeners: ((s: AppStateStatus) => void)[] = [];
@@ -272,12 +273,14 @@ test("a ranked board's lockout deadline is fixed at the miss in performance time
   await rerender({});
   expect(result.current.lockoutUntil).toBe(deadline);
   await act(() => result.current.tap(a));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([]);
   await state("background");
   await advance(3000);
   await state("active");
   expect(result.current.lockoutUntil).toBe(deadline);
   await act(() => result.current.tap(a));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([a]);
 });
 
@@ -292,9 +295,11 @@ test("a ranked board refuses taps under the lockout overlay after device sleep",
   // Sleep: the game clock passes the lockout, the overlay's performance-time deadline does not.
   jest.setSystemTime(Date.now() + 5000);
   await act(() => result.current.tap(a));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([]);
   await advance(LOCKOUT_MS);
   await act(() => result.current.tap(a));
+  await advance(GATHER_MS);
   expect(result.current.selected).toEqual([a]);
 });
 

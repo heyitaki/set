@@ -11,10 +11,11 @@ import {
   takeSet,
   TRIAL_MS,
 } from "@set/core";
-import { startTransition, useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { activeNow, rankedClock, usePausedMs } from "../clock";
 import { type LocalResult, localDate } from "../db";
 import { feedback } from "../feedback";
+import { useGather } from "../gather";
 import type { BoardMode } from "../modes";
 
 interface Game {
@@ -100,6 +101,7 @@ export function useBoardGame(
   const g = ref.current;
   const fixed = g.k > 0;
   const [, rerender] = useReducer((x: number) => x + 1, 0);
+  const gather = useGather(rerender);
   const [elapsed, setElapsed] = useState(0);
   // Converts a practice lockout deadline back to `performance.now()` for the board.
   const paused = usePausedMs();
@@ -149,7 +151,7 @@ export function useBoardGame(
     // A ranked game's clock counts device sleep but the overlay's deadline does not, so taps also
     // wait out the overlay rather than landing on a board still shown as locked.
     if (g.lockoutUntil !== undefined && performance.now() < g.lockoutUntil) return false;
-    // A taken card stays drawn until the transition below commits.
+    // A taken card stays drawn until the take's render commits.
     if (!g.deal.board.includes(id)) return false;
     const sel = g.selected.includes(id) ? g.selected.filter((x) => x !== id) : [...g.selected, id];
     const fresh =
@@ -160,6 +162,7 @@ export function useBoardGame(
     // (req 6); the tap is ignored rather than recording a log the server would reject.
     if (fresh && t - g.lastTakeT < MIN_TAKE_GAP_MS) return false;
     if (sel.length < 3) feedback.tap();
+    const before = g.selected;
     g.selected = sel.length < 3 ? sel : [];
     if (sel.length === 3) {
       g.events.push({ cards: sel, t });
@@ -192,9 +195,8 @@ export function useBoardGame(
         }
       }
     }
-    // The haptic starts from a later JS task (see feedback.ts): a synchronous render would go first,
-    // and a transition queues behind it. `g` is already final.
-    startTransition(rerender);
+    // `g` is already final.
+    gather.tapped(before, sel.length === 3);
   };
 
   return {
@@ -208,7 +210,7 @@ export function useBoardGame(
     lockoutUntil: ranked ? g.lockoutUntil : g.lockoutT > 0 ? g.t0 + g.lockoutT + paused : undefined,
     misses: g.misses,
     notice: g.notice,
-    selected: g.selected,
+    selected: gather.drawn(g.selected),
     takes: g.takes,
     tap,
     trialMs,

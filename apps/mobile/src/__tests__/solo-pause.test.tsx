@@ -20,6 +20,7 @@ import type * as Clock from "../clock";
 import type * as Drill from "../components/Drill";
 import { getResult } from "../db";
 import type * as Game from "../game/useBoardGame";
+import { GATHER_MS } from "../gather";
 import { updateSettings } from "../settings";
 
 // The clock subscribes when it loads, so the spy goes in before the first require. Feedback
@@ -204,8 +205,10 @@ test("a tap in the same task as the resume is still locked out", async () => {
     setAppState("active");
     result.current.tap(result.current.board[0]);
   });
-  expect(result.current.selected).toEqual([]);
   expect(result.current.lockoutUntil! - performance.now()).toBe(2000);
+  // An accepted tap would have drawn its ring by now.
+  await advance(GATHER_MS);
+  expect(result.current.selected).toEqual([]);
 });
 
 test("a miss before the first tick has its whole lockout, after earlier pauses", async () => {

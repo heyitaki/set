@@ -1,6 +1,6 @@
 import { hasSet, LOCKOUT_MS } from "@set/core";
 import PartySocket from "partysocket";
-import { startTransition, useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useRef } from "react";
 // Type-only: the protocol types live with the server's reducer (spec Architecture).
 import type { ServerMsg } from "../../server/src/room/reducer";
 import { track } from "./analytics";
@@ -8,6 +8,7 @@ import { idToken } from "./auth";
 import { API_URL } from "./config";
 import { localDate, saveMultiplayerGame } from "./db";
 import { feedback } from "./feedback";
+import { useGather } from "./gather";
 
 type Msg<T extends ServerMsg["type"]> = Extract<ServerMsg, { type: T }>;
 export type PublicSeat = Msg<"room_state">["seats"][number];
@@ -94,6 +95,7 @@ export function useRoom(code: string, uid: string) {
   ref.current ??= initial();
   const r = ref.current;
   const [, rerender] = useReducer((x: number) => x + 1, 0);
+  const gather = useGather(rerender);
   const socket = useRef<PartySocket>(null);
   // Replies go to every device of the account, so each counts from its own start.
   const seq = useRef(Math.floor(Math.random() * 1e9));
@@ -273,6 +275,7 @@ export function useRoom(code: string, uid: string) {
     // A taken card stays drawn until its set_taken arrives and the new board renders.
     if (!r.board.includes(id) || accepted.current.includes(id)) return false;
     feedback.tap();
+    const before = r.selected;
     r.selected = r.selected.includes(id) ? r.selected.filter((c) => c !== id) : [...r.selected, id];
     if (r.selected.length === 3) {
       const claim = (r.pending = ++seq.current);
@@ -281,8 +284,7 @@ export function useRoom(code: string, uid: string) {
       pendingCards.current = [...r.selected];
       send({ cards: r.selected, seq: claim, type: "claim" });
     }
-    // Render behind the queued haptic task instead of ahead of it (see feedback.ts).
-    startTransition(rerender);
+    gather.tapped(before, r.selected.length === 3);
   };
 
   const dismissGameOver = () => {
@@ -290,5 +292,5 @@ export function useRoom(code: string, uid: string) {
     rerender();
   };
 
-  return { ...r, dismissGameOver, send, tap };
+  return { ...r, dismissGameOver, selected: gather.drawn(r.selected), send, tap };
 }
