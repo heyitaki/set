@@ -1,12 +1,12 @@
 import "../crypto";
 import "../websocket-events";
-import { HotUpdater } from "@hot-updater/react-native";
 import { DefaultTheme, router, Stack, ThemeProvider, usePathname } from "expo-router";
 import { useEffect, useMemo } from "react";
 import { startAccount, useAccount } from "../account";
 import { track } from "../analytics";
-import { APP_NAME, HOT_UPDATER_API_KEY, HOT_UPDATER_URL } from "../config";
+import { APP_NAME } from "../config";
 import { startNotifications } from "../notifications";
+import { hotUpdater } from "../ota";
 import { applyAppearance } from "../settings";
 import { ACTION_INK, DARK, useAccents, useColors } from "../ui";
 
@@ -74,13 +74,8 @@ function RootLayout() {
   );
 }
 
-// Req 41: OTA update checks send the client API key, and are skipped when the
-// update server URL or the key is empty. A new bundle downloads in the background
-// and runs at the next cold start; native crash recovery rolls back one that
-// crashes before its first screen.
-export default HOT_UPDATER_URL && HOT_UPDATER_API_KEY
-  ? HotUpdater.init({
-      baseURL: HOT_UPDATER_URL,
-      requestHeaders: { "x-api-key": HOT_UPDATER_API_KEY },
-    }).wrap({ updateStrategy: "fingerprint" })(RootLayout)
+// Req 41: a new bundle downloads in the background and runs at the next cold start; native crash
+// recovery rolls back one that crashes before its first screen.
+export default hotUpdater
+  ? hotUpdater.wrap({ updateStrategy: "fingerprint" })(RootLayout)
   : RootLayout;

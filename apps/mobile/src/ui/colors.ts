@@ -6,7 +6,7 @@ export const LIGHT = {
   groupedCell: "#FFFFFF",
   label: "#000000",
   secondaryLabel: "rgba(60, 60, 67, 0.6)",
-  /** Secondary gray for small in-game text: 4.5:1 on groupedBackground, which secondaryLabel misses in light mode. */
+  /** Secondary gray for small in-game text and the Settings version line: 4.5:1 on groupedBackground, which secondaryLabel misses in light mode. */
   hudSecondaryLabel: "#6A6A70",
   tertiaryLabel: "rgba(60, 60, 67, 0.3)",
   separator: "#C6C6C8",

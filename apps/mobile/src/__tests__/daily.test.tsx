@@ -15,12 +15,6 @@ import { formatScore } from "../modes";
 
 let mockParams: Record<string, string> = {};
 
-jest.mock("@hot-updater/react-native", () => ({
-  HotUpdater: {
-    init: () => ({ wrap: () => (component: React.ComponentType) => component }),
-  },
-}));
-
 jest.mock("expo-router", () => {
   const { useEffect } = jest.requireActual<typeof import("react")>("react");
   return {

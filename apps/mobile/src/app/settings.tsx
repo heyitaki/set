@@ -9,13 +9,13 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { nativeApplicationVersion } from "expo-application";
+import { nativeApplicationVersion, nativeBuildVersion } from "expo-application";
 import { deleteAccount, ResetRefused, resetStats, signOutAccount, useAccount } from "../account";
 import { ApiError } from "../api";
 import { Card } from "../components/Card";
-import { APP_NAME } from "../config";
 import { queuedResultIds } from "../db";
 import { reminderEnabled, setReminderEnabled } from "../notifications";
+import { bundleLabel } from "../ota";
 import { updateSettings, useSettings } from "../settings";
 import { THEMES } from "../themes";
 import {
@@ -47,6 +47,8 @@ const TOGGLES: Toggle[] = [
   { key: "sounds", label: "Sounds", icon: "speaker.wave.2.fill", ink: 0 },
   { key: "haptics", label: "Haptics", icon: "iphone.radiowaves.left.and.right", ink: 2 },
 ];
+
+const VERSION = `Version ${nativeApplicationVersion} (${nativeBuildVersion})`;
 
 export default function SettingsScreen() {
   const settings = useSettings();
@@ -287,14 +289,10 @@ export default function SettingsScreen() {
         </ListSection>
         <Status testID="account-status" text={status} />
       </View>
-      <View
-        style={styles.about}
-        accessible
-        accessibilityLabel={`${APP_NAME} ${nativeApplicationVersion ?? ""}`}
-      >
+      <View style={styles.about}>
         <Logo size={28} />
-        <Text style={[typography.footnote, { color: colors.secondaryLabel }]}>
-          {APP_NAME} {nativeApplicationVersion}
+        <Text style={[typography.footnote, styles.version, { color: colors.hudSecondaryLabel }]}>
+          {[VERSION, bundleLabel()].filter(Boolean).join(" · ")}
         </Text>
       </View>
     </Screen>
@@ -350,4 +348,7 @@ const styles = StyleSheet.create({
   themeName: { textAlign: "center" },
   themes: { flexDirection: "row", gap: space.md },
   themeSection: { marginHorizontal: space.lg, gap: space.sm },
+
+  // Large text wraps the line: it stays centered and off the screen edges.
+  version: { textAlign: "center", marginHorizontal: space.lg },
 });

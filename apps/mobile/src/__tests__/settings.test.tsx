@@ -2,8 +2,13 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import Storage from "expo-sqlite/kv-store";
 import { Appearance } from "react-native";
 import SettingsScreen from "../app/settings";
+import * as ota from "../ota";
 import { getSettings } from "../settings";
 
+jest.mock("expo-application", () => ({
+  nativeApplicationVersion: "1.1.0",
+  nativeBuildVersion: "7",
+}));
 jest.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
 jest.mock("expo-sqlite/kv-store", () => {
   const store = new Map<string, string>();
@@ -59,4 +64,16 @@ test("dark mode is off by default and its switch overrides the system appearance
   await fireEvent(screen.getByTestId("toggle-dark"), "valueChange", false);
   expect(set).toHaveBeenLastCalledWith("light");
   set.mockRestore();
+});
+
+test("the last line names the build and the bundle it is running", async () => {
+  const first = await render(<SettingsScreen />);
+  expect(screen.getByText("Version 1.1.0 (7) · Built in")).toBeTruthy();
+  await first.unmount();
+
+  // hot-updater could not say which bundle runs.
+  const unknown = jest.spyOn(ota, "bundleLabel").mockReturnValue(undefined);
+  await render(<SettingsScreen />);
+  expect(screen.getByText("Version 1.1.0 (7)")).toBeTruthy();
+  unknown.mockRestore();
 });

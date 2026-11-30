@@ -221,7 +221,7 @@ Each ink owns a part of the app, and a screen that belongs to one family wears t
 - **Grouped Background** (`grouped-background`, `grouped-background-dark`): the default screen color, the navigation header, and the game surface behind the board.
 - **Grouped Cell** (`grouped-cell`, `grouped-cell-dark`): list sections and text inputs sitting on the grouped background.
 - **Secondary Label** (`secondary-label`, `secondary-label-dark`): subtitles, row values, section headers and footers, list row icons, placeholders.
-- **HUD Secondary Label** (`hud-secondary-label`, `hud-secondary-label-dark`): small gray text in a game (the HUD counter, scoreboard names). A gray that reaches 4.5:1 on the grouped background, which Secondary Label misses in light mode.
+- **HUD Secondary Label** (`hud-secondary-label`, `hud-secondary-label-dark`): small gray text in a game (the HUD counter, scoreboard names) and the version line in the Settings footer. A gray that reaches 4.5:1 on the grouped background, which Secondary Label misses in light mode.
 - **Tertiary Label** (`tertiary-label`, `tertiary-label-dark`): row chevrons, the room code placeholder, unselected circles in the friend picker.
 - **Separator** (`separator`, `separator-dark`): hairline row dividers, the lockout ring track, found-set slot outlines.
 - **Fill** (`fill`, `fill-dark`): search fields, segmented-control tracks, toasts, the player-name label on another player's take.
@@ -345,7 +345,7 @@ SF Symbols through `Icon`, monochrome, weight medium, 20pt by default, tinted la
 
 ### Logo
 
-`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): Spotter, a capsule in the theme's green ink with eyes in the card white and a face in the theme text ink, leaning 6 degrees and cropped flat at the bottom so it peeks over whatever it sits on; its box is centered on the lean, so neither side is cropped. It has no backdrop, so it reads on the light and dark grouped backgrounds alike. It sits beside the home title, above the sign-in title (64pt), beside the name on the pause cover (56pt) and in the Settings footer with the version. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic colors on a 15% tint of the green (`iconField`).
+`Logo` (`src/ui/Logo.tsx`, geometry in `src/ui/logoMark.ts`): Spotter, a capsule in the theme's green ink with eyes in the card white and a face in the theme text ink, leaning 6 degrees and cropped flat at the bottom so it peeks over whatever it sits on; its box is centered on the lean, so neither side is cropped. It has no backdrop, so it reads on the light and dark grouped backgrounds alike. It sits beside the home title, above the sign-in title (64pt), beside the name on the pause cover (56pt) and in the Settings footer over the version line: one Footnote line in HUD secondary label with no background, `Version 1.1.0 (7) · Update 3f9a2c1` (version, build, the end of the running over-the-air update's id), or `· Built in` while the app runs the bundle inside the build. `scripts/make-icon.ts` renders the app icon from the same geometry in the Classic colors on a 15% tint of the green (`iconField`).
 
 ### Pause cover
 
