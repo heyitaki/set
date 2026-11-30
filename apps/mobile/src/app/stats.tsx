@@ -1,27 +1,37 @@
-import { DRILL_ROUNDS, type Mode, WEAK_MIN_OPPORTUNITIES, type WeaknessRow } from "@set/core";
+import {
+  cardId,
+  DRILL_ROUNDS,
+  type Mode,
+  WEAK_MIN_OPPORTUNITIES,
+  type WeaknessRow,
+} from "@set/core";
 import { router, Stack } from "expo-router";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Svg, { Rect, Text as SvgText } from "react-native-svg";
 import { useAccount } from "../account";
+import { Card } from "../components/Card";
 import { LineChart } from "../components/LineChart";
-import { PracticeCard } from "../components/PracticeCard";
+import { practiceLinks } from "../components/PracticeCard";
 import { formatDate, formatMonth, formatWeekday, parseDay } from "../dates";
 import { localDate } from "../db";
 import { formatClock, formatMs, MODE_INK, MODE_TITLES, plural, typeName } from "../modes";
-import { getSettings, updateSettings } from "../settings";
+import { getSettings, updateSettings, useSettings } from "../settings";
 import { type Stats, statsSince, type StatsWindow, type TrendRow, useStats } from "../stats";
+import { themeById } from "../themes";
 import {
   ACTION_INK,
   Button,
   DRILL_INK,
+  iconInset,
   IconTile,
   type Ink,
   ListRow,
@@ -459,9 +469,23 @@ function TrendChart({
   );
 }
 
-/** Req 32: per-type find rates, weak flags, drill stats, and "Practice this". Weak kinds first, then by find rate. */
+const EXAMPLE_CARD = 24;
+const EXAMPLE_GAP = 2;
+/** The legend's copy of the tick, at a text scale of 1. */
+const LEGEND_TICK = 12;
+/** Where the kinds' names start in the chart's cell: past its padding, the example set and a gap. */
+const NAMES = space.lg + (3 * EXAMPLE_CARD + 2 * EXAMPLE_GAP + 2 * space.xs) + space.md;
+
+/**
+ * Req 32: a bar per kind of set against a tick at the overall rate, weak kinds first, then by find
+ * rate. The figures behind each bar open on request, and each weak kind carries its practice links.
+ */
 function Weakness({ stats }: { stats: Stats }) {
+  const colors = useColors();
   const accents = useAccents();
+  const { fontScale } = useWindowDimensions();
+  // Closed again whenever the tab is left, since this component unmounts then.
+  const [numbers, setNumbers] = useState(false);
   const { overallRate, practice, rows } = stats.weakness;
   const shown = rows
     .filter(seen)
@@ -469,9 +493,53 @@ function Weakness({ stats }: { stats: Stats }) {
       (a, b) =>
         Number(b.flagged) - Number(a.flagged) || (a.rate ?? Infinity) - (b.rate ?? Infinity),
     );
+  // At accessibility text sizes a kind's text goes under its example cards and keeps the cell's
+  // width. 1.6 is where List's icons stop growing: one breakpoint for both.
+  const stacked = fontScale > 1.6;
+  const start = stacked ? space.lg : NAMES;
+  // Each item with the inset of the hairline under it, which starts at the item's own text.
+  const items = shown.flatMap((r) => [
+    {
+      inset: start,
+      key: String(r.mask),
+      node: <KindRow numbers={numbers} overallRate={overallRate} row={r} stacked={stacked} />,
+    },
+    ...(practice.includes(r.mask) ? practiceLinks(r.mask, accents) : []).map((link) => {
+      // Beside the cards, a link's title starts where the names do, which puts its tile under them.
+      const icon = iconInset(link, fontScale);
+      const text = stacked ? start + icon : start;
+      return {
+        inset: text,
+        key: link.testID,
+        node: <ListRow {...link} style={{ paddingStart: text - icon }} />,
+      };
+    }),
+  ]);
   return (
     <View testID="stats-weakness" style={styles.section}>
+      <ListSection>
+        <StatRow
+          label="Sets you found"
+          value={pct(overallRate)}
+          color={accents.text[TAB_INK.Weakness]}
+        />
+      </ListSection>
       <ListSection
+        header="Each kind of set"
+        // Without a rate no kind has a bar, so there are no figures to open.
+        headerAccessory={
+          overallRate !== null && (
+            <Button
+              testID="weakness-numbers"
+              title={numbers ? "Hide numbers" : "Show numbers"}
+              variant="plain"
+              size="small"
+              inline
+              ink={DRILL_INK}
+              onPress={() => setNumbers((open) => !open)}
+            />
+          )
+        }
         footer={
           "How often you took a set of each kind while one was on the board. Kinds well below your overall rate are marked weak." +
           (stats.weaknessSince && !rows.some((r) => r.opportunities >= WEAK_MIN_OPPORTUNITIES)
@@ -479,41 +547,164 @@ function Weakness({ stats }: { stats: Stats }) {
             : "")
         }
       >
-        <StatRow
-          label="Sets you found"
-          value={pct(overallRate)}
-          color={accents.text[TAB_INK.Weakness]}
-        />
-      </ListSection>
-      {practice.map((mask) => (
-        <PracticeCard key={mask} mask={mask} title="Practice a weak spot" />
-      ))}
-      <ListSection header="Each kind of set">
-        {shown.map((r) => (
-          <TypeRow key={r.mask} row={r} />
-        ))}
+        {/* One child, so the section draws no separators: the chart draws its own, each at its row's text. */}
+        <View>
+          {overallRate !== null && (
+            <View style={[styles.legend, { paddingStart: start }]}>
+              {/* Centered on the text's first line, where it stays when the text wraps. */}
+              <View
+                style={[
+                  styles.legendTick,
+                  {
+                    backgroundColor: colors.label,
+                    height: LEGEND_TICK * fontScale,
+                    marginTop: ((typography.footnote.lineHeight - LEGEND_TICK) / 2) * fontScale,
+                  },
+                ]}
+              />
+              <Text
+                style={[
+                  typography.footnote,
+                  numeric,
+                  styles.shrink,
+                  { color: colors.secondaryLabel },
+                ]}
+              >
+                {`Your overall rate, ${pct(overallRate)}`}
+              </Text>
+            </View>
+          )}
+          {items.map(({ inset, key, node }, i) => (
+            <Fragment key={key}>
+              {node}
+              {i < items.length - 1 && (
+                <View
+                  testID={`weakness-rule-${key}`}
+                  style={[
+                    styles.hairline,
+                    { backgroundColor: colors.separator, marginStart: inset },
+                  ]}
+                />
+              )}
+            </Fragment>
+          ))}
+        </View>
       </ListSection>
     </View>
   );
 }
 
-function TypeRow({ row: r }: { row: WeaknessRow }) {
+function KindRow({
+  numbers,
+  overallRate,
+  row: r,
+  stacked,
+}: {
+  numbers: boolean;
+  overallRate: number | null;
+  row: WeaknessRow;
+  stacked: boolean;
+}) {
+  const colors = useColors();
   const accents = useAccents();
+  const { fontScale } = useWindowDimensions();
   const title = typeName(r.mask);
   const subtitle = typeSubtitle(r);
+  const ink = accents.text[DRILL_INK];
+  // Under the bar: the figures when asked for, else a word on a sample too small to be judged. A
+  // kind seen only in drills has no found rate, so no bar, and always shows its drills line.
+  const note =
+    numbers || r.rate === null
+      ? subtitle
+      : r.opportunities < WEAK_MIN_OPPORTUNITIES
+        ? `Only ${plural(r.opportunities, "chance")}`
+        : "";
   return (
-    <ListRow
+    <View
       testID={`weakness-${r.mask}`}
       accessible
       accessibilityLabel={`${title}${r.flagged ? ", weak" : ""}. ${subtitle}`}
-      title={title}
-      subtitle={subtitle}
-      accessory={
-        r.flagged ? (
-          <Text style={[typography.subheadline, { color: accents.text[DRILL_INK] }]}>Weak</Text>
-        ) : undefined
-      }
-    />
+      style={[styles.kind, { flexDirection: stacked ? "column" : "row" }]}
+    >
+      <ExampleSet mask={r.mask} />
+      <View style={[styles.kindText, !stacked && styles.grow]}>
+        {/* A title line like the trend charts'. Beside the cards the name wraps, not the line, so
+            "Weak" keeps the first line's right end. The name only shrinks: growing as well would
+            give it no width (see List's header). */}
+        <View style={[styles.chartTitle, !stacked && styles.nowrap]}>
+          <Text style={[typography.body, styles.shrink, { color: colors.label }]}>{title}</Text>
+          {r.flagged && <Text style={[typography.subheadline, { color: ink }]}>Weak</Text>}
+        </View>
+        {r.rate !== null && (
+          <View style={styles.barLine}>
+            {/* The tick is the track's sibling, so the track can clip its bar and not the tick. */}
+            <View style={styles.grow}>
+              <View style={[styles.track, { backgroundColor: colors.fill }]}>
+                <View
+                  testID={`weakness-bar-${r.mask}`}
+                  style={{
+                    backgroundColor: r.flagged ? ink : colors.secondaryLabel,
+                    height: "100%",
+                    width: `${100 * r.rate}%`,
+                  }}
+                />
+              </View>
+              {overallRate !== null && (
+                <View
+                  testID={`weakness-tick-${r.mask}`}
+                  style={[
+                    styles.tick,
+                    { backgroundColor: colors.label, left: `${100 * overallRate}%` },
+                  ]}
+                />
+              )}
+            </View>
+            <Text
+              style={[
+                typography.subheadline,
+                numeric,
+                styles.percent,
+                // Wide enough for "100%" at any text size, so every track ends at the same x.
+                { color: r.flagged ? ink : colors.label, width: 46 * fontScale },
+              ]}
+            >
+              {pct(r.rate)}
+            </Text>
+          </View>
+        )}
+        {note !== "" && (
+          <Text style={[typography.footnote, numeric, { color: colors.secondaryLabel }]}>
+            {note}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Three cards that form a set of this kind: a feature the mask marks takes its three values across
+ * them, and every other feature stays one symbol, the second shape, the first ink, solid.
+ */
+function ExampleSet({ mask }: { mask: number }) {
+  const colors = useColors();
+  const theme = themeById(useSettings().theme);
+  return (
+    <View style={[styles.example, { backgroundColor: colors.groupedBackground }]}>
+      {[0, 1, 2].map((i) => {
+        const at = (bit: number, base: number) => (mask & bit ? i : base);
+        const id = cardId([at(8, 0), at(4, 1), at(2, 0), at(1, 0)]);
+        return (
+          <Card
+            key={id}
+            id={id}
+            testID={`weakness-card-${mask}-${id}`}
+            theme={theme}
+            width={EXAMPLE_CARD}
+          />
+        );
+      })}
+    </View>
   );
 }
 
@@ -710,6 +901,7 @@ const BODIES: Record<Tab, (p: { stats: Stats; window: StatsWindow }) => React.Re
 };
 
 const styles = StyleSheet.create({
+  barLine: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 20 },
   center: {
     flexGrow: 1,
     justifyContent: "center",
@@ -726,11 +918,36 @@ const styles = StyleSheet.create({
     columnGap: space.sm,
   },
   coverage: { marginHorizontal: 2 * space.lg },
+  // The found-set slot's corners and gaps (FoundSets), filled like the table the cards lie on.
+  example: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    gap: EXAMPLE_GAP,
+    padding: space.xs,
+    borderRadius: 6,
+  },
+  // Not `flex: 1`: its shrink factor is 0 in Yoga, so a long name would widen its column past the
+  // cell instead of wrapping.
+  grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  hairline: { height: StyleSheet.hairlineWidth },
   heatmap: { flexDirection: "row" },
+  kind: { gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md },
+  kindText: { gap: 6 },
+  legend: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+    paddingEnd: space.lg,
+    paddingTop: space.md,
+  },
+  legendTick: { width: 2, borderRadius: 1 },
   note: { textAlign: "center" },
+  nowrap: { flexWrap: "nowrap" },
+  percent: { fontWeight: typography.headline.fontWeight, textAlign: "right" },
   scale: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space.sm },
   screen: { flexGrow: 1, paddingTop: space.lg },
   section: { gap: space.lg },
+  shrink: { flexShrink: 1 },
   // flexGrow, not flex: 1. Each tab starts at its label's width and shares out the spare width,
   // so "Multiplayer" fits on one line at iPhone SE width; equal widths wrapped it.
   tab: {
@@ -748,6 +965,10 @@ const styles = StyleSheet.create({
     padding: space.xs,
     marginHorizontal: space.lg,
   },
+  // 2pt by 18pt, centered on the value and on the 10pt track it overhangs.
+  tick: { position: "absolute", top: -4, width: 2, height: 18, marginLeft: -1, borderRadius: 1 },
+  // The activity grid's cell corners.
+  track: { height: 10, borderRadius: 3, overflow: "hidden" },
   window: {
     borderRadius: radius.control,
     flex: 1,

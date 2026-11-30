@@ -1,7 +1,15 @@
 import * as fb from "@react-native-firebase/auth";
-import { emptyTypeStats, weaknessProfile, type WeaknessProfile } from "@set/core";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Alert, AppState, Text as MockText } from "react-native";
+import {
+  cardId,
+  emptyTypeStats,
+  isSet,
+  setMask,
+  weaknessProfile,
+  type WeaknessProfile,
+} from "@set/core";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { Alert, AppState, Dimensions, Text as MockText } from "react-native";
 import { resetStats, startAccount } from "../account";
 import Home from "../app/index";
 import SettingsScreen from "../app/settings";
@@ -23,6 +31,9 @@ import {
 import { getSettings, updateSettings } from "../settings";
 import { type Stats, type StatsWindow, type TrendRow, windowStart } from "../stats";
 import { syncResults } from "../sync";
+import { themeById } from "../themes";
+import { DRILL_INK, LIGHT } from "../ui";
+import { accentsFor } from "../ui/accents";
 
 jest.mock("expo-router", () => ({
   Link: ({ children, testID }: { children: string; testID?: string }) => (
@@ -98,7 +109,7 @@ let stopAccount: () => void;
 beforeEach(() => {
   asked = [];
   weaknessSince = null;
-  updateSettings({ statsWindow: "30d" });
+  updateSettings({ statsWindow: "30d", theme: "classic" });
   global.fetch = (async (url: string) => {
     if (url.endsWith("/me")) return Response.json({ username: "me", usernameChangedAt: null });
     asked.push(url.slice(API_URL.length));
@@ -129,6 +140,8 @@ async function signedInStats(stats: Stats) {
 }
 
 const openTab = (tab: string) => fireEvent.press(screen.getByTestId(`stats-tab-${tab}`));
+/** The Weakness tab keeps each kind's figures behind this button. */
+const showNumbers = () => act(async () => fireEvent.press(screen.getByTestId("weakness-numbers")));
 
 test("guests see the sign-in teaser and no tabs", async () => {
   await render(<StatsScreen />);
@@ -184,6 +197,7 @@ test("tabs render fixture data", async () => {
   expect(screen.queryByTestId("trend-trial60-sets")).toBeNull();
 
   await act(async () => openTab("weakness"));
+  await showNumbers();
   expect(screen.getByTestId("weakness-1")).toBeTruthy();
   expect(screen.getByTestId("weakness-1")).toHaveTextContent(/Only fill differs.*Weak/);
   expect(screen.getByText(/Found 25% of 40 chances/)).toBeTruthy();
@@ -240,6 +254,7 @@ test("a type with chances but no takes shows its take rate without a per-take pl
   Object.assign(types[2], { opportunities: 1, takes: 1, totalMs: 2_000 });
   await signedInStats({ ...emptyStats, weakness: weaknessProfile(types) });
   await act(async () => openTab("weakness"));
+  await showNumbers();
   expect(screen.getByTestId("weakness-1")).toHaveTextContent(/Found 0% of 7 chances$/);
   expect(screen.getByTestId("weakness-2")).toHaveTextContent(/of 1 chance, 2\.0 s to spot$/);
 });
@@ -296,6 +311,234 @@ test("weak kinds come first, and rows read as one to VoiceOver", async () => {
   expect(screen.getByLabelText(/^Only fill differs, weak\. Found 25%/)).toBeTruthy();
   await act(async () => openTab("multiplayer"));
   expect(screen.getByLabelText("Rating: 12")).toBeTruthy();
+});
+
+test("weakness bars follow each kind's rate and the overall rate", async () => {
+  const s = fixtureStats();
+  await signedInStats(s);
+  await act(async () => openTab("weakness"));
+  const weak = accentsFor(getSettings().theme, false).text[DRILL_INK];
+  expect(screen.getByTestId("weakness-bar-1")).toHaveStyle({ backgroundColor: weak, width: "25%" });
+  expect(screen.getByTestId("weakness-bar-2")).toHaveStyle({
+    backgroundColor: LIGHT.secondaryLabel,
+    width: "75%",
+  });
+  expect(screen.getByTestId("weakness-bar-1").parent).toHaveStyle({ backgroundColor: LIGHT.fill });
+  // A weak kind's percentage and its "Weak" take the bar's ink; every other percentage is Label.
+  const row = (mask: number) => within(screen.getByTestId(`weakness-${mask}`));
+  expect(row(1).getByText("25%")).toHaveStyle({ color: weak });
+  expect(row(1).getByText("Weak")).toHaveStyle({ color: weak });
+  expect(row(2).getByText("75%")).toHaveStyle({ color: LIGHT.label });
+  const ticks = screen.getAllByTestId(/^weakness-tick-\d+$/);
+  expect(ticks).toHaveLength(15);
+  for (const tick of ticks)
+    expect(tick).toHaveStyle({
+      backgroundColor: LIGHT.label,
+      left: `${100 * s.weakness.overallRate!}%`,
+    });
+  expect(screen.getByText("Your overall rate, 72%")).toBeTruthy();
+  // The summary leads, then the chart, with the explanation under it.
+  expect(screen.getByTestId("stats-weakness")).toHaveTextContent(
+    /Sets you found\s*72%\s*Each kind of set[\s\S]*Your overall rate, 72%[\s\S]*Only fill differs[\s\S]*How often you took/,
+  );
+});
+
+test("weakness notes weak kinds and kinds with too few chances", async () => {
+  // No takes at all, so the one kind with enough chances to be judged is weak.
+  const types = emptyTypeStats();
+  [1, 29, 30].forEach((opportunities, i) => Object.assign(types[i + 1], { opportunities }));
+  await signedInStats({ ...emptyStats, weakness: weaknessProfile(types) });
+  await act(async () => openTab("weakness"));
+  expect(screen.getByTestId("weakness-1")).toHaveTextContent(/Only 1 chance$/);
+  expect(screen.getByTestId("weakness-2")).toHaveTextContent(/Only 29 chances$/);
+  expect(screen.getByTestId("weakness-3")).toHaveTextContent(/Weak/);
+  expect(screen.getByTestId("weakness-3")).not.toHaveTextContent(/chance/);
+  expect(screen.getByTestId("weakness-1")).not.toHaveTextContent(/Weak/);
+  expect(screen.getByTestId("weakness-2")).not.toHaveTextContent(/Weak/);
+});
+
+test("each kind's example cards form a set of that kind", async () => {
+  await signedInStats(fixtureStats());
+  await act(async () => openTab("weakness"));
+  const idsOf = (mask: number) =>
+    screen
+      .getAllByTestId(new RegExp(`^weakness-card-${mask}-\\d+$`))
+      .map((c) => Number(c.props.testID.split("-")[3]));
+  for (let mask = 1; mask < 16; mask++) {
+    const ids = idsOf(mask);
+    expect(ids).toHaveLength(3);
+    expect(isSet(ids[0], ids[1], ids[2])).toBe(true);
+    expect(setMask(ids[0], ids[1])).toBe(mask);
+  }
+  // A feature that stays the same is one symbol, the second shape, the first ink, solid.
+  expect(idsOf(1)).toEqual([0, 1, 2].map((fill) => cardId([0, 1, 0, fill])));
+  expect(idsOf(14)).toEqual([0, 1, 2].map((i) => cardId([i, i, i, 0])));
+});
+
+test("example cards and weak kinds follow the player's card theme", async () => {
+  updateSettings({ theme: "bold" });
+  await signedInStats(fixtureStats());
+  await act(async () => openTab("weakness"));
+  const [card] = screen.getAllByTestId(/^weakness-card-1-\d+$/);
+  expect(card).toHaveStyle({ boxShadow: themeById("bold").cardShadow, width: 24 });
+  expect(screen.getByTestId("weakness-bar-1")).toHaveStyle({
+    backgroundColor: accentsFor("bold", false).text[DRILL_INK],
+  });
+});
+
+test("Show numbers shows each kind's figures and hides them again", async () => {
+  const s = fixtureStats();
+  // Kind 2 has too few chances to be judged.
+  const weakness = {
+    ...s.weakness,
+    rows: s.weakness.rows.map((r) => (r.mask === 2 ? { ...r, opportunities: 5, rate: 0.2 } : r)),
+  };
+  await signedInStats({ ...s, weakness });
+  await act(async () => openTab("weakness"));
+  const button = () => screen.getByTestId("weakness-numbers");
+  const label = /^Only fill differs, weak\. Found 25% of 40 chances/;
+
+  expect(button()).toHaveTextContent("Show numbers");
+  expect(button()).toHaveProp("accessibilityRole", "button");
+  expect(button()).toHaveProp("accessibilityLabel", "Show numbers");
+  expect(screen.getByTestId("practice-1-findall")).toHaveProp("accessibilityRole", "button");
+  expect(screen.queryByText(/Found 25% of 40 chances/)).toBeNull();
+  expect(screen.getByTestId("weakness-2")).toHaveTextContent(/Only 5 chances$/);
+  // VoiceOver reads the figures whether or not they show.
+  expect(screen.getByLabelText(label)).toBeTruthy();
+
+  await showNumbers();
+  expect(button()).toHaveTextContent("Hide numbers");
+  expect(button()).toHaveProp("accessibilityLabel", "Hide numbers");
+  expect(screen.getByText(/Found 25% of 40 chances/)).toBeTruthy();
+  expect(screen.getByTestId("weakness-2")).toHaveTextContent(
+    /Found 20% of 5 chances, 2\.0 s to spot$/,
+  );
+  expect(screen.queryByText(/Only 5 chances/)).toBeNull();
+  expect(screen.getByLabelText(label)).toBeTruthy();
+
+  await showNumbers();
+  expect(button()).toHaveTextContent("Show numbers");
+  expect(screen.queryByText(/Found 25% of 40 chances/)).toBeNull();
+  expect(screen.getByTestId("weakness-2")).toHaveTextContent(/Only 5 chances$/);
+});
+
+test("a kind with only drill answers shows its drills line and no bar", async () => {
+  const s = fixtureStats();
+  const weakness = {
+    ...s.weakness,
+    rows: s.weakness.rows.map((r) =>
+      r.mask === 6 ? { ...r, meanMs: null, opportunities: 0, rate: null, takes: 0 } : r,
+    ),
+  };
+  await signedInStats({ ...s, weakness });
+  await act(async () => openTab("weakness"));
+  const drills = /Drills: 70% right, 1\.5 s per answer$/;
+  expect(screen.getByTestId("weakness-6")).toHaveTextContent(drills);
+  expect(screen.queryByTestId("weakness-bar-6")).toBeNull();
+  expect(screen.queryByTestId("weakness-tick-6")).toBeNull();
+  expect(screen.getByTestId("weakness-bar-1")).toBeTruthy();
+  // With no rate to rank it by, it comes after every kind that has one.
+  expect(screen.getAllByTestId(/^weakness-\d+$/).at(-1)).toHaveProp("testID", "weakness-6");
+  await showNumbers();
+  expect(screen.getByTestId("weakness-6")).toHaveTextContent(drills);
+});
+
+test("drill answers alone draw no legend, bars or button", async () => {
+  const types = emptyTypeStats();
+  Object.assign(types[6], { drillAttempts: 10, drillCorrect: 7, drillMs: 15_000 });
+  await signedInStats({ ...emptyStats, weakness: weaknessProfile(types) });
+  await act(async () => openTab("weakness"));
+  expect(screen.getByTestId("weakness-6")).toHaveTextContent(/Drills: 70% right/);
+  expect(screen.getAllByTestId(/^weakness-\d+$/)).toHaveLength(1);
+  expect(screen.queryByText(/Your overall rate/)).toBeNull();
+  expect(screen.queryByTestId("weakness-numbers")).toBeNull();
+  expect(screen.queryAllByTestId(/^weakness-(bar|tick)-/)).toEqual([]);
+});
+
+test("weakness stacks each kind at accessibility text sizes", async () => {
+  // Jest's own window has a text scale of 2, so both sides of the breakpoint are set here.
+  const window = Dimensions.get("window");
+  const spy = jest.spyOn(Dimensions, "get");
+  const open = async (fontScale: number) => {
+    spy.mockReturnValue({ ...window, fontScale });
+    await signedInStats(fixtureStats());
+    await act(async () => openTab("weakness"));
+  };
+  try {
+    const legend = () => screen.getByText("Your overall rate, 72%").parent;
+    const rule = (under: string) => screen.getByTestId(`weakness-rule-${under}`);
+    const nameLine = () =>
+      within(screen.getByTestId("weakness-1")).getByText("Only fill differs").parent!;
+    // The largest ordinary size: text beside the example cards. The legend, the hairlines and a
+    // link's title start with the names at 112, so the link itself starts its tile (30pt times the
+    // text scale) and 12pt gap earlier.
+    await open(1.353);
+    expect(screen.getByTestId("weakness-1")).toHaveStyle({ flexDirection: "row" });
+    expect(screen.getByTestId("practice-1-findall")).toHaveStyle({
+      paddingStart: 112 - (30 * 1.353 + 12),
+    });
+    expect(legend()).toHaveStyle({ paddingStart: 112 });
+    expect(rule("1")).toHaveStyle({ marginStart: 112 });
+    expect(rule("practice-1-findall")).toHaveStyle({ marginStart: 112 });
+    expect(nameLine()).not.toHaveStyle({ flexWrap: "wrap" });
+    // The text column shrinks as well as grows, so a long name wraps and never widens the row.
+    expect(nameLine().parent).toHaveStyle({ flexBasis: 0, flexGrow: 1, flexShrink: 1 });
+    await screen.unmount();
+    // The first accessibility size: text under the cards, everything at the cell's inset, and a
+    // hairline under a link at its title, past the tile (capped at 1.6 times its 30pt) and gap.
+    await open(1.786);
+    expect(screen.getByTestId("weakness-1")).toHaveStyle({ flexDirection: "column" });
+    expect(screen.getByTestId("practice-1-findall")).toHaveStyle({ paddingStart: 16 });
+    // Top-aligned, so its tick stays beside the first line when the text wraps.
+    expect(legend()).toHaveStyle({ alignItems: "flex-start", paddingStart: 16 });
+    expect(rule("1")).toHaveStyle({ marginStart: 16 });
+    expect(rule("practice-1-findall")).toHaveStyle({ marginStart: 16 + (30 * 1.6 + 12) });
+    // "Weak" drops under a name it does not fit beside.
+    expect(nameLine()).toHaveStyle({ flexWrap: "wrap" });
+    expect(nameLine().parent).not.toHaveStyle({ flexGrow: 1 });
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("only the kinds picked for practice carry links, each under its own bar", async () => {
+  const types = emptyTypeStats();
+  for (let m = 1; m < 16; m++) Object.assign(types[m], { opportunities: 40, takes: 30 });
+  // Three weak kinds: practice takes the two with the lowest rates.
+  [10, 12, 14].forEach((takes, i) => Object.assign(types[i + 1], { takes }));
+  const weakness = weaknessProfile(types);
+  expect(weakness.rows.filter((r) => r.flagged).map((r) => r.mask)).toEqual([1, 2, 3]);
+  expect(weakness.practice).toEqual([1, 2]);
+  await signedInStats({ ...fixtureStats(), weakness });
+  await act(async () => openTab("weakness"));
+  const ids: string[] = screen
+    .getAllByTestId(/^(weakness-\d+|practice-\d+-\w+)$/)
+    .map((r) => r.props.testID);
+  expect(ids.slice(0, 7)).toEqual([
+    "weakness-1",
+    "practice-1-findall",
+    "practice-1-third",
+    "weakness-2",
+    "practice-2-findall",
+    "practice-2-third",
+    "weakness-3",
+  ]);
+  // The third weak kind says so, with no links, and no other kind has any.
+  expect(screen.getByTestId("weakness-3")).toHaveTextContent(/Weak/);
+  expect(ids.filter((id) => id.startsWith("practice-"))).toHaveLength(4);
+});
+
+test("a weak kind's practice links start a targeted drill", async () => {
+  await signedInStats(fixtureStats());
+  await act(async () => openTab("weakness"));
+  await act(async () => fireEvent.press(screen.getByTestId("practice-1-findall")));
+  expect(router.push).toHaveBeenLastCalledWith("/start/findall?mask=1");
+  await act(async () => fireEvent.press(screen.getByTestId("practice-1-third")));
+  expect(router.push).toHaveBeenLastCalledWith("/start/third?mask=1");
+  // The links sit under the weak kind's bar, not in a card of their own.
+  expect(screen.queryByText("Practice a weak spot")).toBeNull();
+  expect(screen.queryByTestId("practice-1")).toBeNull();
 });
 
 test("a window starts on a local calendar day, today included", () => {
@@ -453,6 +696,7 @@ describe("time windows", () => {
   test("weakness uses the window's games and says when they are too few to mark weak kinds", async () => {
     await signedInStats(windowed());
     await act(async () => openTab("weakness"));
+    await showNumbers();
     await pick("3m");
     expect(screen.getByText(/Found 5% of 20 chances/)).toBeTruthy();
     expect(screen.getByText(/needs 30 chances/)).toBeTruthy();
@@ -484,6 +728,27 @@ describe("time windows", () => {
     expect(
       screen.getByText(`Some games from ${formatDate(at)} or earlier are only in All time.`),
     ).toBeTruthy();
+  });
+
+  test("the numbers stay open across a window change and a refetch, and close when the tab is left", async () => {
+    await signedInStats(windowed());
+    await act(async () => openTab("weakness"));
+    expect(selected()).toEqual(["stats-window-30d"]);
+    await showNumbers();
+    expect(screen.getByText(/Found 20% of 5 chances/)).toBeTruthy();
+    await pick("3m");
+    expect(screen.getByText(/Found 5% of 20 chances/)).toBeTruthy();
+    // The next reply's figures differ, so finding them shows it landed with the numbers still open.
+    weaknessSince = () => quiet(4);
+    await act(async () => changed());
+    await flush();
+    expect(screen.getByText(/Found 25% of 4 chances/)).toBeTruthy();
+    expect(screen.getByTestId("weakness-numbers")).toHaveTextContent("Hide numbers");
+    await act(async () => openTab("trends"));
+    await act(async () => openTab("weakness"));
+    expect(selected()).toEqual(["stats-window-3m"]);
+    expect(screen.queryByText(/Found 25% of 4 chances/)).toBeNull();
+    expect(screen.getByTestId("weakness-numbers")).toHaveTextContent("Show numbers");
   });
 
   /** No games in the last 30 days, but some in the last 3 months. */
@@ -660,6 +925,7 @@ describe("time windows", () => {
     const before = calls.length;
     await signedInStats(windowed());
     await act(async () => openTab("weakness"));
+    await showNumbers();
     expect(screen.getByText(/Found 20% of 5 chances/)).toBeTruthy();
     expect(starts()).toHaveLength(1);
     const resume = () =>

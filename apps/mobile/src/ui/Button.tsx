@@ -19,6 +19,9 @@ export type ButtonProps = {
   ink?: Ink;
 };
 
+/** A small button's side padding: what a layout gives up to line the button's title up with text. */
+export const smallPadding = 14;
+
 export function Button({
   title,
   onPress,
@@ -92,7 +95,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: space.sm,
   },
-  small: { minHeight: 32, paddingHorizontal: 14, paddingVertical: space.xs },
+  small: { minHeight: 32, paddingHorizontal: smallPadding, paddingVertical: space.xs },
   smallTitle: { ...typography.subheadline, fontWeight: typography.headline.fontWeight },
   title: { flexShrink: 1, textAlign: "center" },
 });

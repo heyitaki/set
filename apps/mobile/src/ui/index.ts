@@ -5,7 +5,7 @@ export { Icon, type IconProps } from "./Icon";
 export { IconTile } from "./IconTile";
 export { Input } from "./Input";
 export { Logo } from "./Logo";
-export { ListRow, ListSection, type ListRowProps, type ListSectionProps } from "./List";
+export { iconInset, ListRow, ListSection, type ListRowProps, type ListSectionProps } from "./List";
 export { Screen, type ScreenProps } from "./Screen";
 export { hitSlop, minTarget, radius, space } from "./spacing";
 export { numeric, typography } from "./type";

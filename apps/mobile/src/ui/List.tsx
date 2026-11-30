@@ -9,6 +9,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { smallPadding } from "./Button";
 import { useColors } from "./colors";
 import { Icon, type IconProps } from "./Icon";
 import { IconTile } from "./IconTile";
@@ -23,6 +24,8 @@ export type ListSectionProps = {
   header?: string;
   /** Sets the header in this ink, semibold, for a section that belongs to one ink's family. */
   headerColor?: string;
+  /** A small `Button` at the header's right end; it moves under the header when the two do not fit. */
+  headerAccessory?: ReactNode;
   footer?: string;
   children: ReactNode;
 };
@@ -41,25 +44,44 @@ export type ListRowProps = Omit<PressableProps, "children" | "style"> & {
   style?: StyleProp<ViewStyle>;
 };
 
-export function ListSection({ header, headerColor, footer, children }: ListSectionProps) {
+/** How far a row's icon, or its tile when it has a `tint`, pushes the row's text in. */
+export const iconInset = (
+  { icon, tint }: Pick<ListRowProps, "icon" | "tint">,
+  fontScale: number,
+) => (icon ? (tint ? tileSize : iconSize) * Math.min(fontScale, 1.6) + space.md : 0);
+
+export function ListSection({
+  header,
+  headerColor,
+  headerAccessory,
+  footer,
+  children,
+}: ListSectionProps) {
   const colors = useColors();
   const { fontScale } = useWindowDimensions();
   const rows = Children.toArray(children);
   const captionStyle = [typography.footnote, styles.caption, { color: colors.secondaryLabel }];
+  const headerText = header && (
+    <Text
+      style={[
+        captionStyle,
+        headerColor ? [typography.subheadline, { color: headerColor, fontWeight: "600" }] : null,
+        headerAccessory ? styles.headerText : null,
+      ]}
+    >
+      {header}
+    </Text>
+  );
 
   return (
     <View style={styles.section}>
-      {header && (
-        <Text
-          style={[
-            captionStyle,
-            headerColor
-              ? [typography.subheadline, { color: headerColor, fontWeight: "600" }]
-              : null,
-          ]}
-        >
-          {header}
-        </Text>
+      {headerAccessory ? (
+        <View style={styles.header}>
+          {headerText}
+          {headerAccessory}
+        </View>
+      ) : (
+        headerText
       )}
       <View style={[styles.cells, { backgroundColor: colors.groupedCell }]}>
         {rows.map((row, index) => (
@@ -73,10 +95,7 @@ export function ListSection({ header, headerColor, footer, children }: ListSecti
                     backgroundColor: colors.separator,
                     marginStart:
                       space.lg +
-                      (isValidElement<ListRowProps>(row) && row.props.icon
-                        ? (row.props.tint ? tileSize : iconSize) * Math.min(fontScale, 1.6) +
-                          space.md
-                        : 0),
+                      (isValidElement<ListRowProps>(row) ? iconInset(row.props, fontScale) : 0),
                   },
                 ]}
               />
@@ -177,6 +196,18 @@ export function ListRow({
 const styles = StyleSheet.create({
   caption: { marginHorizontal: space.lg },
   cells: { borderRadius: radius.cell, overflow: "hidden" },
+  // Gives up the accessory's side padding, so the button's title ends where the cells' text does,
+  // and starts where the header does once it has moved under it.
+  header: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginHorizontal: space.lg - smallPadding,
+  },
+  // Shrinks, never grows: Yoga gives a lone child that does both a zero basis, so at large text
+  // sizes it would collapse instead of wrapping.
+  headerText: { flexShrink: 1, marginHorizontal: 0, marginStart: smallPadding },
   leading: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: space.md },
   row: {
     minHeight: 52,
