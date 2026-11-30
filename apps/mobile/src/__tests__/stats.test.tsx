@@ -14,6 +14,7 @@ import { resetStats, startAccount } from "../account";
 import Home from "../app/index";
 import SettingsScreen from "../app/settings";
 import StatsScreen from "../app/stats";
+import { Card } from "../components/Card";
 import { API_URL } from "../config";
 import { formatDate } from "../dates";
 import {
@@ -539,6 +540,112 @@ test("a weak kind's practice links start a targeted drill", async () => {
   // The links sit under the weak kind's bar, not in a card of their own.
   expect(screen.queryByText("Practice a weak spot")).toBeNull();
   expect(screen.queryByTestId("practice-1")).toBeNull();
+});
+
+test("each example card draws the attributes named by its testID", async () => {
+  await signedInStats(fixtureStats());
+  await act(async () => openTab("weakness"));
+  const theme = themeById(getSettings().theme);
+  const cards = Array.from({ length: 15 }, (_, i) => {
+    const examples = screen.getAllByTestId(new RegExp(`^weakness-card-${i + 1}-\\d+$`));
+    expect(examples).toHaveLength(3);
+    return examples;
+  }).flat();
+  await render(
+    <>
+      {cards.map((card) => (
+        <Card
+          key={card.props.testID}
+          id={Number(card.props.testID.split("-")[3])}
+          testID={card.props.testID}
+          theme={theme}
+          width={24}
+        />
+      ))}
+    </>,
+  );
+  for (const card of cards)
+    expect(card).toHaveProp(
+      "accessibilityLabel",
+      screen.getByTestId(card.props.testID).props.accessibilityLabel,
+    );
+});
+
+test("weakness hairlines stop before the final kind or practice link", async () => {
+  await signedInStats(fixtureStats());
+  await act(async () => openTab("weakness"));
+  const rules = () => screen.getAllByTestId(/^weakness-rule-/).map((rule) => rule.props.testID);
+  expect(rules()).toEqual([
+    "weakness-rule-1",
+    "weakness-rule-practice-1-findall",
+    "weakness-rule-practice-1-third",
+    ...Array.from({ length: 13 }, (_, i) => `weakness-rule-${i + 2}`),
+  ]);
+
+  await screen.unmount();
+  const types = emptyTypeStats();
+  Object.assign(types[1], { opportunities: 40 });
+  const weakness = weaknessProfile(types);
+  expect(weakness.practice).toEqual([1]);
+  await signedInStats({ ...emptyStats, weakness });
+  await act(async () => openTab("weakness"));
+  expect(screen.getByTestId("practice-1-third")).toBeTruthy();
+  expect(rules()).toEqual(["weakness-rule-1", "weakness-rule-practice-1-findall"]);
+});
+
+test("weakness bars reach both rate endpoints while ticks overhang their tracks", async () => {
+  const types = emptyTypeStats();
+  Object.assign(types[1], { opportunities: 1 });
+  Object.assign(types[2], { opportunities: 1, takes: 1 });
+  await signedInStats({ ...emptyStats, weakness: weaknessProfile(types) });
+  await act(async () => openTab("weakness"));
+  for (const [mask, width] of [
+    [1, "0%"],
+    [2, "100%"],
+  ] as const) {
+    const bar = screen.getByTestId(`weakness-bar-${mask}`);
+    const tick = screen.getByTestId(`weakness-tick-${mask}`);
+    expect(bar).toHaveStyle({ width, height: "100%" });
+    expect(bar.parent).toHaveStyle({ height: 10, borderRadius: 3, overflow: "hidden" });
+    expect(tick).toHaveStyle({
+      position: "absolute",
+      top: -4,
+      width: 2,
+      height: 18,
+      marginLeft: -1,
+    });
+    expect(tick.parent).toBe(bar.parent!.parent);
+    expect(tick.parent).not.toHaveStyle({ overflow: "hidden" });
+  }
+});
+
+test("weakness chart keeps its spacing, typography and inks at text scale two", async () => {
+  const types = emptyTypeStats();
+  Object.assign(types[1], { opportunities: 5, takes: 1 });
+  Object.assign(types[2], { opportunities: 5, takes: 1 });
+  await signedInStats({ ...emptyStats, weakness: weaknessProfile(types) });
+  await act(async () => openTab("weakness"));
+  const row = within(screen.getByTestId("weakness-1"));
+  expect(row.getByText("20%")).toHaveStyle({ width: 92, textAlign: "right" });
+  expect(screen.getByTestId("weakness-rule-1")).toHaveStyle({ backgroundColor: LIGHT.separator });
+  expect(row.getAllByTestId(/^weakness-card-1-/)[0].parent).toHaveStyle({
+    alignSelf: "flex-start",
+    backgroundColor: LIGHT.groupedBackground,
+    padding: 4,
+    gap: 2,
+    borderRadius: 6,
+  });
+  const legend = screen.getByText("Your overall rate, 20%");
+  expect(legend.parent).toHaveStyle({ paddingTop: 12 });
+  expect(legend.parent!.children[0]).toHaveStyle({ width: 2, height: 24, marginTop: 6 });
+  expect(row.getByText("Only 5 chances")).toHaveStyle({
+    fontSize: 13,
+    color: LIGHT.secondaryLabel,
+  });
+  expect(row.getByText("Only fill differs")).toHaveStyle({ fontSize: 17, color: LIGHT.label });
+  expect(within(screen.getByTestId("weakness-numbers")).getByText("Show numbers")).toHaveStyle({
+    color: accentsFor(getSettings().theme, false).text[DRILL_INK],
+  });
 });
 
 test("a window starts on a local calendar day, today included", () => {

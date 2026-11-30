@@ -1,5 +1,5 @@
 import { fireEvent, render, renderHook, screen } from "@testing-library/react-native";
-import { Switch, useColorScheme } from "react-native";
+import { StyleSheet, Switch, useColorScheme } from "react-native";
 import { Button, DARK, LIGHT, ListRow, ListSection, useColors } from "../ui";
 
 jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
@@ -53,6 +53,40 @@ test("ListRow renders its title and value, forwards props, and fires onPress", a
   expect(screen.getByRole("switch", { name: "Sounds" })).toBeChecked();
   await fireEvent.press(screen.getByRole("button", { name: "Choose appearance" }));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test("ListSection wraps its header accessory without growing the title and keeps plain headers unwrapped", async () => {
+  await render(
+    <ListSection
+      header="Each kind of set"
+      headerAccessory={
+        <Button title="Show numbers" size="small" testID="numbers" onPress={jest.fn()} />
+      }
+    >
+      <ListRow title="Only fill differs" testID="kind" />
+    </ListSection>,
+  );
+  const header = screen.getByText("Each kind of set");
+  expect(header.parent).toHaveStyle({
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginHorizontal: 2,
+  });
+  expect(screen.getByTestId("numbers").parent).toBe(header.parent);
+  expect(header).toHaveStyle({ flexShrink: 1, marginStart: 14 });
+  expect(StyleSheet.flatten(header.props.style).flexGrow).toBeUndefined();
+  expect(StyleSheet.flatten(header.props.style).flex).toBeUndefined();
+
+  await screen.rerender(
+    <ListSection header="Each kind of set">
+      <ListRow title="Only fill differs" testID="kind" />
+    </ListSection>,
+  );
+  const plainHeader = screen.getByText("Each kind of set");
+  expect(plainHeader).toHaveStyle({ marginHorizontal: 16 });
+  expect(plainHeader.parent).toBe(screen.getByTestId("kind").parent!.parent);
 });
 
 test.each([
