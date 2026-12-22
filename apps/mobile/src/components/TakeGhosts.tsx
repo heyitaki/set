@@ -23,7 +23,7 @@ export type TakeSnapshot = {
   own: boolean;
   label?: string;
   slots: (Rect & { id: number })[];
-  /** Slots a newer take's ghost landed on: they drop out for good, so two ghosts never share a spot. */
+  /** Slots replaced by a newer take or by feedback on the same card. They stay gone. */
   covered: number[];
   /** Slots whose ghost has faded out. */
   left: number[];

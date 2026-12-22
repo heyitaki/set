@@ -71,6 +71,7 @@ const BoardCard = memo(function BoardCard({
   entering,
   hidden,
   miss,
+  reveal,
   onPressIn,
   ...card
 }: {
@@ -79,6 +80,7 @@ const BoardCard = memo(function BoardCard({
   hidden: boolean;
   id: number;
   miss: number;
+  reveal: boolean;
   onPressIn?: (id: number) => boolean | void;
   selected: boolean;
   contacts: BoardContacts;
@@ -88,7 +90,7 @@ const BoardCard = memo(function BoardCard({
   return (
     <Card
       {...card}
-      motion={{ entering, hidden, miss }}
+      motion={{ entering, hidden, miss, reveal }}
       onPressIn={onPressIn && (() => onPressIn(card.id))}
     />
   );
@@ -194,18 +196,33 @@ export function Board({
         }
       : null;
 
-  // A new take's ghost replaces any older one it lands on.
-  const coverOlder = (take: TakeSnapshot): TakeSnapshot => {
+  // A found card stays in play. Its next selection or miss replaces its own ghost,
+  // just as a new take replaces any older ghost it lands on.
+  const fixed = !!lastTake && lastTake.cards.every((id) => cards.includes(id));
+  const responding = (id: number) => selected.includes(id) || !!miss?.cards.includes(id);
+  const cover = (take: TakeSnapshot): TakeSnapshot => {
     const ids = take.slots
-      .filter((slot) => pending?.slots.some((s) => meets(ghostReach(slot), ghostReach(s))))
+      .filter(
+        (slot) =>
+          !take.covered.includes(slot.id) &&
+          ((cards.includes(slot.id) && responding(slot.id)) ||
+            (take !== pending &&
+              pending?.slots.some((s) => meets(ghostReach(slot), ghostReach(s))))),
+      )
       .map((slot) => slot.id);
     return ids.length ? { ...take, covered: [...take.covered, ...ids] } : take;
   };
-  // The pending take is drawn in this commit too, so no frame shows its spot empty.
-  const takes = pending ? [...ghosts.map(coverOlder), pending] : ghosts;
+  const updateTakes = (active: TakeSnapshot[]) => {
+    const next = active.map(cover);
+    if (pending) next.push(cover(pending));
+    return next;
+  };
+
+  // Draw the change in this commit and keep it when the card is deselected.
+  const takes = updateTakes(ghosts);
 
   useLayoutEffect(() => {
-    if (pending) setGhosts((active) => [...active.map(coverOlder), pending]);
+    if (takes.some((take, i) => take !== ghosts[i])) setGhosts(updateTakes);
 
     // A take can shift the whole grid. Keep displaced targets through the native mount.
     if (cards !== prev.cards) {
@@ -218,12 +235,16 @@ export function Board({
   });
 
   useEffect(() => {
-    if (!lastMiss || lastMiss.n === seenMiss.current) return;
-    seenMiss.current = lastMiss.n;
+    if (lastMiss?.n === seenMiss.current) return;
+    seenMiss.current = lastMiss?.n;
     setMiss(lastMiss);
+  }, [lastMiss]);
+
+  useEffect(() => {
+    if (!miss) return;
     const timer = setTimeout(() => setMiss(null), reduce ? 120 : 260);
     return () => clearTimeout(timer);
-  }, [lastMiss, reduce]);
+  }, [miss, reduce]);
 
   useEffect(() => {
     const remaining = (lockoutUntil ?? 0) - performance.now();
@@ -298,6 +319,7 @@ export function Board({
             id={id}
             entering={dealt.has(id)}
             hidden={hidden.has(id)}
+            reveal={fixed && responding(id)}
             miss={miss?.cards.includes(id) ? miss.n : 0}
             theme={theme}
             width={cardW}

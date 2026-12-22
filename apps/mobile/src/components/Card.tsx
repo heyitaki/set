@@ -37,7 +37,7 @@ type Props = {
   /** Card width in points; height is `width * CARD_RATIO` (portrait). */
   width: number;
   selected?: boolean;
-  motion?: Pick<ComponentProps<typeof CardMotion>, "entering" | "hidden" | "miss">;
+  motion?: Pick<ComponentProps<typeof CardMotion>, "entering" | "hidden" | "miss" | "reveal">;
   /** Fires on touch-down; returns false when the game ignored the tap. */
   onPressIn?: () => boolean | void;
   /** Defaults to `card-<id>`, which e2e flows tap; set it for display-only copies. */

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, {
   Easing,
@@ -11,10 +11,12 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 type Props = {
   children: ReactNode;
   miss?: number;
+  reveal?: boolean;
   /** A shorter shake (`BRIEF_MISS_MS`), for a drill miss the next round waits on. */
   briefMiss?: boolean;
   entering?: boolean;
@@ -50,17 +52,44 @@ const dealIn = (delay: number) =>
 const fadeIn = (delay: number) =>
   FadeIn.duration(120).delay(delay).reduceMotion(ReduceMotion.Never);
 
-export function CardMotion({
-  children,
-  miss = 0,
-  briefMiss = false,
-  entering = true,
-  delay = 0,
-  hidden = false,
-}: Props) {
+export function CardMotion({ entering = true, delay = 0, hidden = false, reveal, ...face }: Props) {
   const reduce = useReducedMotion();
   // Reanimated reads `entering` only at mount.
   const [enter] = useState(() => (entering ? (reduce ? fadeIn : dealIn)(delay) : undefined));
+
+  // Reset only an interrupted fade. A late completion belongs to its own hold.
+  const hold = useRef({ key: 0, pending: hidden });
+  const current = hold.current;
+  const interrupt = !hidden && reveal && current.pending;
+  const key = current.key + (interrupt ? 1 : 0);
+  useLayoutEffect(() => {
+    if (hidden || interrupt) hold.current = { key, pending: hidden };
+  }, [hidden, interrupt, key]);
+  const shown = useCallback(() => {
+    current.pending = false;
+  }, [current]);
+
+  // The flip needs its own non-flattened parent or iOS clips the right half of the board.
+  return (
+    <View collapsable={false} style={hidden ? { opacity: 0 } : undefined}>
+      <Animated.View entering={enter}>
+        <FaceMotion key={key} {...face} hidden={hidden} reduce={reduce} onShown={shown} />
+      </Animated.View>
+    </View>
+  );
+}
+
+function FaceMotion({
+  children,
+  miss = 0,
+  briefMiss = false,
+  hidden = false,
+  reduce,
+  onShown,
+}: Pick<Props, "children" | "miss" | "briefMiss" | "hidden"> & {
+  reduce: boolean;
+  onShown: () => void;
+}) {
   const shake = useSharedValue(0);
   // A card mounted under a take's ghost starts hidden, so it never shows for a frame.
   const opacity = useSharedValue(hidden ? 0 : 1);
@@ -80,28 +109,19 @@ export function CardMotion({
     }
   }, [miss, flash, reduce, shake]);
 
-  // Keyed on `hidden` alone: a later Reduce Motion change must not replay the fade.
-  // Shared-value writes reach the UI thread after commit. The plain style hides in the commit's
-  // own frame; the shared value carries the fade-in.
+  // The plain style hides the card in the commit itself. The shared value carries the fade-in.
   useLayoutEffect(() => {
     if (hidden) opacity.value = 0;
     else if (wasHidden.current)
-      opacity.value = withTiming(1, { duration: 120, reduceMotion: ReduceMotion.Never });
+      opacity.value = withTiming(1, { duration: 120, reduceMotion: ReduceMotion.Never }, (done) => {
+        if (done) scheduleOnRN(onShown);
+      });
     wasHidden.current = hidden;
-  }, [hidden, opacity]);
+  }, [hidden, opacity, onShown]);
   const style = useAnimatedStyle(() => ({
     opacity: opacity.value * flash.value,
     transform: [{ translateX: shake.value }],
   }));
 
-  return (
-    // The flip needs a view of its own inside one that is never flattened away. Without it, iOS drew
-    // only the left half of each flipping card and nothing right of the rightmost card's axis
-    // (buttons, the HUD) until the flip ended, and for the whole of a delayed deal.
-    <View collapsable={false} style={hidden ? { opacity: 0 } : undefined}>
-      <Animated.View entering={enter}>
-        <Animated.View style={style}>{children}</Animated.View>
-      </Animated.View>
-    </View>
-  );
+  return <Animated.View style={style}>{children}</Animated.View>;
 }
