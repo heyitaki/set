@@ -23,8 +23,10 @@ export type BoardContacts = {
     t: number;
     x: number;
     y: number;
-    finger: NativeTouchEvent["identifier"];
+    finger: NativeTouchEvent["identifier"] | null;
+    target: NativeTouchEvent["target"];
     moved: boolean;
+    transferred: boolean;
   }[];
   moving: Set<number>;
 };
@@ -80,24 +82,46 @@ export function Card({
       const fingers = changed?.length ? changed : [event];
       const t = fingers[0].timestamp;
 
-      let repeated = t - lastPress.current < REPRESS_MS;
       if (contacts) {
+        let fresh = false;
         contacts.recent = contacts.recent.filter((p) => t - p.t < REPRESS_MS);
-        for (const { identifier: finger, pageX: x, pageY: y } of fingers) {
-          // A different finger still down on a neighbouring card is never a repeat.
-          for (const p of contacts.recent) {
-            if (!p.moved || p.id === id) continue;
-            if (p.finger !== finger && event.touches?.some((f) => f.identifier === p.finger))
-              continue;
-            if (Math.hypot(x - p.x, y - p.y) <= CARD_GAP / 2) repeated = true;
-          }
+
+        // iOS can reuse a lifted finger's identifier in the very next group of starts.
+        for (const p of contacts.recent) {
+          if (event.changedTouches?.some((f) => f.identifier === p.finger && f.timestamp !== p.t))
+            p.finger = null;
+        }
+        for (const { identifier: finger, target, timestamp, pageX: x, pageY: y } of fingers) {
+          const transferred = contacts.recent.some((p) => {
+            if (!p.transferred && (!p.moved || p.id === id)) return false;
+            if (
+              p.finger !== finger &&
+              event.touches?.some((f) => f.identifier === p.finger && f.target === p.target)
+            )
+              return false;
+            return Math.hypot(x - p.x, y - p.y) <= CARD_GAP / 2;
+          });
+          if (!transferred) fresh = true;
 
           // Even an ignored press can flicker onto a replacement after the board changes.
-          contacts.recent.push({ id, t, x, y, finger, moved: contacts.moving.has(id) });
+          contacts.recent.push({
+            id,
+            t: timestamp,
+            x,
+            y,
+            finger,
+            target,
+            moved: contacts.moving.has(id),
+            transferred,
+          });
         }
+
+        // A returning contact guards its point, not the rest of the new card.
+        if (!fresh) return;
       }
 
       // Flicker extends the window. A rejected press must still allow an immediate retry.
+      const repeated = t - lastPress.current < REPRESS_MS;
       if (activate && (repeated || activate() !== false)) lastPress.current = t;
     });
   const label = `${n + 1} ${FILL_NAMES[f]} ${theme.names[c].toLowerCase()} ${CLASSIC_SHAPE_NAMES[s]}${n ? "s" : ""}`;
