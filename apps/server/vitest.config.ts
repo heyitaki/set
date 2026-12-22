@@ -17,6 +17,8 @@ export default defineConfig(async () => {
             DOMAIN: "set.example",
             FIREBASE_PROJECT_ID: "demo-set",
             EXPO_PUSH_URL: "https://expo.test/push",
+            // Empty turns Sentry off, so tests never report to production.
+            SENTRY_DSN: "",
             TEST_MIGRATIONS: migrations,
           },
         },
