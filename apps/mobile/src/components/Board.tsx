@@ -12,8 +12,7 @@ import Animated, {
 import { useSettings } from "../settings";
 import { type Theme, themeById } from "../themes";
 import { space } from "../ui";
-import { CARD_GAP, CARD_RATIO, Card } from "./Card";
-import { CardMotion } from "./CardMotion";
+import { type BoardContacts, CARD_GAP, CARD_RATIO, Card } from "./Card";
 import { BoardWidthContext } from "./GameSurface";
 import { LockoutOverlay } from "./LockoutOverlay";
 import { type Rect, type Take, type TakeSnapshot, TakeGhosts, ghostReach } from "./TakeGhosts";
@@ -75,24 +74,29 @@ const BoardCard = memo(function BoardCard({
   onPressIn,
   ...card
 }: {
+  disabled?: boolean;
   entering: boolean;
   hidden: boolean;
   id: number;
   miss: number;
   onPressIn?: (id: number) => boolean | void;
   selected: boolean;
+  contacts: BoardContacts;
   theme: Theme;
   width: number;
 }) {
   return (
-    <CardMotion entering={entering} miss={miss} hidden={hidden}>
-      <Card {...card} onPressIn={onPressIn && (() => onPressIn(card.id))} />
-    </CardMotion>
+    <Card
+      {...card}
+      motion={{ entering, hidden, miss }}
+      onPressIn={onPressIn && (() => onPressIn(card.id))}
+    />
   );
 });
 
 type Props = {
   cards: number[];
+  disabled?: boolean;
   /** `performance.now()` timestamp when the wrong-claim lockout ends, independent of animation. */
   lockoutUntil?: number;
   selected?: number[];
@@ -106,6 +110,7 @@ type Props = {
 
 export function Board({
   cards,
+  disabled,
   lockoutUntil,
   selected = [],
   onPressIn,
@@ -147,6 +152,8 @@ export function Board({
   // Only the first deal flips in; cards that replace a take or fill out the board appear without a
   // flip (and wait out any ghost over them, see `hidden`).
   const [dealt] = useState(() => new Set(cards));
+
+  const [contacts] = useState<BoardContacts>(() => ({ recent: [], moving: new Set() }));
   const lockout = useRef({ until: lockoutUntil, missN: lastMiss?.n, delay: 0 });
   const lockoutDelay = reduce
     ? 0
@@ -199,6 +206,14 @@ export function Board({
 
   useLayoutEffect(() => {
     if (pending) setGhosts((active) => [...active.map(coverOlder), pending]);
+
+    // A take can shift the whole grid. Keep displaced targets through the native mount.
+    if (cards !== prev.cards) {
+      prev.cards.forEach((id, index) => {
+        if (cards.length !== prev.cards.length || cards[index] !== id) contacts.moving.add(id);
+      });
+      for (const p of contacts.recent) if (contacts.moving.has(p.id)) p.moved = true;
+    } else if (!takes.length) contacts.moving.clear();
     previous.current = { cards, cols, cardW, area, n: lastTake?.n };
   });
 
@@ -279,6 +294,7 @@ export function Board({
         {cards.map((id) => (
           <BoardCard
             key={id}
+            disabled={disabled}
             id={id}
             entering={dealt.has(id)}
             hidden={hidden.has(id)}
@@ -286,6 +302,7 @@ export function Board({
             theme={theme}
             width={cardW}
             selected={selected.includes(id)}
+            contacts={contacts}
             onPressIn={onPressIn && press}
           />
         ))}

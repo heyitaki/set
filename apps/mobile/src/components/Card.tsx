@@ -1,9 +1,10 @@
 import { attrsOf } from "@set/core";
-import { useId, useRef } from "react";
-import { type GestureResponderEvent, StyleSheet, View } from "react-native";
+import { type ComponentProps, useId, useRef } from "react";
+import { type GestureResponderEvent, type NativeTouchEvent, StyleSheet, View } from "react-native";
 import Svg, { Defs, G, Mask, Path } from "react-native-svg";
 import type { Theme } from "../themes";
 import { CLASSIC_SHAPE_NAMES } from "../themes/shapes";
+import { CardMotion } from "./CardMotion";
 
 export const CARD_RATIO = 1.55;
 const FILL_NAMES = ["solid", "striped", "empty"];
@@ -16,12 +17,27 @@ export const CARD_GAP = 10;
  */
 export const REPRESS_MS = 80;
 
+export type BoardContacts = {
+  recent: {
+    id: number;
+    t: number;
+    x: number;
+    y: number;
+    finger: NativeTouchEvent["identifier"];
+    moved: boolean;
+  }[];
+  moving: Set<number>;
+};
+
 type Props = {
+  disabled?: boolean;
+  contacts?: BoardContacts;
   id: number;
   theme: Theme;
   /** Card width in points; height is `width * CARD_RATIO` (portrait). */
   width: number;
   selected?: boolean;
+  motion?: Pick<ComponentProps<typeof CardMotion>, "entering" | "hidden" | "miss">;
   /** Fires on touch-down; returns false when the game ignored the tap. */
   onPressIn?: () => boolean | void;
   /** Defaults to `card-<id>`, which e2e flows tap; set it for display-only copies. */
@@ -29,7 +45,17 @@ type Props = {
 };
 
 /** One card drawn from theme data, mirroring card-themes.html's cardSVG(). */
-export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
+export function Card({
+  id,
+  theme,
+  width,
+  selected,
+  motion,
+  onPressIn,
+  testID,
+  disabled,
+  contacts,
+}: Props) {
   const [n, s, c, f] = attrsOf(id);
   const col = theme.colors[c];
   const shape = theme.shapes[s];
@@ -42,35 +68,57 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
   const pid = `stripe${useId()}`;
   const stripes = f === 1 ? stripeLines(st, vbW, vbH) : "";
   const lastPress = useRef(-Infinity);
+  const activate = disabled ? undefined : onPressIn;
   const touchStart =
     onPressIn &&
     ((e: GestureResponderEvent) => {
-      const t = e.nativeEvent.timestamp;
-      // A contact that keeps flickering stays inside the window until it settles.
-      if (t - lastPress.current < REPRESS_MS) {
-        lastPress.current = t;
-        return;
+      // Fabric copies the first changed finger onto every event, even for a different card.
+      const event: NativeTouchEvent & { targetTouches?: NativeTouchEvent[] } = e.nativeEvent;
+      const changed = event.changedTouches?.filter((touch) =>
+        event.targetTouches?.some((target) => target.identifier === touch.identifier),
+      );
+      const fingers = changed?.length ? changed : [event];
+      const t = fingers[0].timestamp;
+
+      let repeated = t - lastPress.current < REPRESS_MS;
+      if (contacts) {
+        contacts.recent = contacts.recent.filter((p) => t - p.t < REPRESS_MS);
+        for (const { identifier: finger, pageX: x, pageY: y } of fingers) {
+          // A different finger still down on a neighbouring card is never a repeat.
+          for (const p of contacts.recent) {
+            if (!p.moved || p.id === id) continue;
+            if (p.finger !== finger && event.touches?.some((f) => f.identifier === p.finger))
+              continue;
+            if (Math.hypot(x - p.x, y - p.y) <= CARD_GAP / 2) repeated = true;
+          }
+
+          // Even an ignored press can flicker onto a replacement after the board changes.
+          contacts.recent.push({ id, t, x, y, finger, moved: contacts.moving.has(id) });
+        }
       }
-      // Only an accepted press opens the window: a retry after an ignored tap must count.
-      if (onPressIn() !== false) lastPress.current = t;
+
+      // Flicker extends the window. A rejected press must still allow an immediate retry.
+      if (activate && (repeated || activate() !== false)) lastPress.current = t;
     });
   const label = `${n + 1} ${FILL_NAMES[f]} ${theme.names[c].toLowerCase()} ${CLASSIC_SHAPE_NAMES[s]}${n ? "s" : ""}`;
 
-  return (
-    // A raw touch start rather than a Pressable: React Native's JS responder system serves one
-    // touch at a time, so a second finger landing on another card while the first is still down
-    // never reached that card's onPressIn. Every new touch gets its own touchstart, also when
-    // several fingers land in one frame: React Native dispatches that event to each touched card.
-    // The hit area reaches into the gap, so a finger between two cards still lands on one.
+  // Raw starts reach each touched card even when several fingers land in one frame.
+  const target = {
+    testID: testID ?? `card-${id}`,
+    accessibilityRole: "button" as const,
+    accessibilityLabel: label,
+    accessible: true,
+    accessibilityState: { selected: !!selected, disabled: !activate },
+    hitSlop: CARD_GAP / 2,
+    onTouchStart: touchStart,
+    onAccessibilityTap: activate,
+  };
+
+  // iOS skips transparent views and their children. Keep the board button outside the fade.
+  const interactiveBoardCard = motion && onPressIn;
+  const face = (
     <View
-      testID={testID ?? `card-${id}`}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessible
-      accessibilityState={{ selected: !!selected, disabled: !onPressIn }}
-      hitSlop={CARD_GAP / 2}
-      onTouchStart={touchStart}
-      onAccessibilityTap={onPressIn}
+      {...(!interactiveBoardCard && target)}
       style={[
         styles.card,
         {
@@ -130,6 +178,12 @@ export function Card({ id, theme, width, selected, onPressIn, testID }: Props) {
           </G>
         </Svg>
       ))}
+    </View>
+  );
+  if (!motion) return face;
+  return (
+    <View {...(interactiveBoardCard && target)}>
+      <CardMotion {...motion}>{face}</CardMotion>
     </View>
   );
 }

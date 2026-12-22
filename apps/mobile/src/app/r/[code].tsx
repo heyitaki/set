@@ -304,7 +304,8 @@ function Game({ room, uid }: { room: RoomApi; uid: string }) {
         lastMiss={room.lastMiss}
         uid={uid}
         takeLabel={room.seats.find((s) => s.uid === room.lastTake?.by)?.username}
-        onPressIn={room.reconnecting ? undefined : room.tap}
+        disabled={room.reconnecting}
+        onPressIn={room.tap}
       />
     </GameSurface>
   );
