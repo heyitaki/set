@@ -236,8 +236,26 @@ export function clearGames(snapshot: ReturnType<typeof gameIds>): void {
   changed();
 }
 
-/** Drops every row queued for `uid`, whose server account was deleted (req 30). */
+type DailyRows = Map<string, RankedResult | null>;
+const rowsByUid = new Map<string, DailyRows>();
+
+/**
+ * `uid`'s own Daily leaderboard row per seed (null: none) as the server last sent it. In memory,
+ * outside the Daily screen, so a failed request after reopening the screen or switching accounts
+ * cannot bring Play back.
+ */
+export function serverRows(uid: string): DailyRows {
+  let rows = rowsByUid.get(uid);
+  if (!rows) {
+    rows = new Map();
+    rowsByUid.set(uid, rows);
+  }
+  return rows;
+}
+
+/** Drops `uid`'s queued games and `serverRows`: its server account was deleted (req 30). */
 export function dropQueued(uid: string): void {
+  rowsByUid.delete(uid);
   const d = getDb();
   d.runSync("DELETE FROM sync_queue WHERE uid = ?", uid);
   deleteCleared(d);

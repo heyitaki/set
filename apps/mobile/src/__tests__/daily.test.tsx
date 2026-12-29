@@ -10,7 +10,7 @@ import DailyScreen from "../app/daily";
 import ResultsScreen from "../app/results/[id]";
 import SoloScreen from "../app/solo/[mode]";
 import { formatTime } from "../dates";
-import { clearGames, gameIds, saveResult, type LocalResult } from "../db";
+import { clearGames, dropQueued, gameIds, saveResult, type LocalResult } from "../db";
 import { formatScore } from "../modes";
 
 let mockParams: Record<string, string> = {};
@@ -76,6 +76,8 @@ function serve(board: (url: string) => Promise<Response>) {
 
 const mine = (r: object) => ({ ...r, uid: "me", username: "me" });
 const me = { durationMs: 71_000, meanMs: null, misses: 0, rank: 1, receivedAt: 1, score: 71_000 };
+const done = async () => Response.json({ entries: [mine(me)], me: mine(me) });
+const fail = async () => Response.json({ error: "offline" }, { status: 500 });
 
 test("across UTC midnight the screen moves to today on foregrounding and on Play", async () => {
   jest.useFakeTimers({ now: new Date("2026-11-23T23:59:00Z") });
@@ -398,4 +400,122 @@ test("a cold daily link can go Home after Results replaces it", async () => {
   expect(navigation.canGoBack()).toBe(true);
   await act(() => navigation.back());
   expect(view.getPathname()).toBe("/");
+});
+
+test("switching away and back keeps a known completion through a failed request", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-11T12:00:00Z") });
+  serve(done);
+  signIn("me");
+  await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-result")).toBeTruthy());
+
+  serve(fail);
+  await act(async () => mockAuthState.setUser("other"));
+  expect(screen.queryByTestId("daily-result")).toBeNull();
+  expect(screen.getByTestId("daily-play")).toBeTruthy();
+
+  await act(async () => mockAuthState.setUser("me"));
+  expect(screen.getByText("Couldn't load the leaderboard")).toBeTruthy();
+  expect(screen.getByTestId("daily-result")).toHaveTextContent(formatScore("daily", me));
+  expect(screen.queryByTestId("daily-play")).toBeNull();
+});
+
+test("reopening the Daily keeps a known completion through a failed request", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-12T12:00:00Z") });
+  serve(done);
+  signIn("me");
+  const first = await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-result")).toBeTruthy());
+  await first.unmount();
+
+  // Settings, where accounts switch, is reached only by leaving the Daily.
+  serve(fail);
+  await act(async () => mockAuthState.setUser("other"));
+  const second = await render(<DailyScreen />);
+  expect(screen.queryByTestId("daily-result")).toBeNull();
+  expect(screen.getByTestId("daily-play")).toBeTruthy();
+  await second.unmount();
+
+  await act(async () => mockAuthState.setUser("me"));
+  await render(<DailyScreen />);
+  expect(screen.getByText("Couldn't load the leaderboard")).toBeTruthy();
+  expect(screen.getByTestId("daily-result")).toHaveTextContent(formatScore("daily", me));
+  expect(screen.queryByTestId("daily-play")).toBeNull();
+});
+
+test("yesterday's known completion does not mark today done when today's request fails", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-13T23:59:59.500Z") });
+  serve(done);
+  signIn("me");
+  await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-result")).toBeTruthy());
+
+  serve(fail);
+  await act(async () => jest.advanceTimersByTime(1_000));
+  expect(screen.queryByTestId("daily-result")).toBeNull();
+  expect(screen.getByTestId("daily-play")).toBeTruthy();
+});
+
+test("deleting the account forgets its known completion", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-15T12:00:00Z") });
+  serve(done);
+  signIn("me");
+  const view = await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-result")).toBeTruthy());
+  await view.unmount();
+
+  // The Firebase user can survive the deletion and sign in again.
+  dropQueued("me");
+  serve(fail);
+  await render(<DailyScreen />);
+  expect(screen.getByText("Couldn't load the leaderboard")).toBeTruthy();
+  expect(screen.queryByTestId("daily-result")).toBeNull();
+  expect(screen.getByTestId("daily-play")).toBeTruthy();
+});
+
+test("deleting another account keeps a known completion through a failed request", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-17T12:00:00Z") });
+  serve(done);
+  signIn("me");
+  await render(<DailyScreen />);
+  expect(screen.getByTestId("daily-result")).toBeTruthy();
+
+  serve(fail);
+  await act(async () => mockAuthState.setUser("other"));
+  dropQueued("other");
+  await act(async () => mockAuthState.setUser("me"));
+  expect(screen.getByText("Couldn't load the leaderboard")).toBeTruthy();
+  expect(screen.getByTestId("daily-result")).toHaveTextContent(formatScore("daily", me));
+  expect(screen.queryByTestId("daily-play")).toBeNull();
+});
+
+test("a reply from before deletion cannot restore a completion on the next sign-in", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-18T12:00:00Z") });
+  let answer!: (r: Response) => void;
+  serve(() => new Promise((resolve) => (answer = resolve)));
+  signIn("me");
+  await render(<DailyScreen />);
+
+  // Firebase can still be waiting for confirmation when the reply arrives.
+  dropQueued("me");
+  serve(fail);
+  await act(async () => answer(await done()));
+  await act(async () => mockAuthState.setUser(null));
+  await act(async () => mockAuthState.setUser("me"));
+  expect(screen.getByText("Couldn't load the leaderboard")).toBeTruthy();
+  expect(screen.queryByTestId("daily-result")).toBeNull();
+  expect(screen.getByTestId("daily-play")).toBeTruthy();
+});
+
+test("a row that only a later reply for the same refresh holds still shows", async () => {
+  jest.useFakeTimers({ now: new Date("2030-01-16T12:00:00Z") });
+  serve(async () => Response.json({ entries: [], me: null }));
+  signIn("me");
+  await render(<DailyScreen />);
+  await waitFor(() => expect(screen.getByTestId("daily-play")).toBeTruthy());
+
+  serve(done);
+  await fireEvent.press(screen.getByTestId("leaderboard-tab-friends"));
+  await waitFor(() => expect(screen.getByTestId("daily-result")).toBeTruthy());
+  expect(screen.queryByTestId("daily-play")).toBeNull();
 });

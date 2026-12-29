@@ -3,9 +3,9 @@ import { router, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
 import { useAccount } from "../account";
-import { type Board, type Entry, Leaderboard } from "../components/Leaderboard";
+import { type Board, Leaderboard } from "../components/Leaderboard";
 import { formatDate, formatTime } from "../dates";
-import { firstResult, hasPlayed } from "../db";
+import { firstResult, hasPlayed, serverRows } from "../db";
 import { formatScore, MODE_ICONS, MODE_INK, plural } from "../modes";
 import { Button, IconTile, numeric, Screen, space, typography, useAccents, useColors } from "../ui";
 
@@ -40,35 +40,29 @@ export default function DailyScreen() {
     return () => clearTimeout(t);
   }, [refresh, deadline]);
 
-  // The server's answer for the signed-in player: their own row, or null when they have none
-  // or the leaderboard failed. Only a reply for this day and account counts.
-  const [server, setServer] = useState<{
-    me: Entry | null;
-    seed: string;
-    uid: string | null;
-    at: number;
-  } | null>(null);
+  const rows = uid === null ? null : serverRows(uid);
   const at = now.getTime();
-  const onLoad = useCallback(
-    (board: Board | null) =>
-      setServer((previous) => ({
-        me:
-          board === null && previous?.seed === seed && previous.uid === uid
-            ? previous.me
-            : (board?.me ?? null),
-        seed,
-        uid,
-        at,
-      })),
-    [seed, uid, at],
+  const [answered, setAnswered] = useState<{ at: number; seed: string; rows: typeof rows } | null>(
+    null,
   );
-  const answer = server?.seed === seed && server.uid === uid ? server : null;
-  const mine = answer?.me ?? null;
+  const onLoad = useCallback(
+    (board: Board | null) => {
+      // Use the request's map so a late reply after deletion only writes to the detached map.
+      if (board) rows?.set(seed, board.me);
+
+      // A fresh object redraws the row even for another reply to the same refresh.
+      setAnswered({ at, seed, rows });
+    },
+    [at, seed, rows],
+  );
+  const mine = rows?.get(seed);
   // The server's row is the first attempt the leaderboard counts, so it wins over a local game.
   const result = mine ?? firstResult(seed, uid);
   const done = result !== null || hasPlayed(seed, uid);
   // Signed in, Play waits for the server's answer, so a daily played elsewhere stays unplayable.
-  const canPlay = !done && (account === null || answer?.at === at);
+  const canPlay =
+    !done &&
+    (account === null || (answered?.at === at && answered.seed === seed && answered.rows === rows));
   return (
     <Screen backdrop contentContainerStyle={styles.screen}>
       <Stack.Screen options={{ title: "Daily" }} />
