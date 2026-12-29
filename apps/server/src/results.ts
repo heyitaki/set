@@ -15,6 +15,11 @@ import { afterReset } from "./stats";
 const MAX_BATCH = 100;
 const MAX_EVENTS = 2000;
 const DAY_MS = 86_400_000;
+/**
+ * How far apart two clocks set over the network may read (Firebase's, D1's, this Worker's, the
+ * phone's), including the up to 1 s a sign-in time loses to whole seconds.
+ */
+const CLOCK_SLACK_MS = 5000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -101,8 +106,16 @@ function parseSubmission(x: unknown): Submission | null {
   };
 }
 
-/** One D1 batch, a single transaction: the result row plus every derived write (Data model). */
-async function storeResult(uid: string, s: Submission, env: Env): Promise<void> {
+/**
+ * One D1 batch, a single transaction: the result row plus every derived write (Data model). With
+ * `signedInAt`, an account deleted since that sign-in fails the batch with SIGN_IN_TOO_OLD.
+ */
+async function storeResult(
+  uid: string,
+  s: Submission,
+  env: Env,
+  signedInAt: number | null,
+): Promise<void> {
   const now = Date.now();
   const out = replay(s.mode, s.seed, s.events);
   const r = out.ok ? out.result : null;
@@ -130,6 +143,16 @@ async function storeResult(uid: string, s: Submission, env: Env): Promise<void> 
       now,
     ),
   ];
+  if (signedInAt !== null) {
+    // After the insert above, so a game the results_deleted_account trigger refuses, or one already
+    // stored, is still acknowledged. A row inserted with NULL deleted_at fails NOT NULL.
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO deleted_accounts (uid, deleted_at)
+         SELECT uid, NULL FROM deleted_accounts WHERE uid = ?1 AND deleted_at > ?2`,
+      ).bind(uid, signedInAt + CLOCK_SLACK_MS),
+    );
+  }
   // req 32 counts every stored result, validated or not; guest uploads feed stats too (req 27).
   const stats = out.ok ? out.result.typeStats : out.typeStats;
   // The same time GET /stats counts a result from (RESULT_COUNTS).
@@ -207,14 +230,28 @@ async function notifyBeaten(uid: string, resultId: string, challengeId: string, 
   }
 }
 
+const SIGN_IN_TOO_OLD = "NOT NULL constraint failed: deleted_accounts.deleted_at";
+
 /**
  * Batch submit for sync (reqs 16, 27). Each result is its own atomic batch and is
  * acknowledged only once it commits. Two refusals roll the batch back and are acknowledged too,
  * since a retry would fail the same way: a primary-key conflict (already stored), and
  * `account_deleted` from the results_deleted_account trigger (a game from before its account's
  * deletion).
+ *
+ * A phone with a wrong clock can date a game from before the deletion after it. So when the clock
+ * looks wrong and the player last signed in (`signedInAt`) before the deletion, a game that looks
+ * newer is neither stored nor acknowledged: it may be a real new one, so the phone keeps it and it
+ * stores once they sign in again. Known limits: a wrong start time that has already passed when the
+ * game is sent looks right; a game that waited past its Daily's window gets no leaderboard entry,
+ * and one that waited through a stats reset can count after it.
  */
-export async function submitResults(uid: string, body: unknown, env: Env): Promise<Response> {
+export async function submitResults(
+  uid: string,
+  body: unknown,
+  env: Env,
+  signedInAt: number | null,
+): Promise<Response> {
   const { results: list, sentAt } = (body ?? {}) as { results?: unknown; sentAt?: unknown };
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_BATCH) {
     return Response.json({ error: "results_invalid" }, { status: 400 });
@@ -226,22 +263,23 @@ export async function submitResults(uid: string, body: unknown, env: Env): Promi
   // Delivery delay only increases now minus sentAt, so correct only a phone clock ahead of the
   // server. A phone clock running behind stays uncorrected.
   // Known limit: an ahead clock is corrected up to the delivery delay late.
-  const skew =
-    typeof sentAt === "number" && Number.isSafeInteger(sentAt)
-      ? Math.min(Date.now() - sentAt, 0)
-      : 0;
+  const phoneNow = typeof sentAt === "number" && Number.isSafeInteger(sentAt) ? sentAt : null;
+  const skew = phoneNow === null ? 0 : Math.min(Date.now() - phoneNow, 0);
   const acked: string[] = [];
   for (const s of subs as Submission[]) {
+    // Delivery delay can hide a phone clock that is ahead, never make a correct one look ahead.
+    const wrongClock = phoneNow === null || skew < -CLOCK_SLACK_MS || s.startedAt > phoneNow;
     s.startedAt += skew;
     try {
-      await storeResult(uid, s, env);
+      await storeResult(uid, s, env, wrongClock ? signedInAt : null);
       acked.push(s.id);
     } catch (e) {
       const msg = String(e);
       if (msg.includes("UNIQUE constraint failed: results.id") || msg.includes("account_deleted"))
         acked.push(s.id);
-      // Anything else stays unacknowledged, and the client retries it.
-      else console.error("result store failed", s.id, e);
+      // Anything else stays unacknowledged, and the client retries it. A sign-in too old is
+      // expected, so it is not logged.
+      else if (!msg.includes(SIGN_IN_TOO_OLD)) console.error("result store failed", s.id, e);
     }
   }
   return Response.json({ acked });

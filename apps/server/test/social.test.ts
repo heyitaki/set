@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import worker from "../src/index";
 import type { PushData } from "../src/push";
 import { api, changingLog, findAllLog, result, submit } from "./play";
+import { authHeader } from "./tokens";
 
 const rows = (sql: string, ...binds: unknown[]) =>
   env.DB.prepare(sql)
@@ -425,5 +426,148 @@ describe("account deletion", () => {
     // Its response was lost, so the device sends it again.
     expect(await (await submit("erased", r)).json()).toEqual({ acked: [r.id] });
     expect(await rows("SELECT 1 FROM results WHERE uid = 'erased'")).toEqual([]);
+  });
+
+  describe("an upload that looks newer than the deletion", () => {
+    const HOUR = 3_600_000;
+    const plain = (startedAt: number) => {
+      const fa = newSeed("findall");
+      return result(fa, findAllLog(fa), { localDate: today(), startedAt });
+    };
+    const stored = async (uid: string) =>
+      (await rows("SELECT id FROM results WHERE uid = ? ORDER BY rowid", uid)).map((r) => r.id);
+    /** Uploads from a sign-in at `signedIn` (epoch ms, null: a token without one); returns the acked ids. */
+    const upload = async (
+      uid: string,
+      signedIn: number | null,
+      sentAt: number | undefined,
+      ...results: unknown[]
+    ) => {
+      const auth_time = signedIn === null ? undefined : Math.floor(signedIn / 1000);
+      const res = await exports.default.fetch("http://x/results", {
+        method: "POST",
+        headers: authHeader(uid, { auth_time }),
+        body: JSON.stringify({ results, sentAt }),
+      });
+      return ((await res.json()) as { acked: string[] }).acked;
+    };
+    /** Deletes `uid`'s account `ago` ms ago and returns when. */
+    const deleteMe = async (uid: string, ago = 0) => {
+      await api(uid, "/me", "DELETE");
+      await rows("UPDATE deleted_accounts SET deleted_at = deleted_at - ? WHERE uid = ?", ago, uid);
+      const [{ deleted_at }] = await rows("SELECT * FROM deleted_accounts WHERE uid = ?", uid);
+      await new Promise((r) => setTimeout(r, 5));
+      return deleted_at as number;
+    };
+
+    // Each game started 40 s before the deletion, which was 60 s ago. `now` is the server's clock.
+    it.each([
+      [
+        "a clock corrected before the upload",
+        (now: number) => [now - 100_000 + 2 * HOUR, now],
+        false,
+      ],
+      [
+        "an app that does not send its clock",
+        (now: number) => [now - 100_000 + 2 * HOUR, undefined],
+        false,
+      ],
+      [
+        "a clock ahead and a slow upload",
+        (now: number) => [now - 100_000 + 2 * HOUR, now - 70_000 + 2 * HOUR],
+        false,
+      ],
+      [
+        "a clock ahead and a quick upload",
+        (now: number) => [now - 100_000 + 2 * HOUR, now + 2 * HOUR],
+        true,
+      ],
+      ["a correct clock", (now: number) => [now - 100_000, now], true],
+    ] as const)("keeps an erased game out: %s", async (name, times, acked) => {
+      const uid = `erased-${name}`;
+      const deletedAt = await deleteMe(uid, 60_000);
+      const [startedAt, sentAt] = times(Date.now());
+      const game = plain(startedAt!);
+      const error = vi.spyOn(console, "error");
+
+      // Unacknowledged, the phone keeps it: from the times alone it could be a new game.
+      expect(await upload(uid, deletedAt - HOUR, sentAt, game)).toEqual(acked ? [game.id] : []);
+      expect(error).not.toHaveBeenCalled();
+      expect(await userRows(uid)).toEqual(noRows);
+    });
+
+    it.each([
+      ["in the same second", 0],
+      ["on a clock 3 s behind the database's", -3000],
+      ["later", 60_000],
+      ["at a time the token does not say", null],
+    ])("stores new games, whatever the phone's clock, after a sign-in %s", async (name, after) => {
+      const uid = `again-${name}`;
+      const deletedAt = await deleteMe(uid);
+      const signedIn = after === null ? null : deletedAt + after;
+      const now = Date.now();
+      const games = [now, now + 2 * HOUR, now + 2 * HOUR, now + 2 * HOUR].map(plain);
+      const sentAt = [now, now, undefined, now + 2 * HOUR];
+      for (const [i, g] of games.entries())
+        expect(await upload(uid, signedIn, sentAt[i], g)).toEqual([g.id]);
+      expect(await stored(uid)).toEqual(games.map((g) => g.id));
+    });
+
+    it("stores new games at once from an old sign-in on a phone with a correct clock", async () => {
+      // The phone that deleted the account can stay signed in: its confirm step was never
+      // finished, or the reply to DELETE /me was lost.
+      const deletedAt = await deleteMe("half");
+      const now = Date.now();
+      const [exact, near, far] = [plain(now), plain(now + 3000), plain(now + 10_000)];
+      expect(await upload("half", deletedAt - HOUR, now, exact)).toEqual([exact.id]);
+      // An ordinary clock difference is not a wrong clock.
+      expect(await upload("half", deletedAt - HOUR, now + 3000, near)).toEqual([near.id]);
+      expect(await upload("half", deletedAt - HOUR, now + 10_000, far)).toEqual([]);
+      expect(await stored("half")).toEqual([exact.id, near.id]);
+    });
+
+    it("a waiting game holds up no other, and stores after the next sign-in", async () => {
+      const deletedAt = await deleteMe("mixed", 60_000);
+      const old = deletedAt - HOUR;
+      const now = Date.now();
+      const waiting = plain(now + 2 * HOUR);
+      const [before, first, second] = [plain(deletedAt - 1), plain(now - 20_000), plain(now)];
+      expect(await upload("mixed", old, now, waiting, before, first)).toEqual([
+        before.id,
+        first.id,
+      ]);
+      expect(await upload("mixed", old, now, waiting, second)).toEqual([second.id]);
+      expect(await stored("mixed")).toEqual([first.id, second.id]);
+      // An app that sends no clock: all its new games wait, and those from before are dropped.
+      expect(await upload("mixed", old, undefined, waiting, before)).toEqual([before.id]);
+      expect(await upload("mixed", now, undefined, waiting)).toEqual([waiting.id]);
+      expect(await stored("mixed")).toEqual([first.id, second.id, waiting.id]);
+    });
+
+    it("an account never deleted stores every game, whatever its sign-in and clock", async () => {
+      await deleteMe("someone-else");
+      const now = Date.now();
+      const games = [now, now + 2 * HOUR, now + 2 * HOUR].map(plain);
+      const sentAt = [now + 2 * HOUR, now, undefined];
+      for (const [i, g] of games.entries())
+        expect(await upload("kept", 0, sentAt[i], g)).toEqual([g.id]);
+      expect(await stored("kept")).toEqual(games.map((g) => g.id));
+    });
+
+    it("a stats reset from a sign-in older than the deletion works as before", async () => {
+      const deletedAt = await deleteMe("reset");
+      const reset = () =>
+        exports.default.fetch("http://x/stats", {
+          method: "DELETE",
+          headers: authHeader("reset", { auth_time: Math.floor(deletedAt / 1000) - 3600 }),
+        });
+      expect((await reset()).status).toBe(200);
+      expect(await userRows("reset")).toEqual(noRows);
+      const now = Date.now();
+      const game = plain(now);
+      await upload("reset", now, now, game);
+      expect((await reset()).status).toBe(200);
+      expect(await userRows("reset")).toEqual({ ...noRows, results: 1, stats_resets: 1 });
+    });
   });
 });

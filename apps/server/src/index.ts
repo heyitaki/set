@@ -53,8 +53,9 @@ const handler = {
     // The token rides in the query (partysocket cannot set headers); joinRoom verifies it.
     if ((m = /^GET \/rooms\/([^/]+)\/ws$/.exec(route))) return joinRoom(request, m[1], env);
 
-    const uid = await authenticate(request, env);
-    if (!uid) return Response.json({ error: "unauthorized" }, { status: 401 });
+    const caller = await authenticate(request, env);
+    if (!caller) return Response.json({ error: "unauthorized" }, { status: 401 });
+    const { signedInAt, uid } = caller;
     const friends = url.searchParams.get("tab") === "friends";
     switch (route) {
       case "DELETE /me":
@@ -76,7 +77,7 @@ const handler = {
       case "POST /friends":
         return requestFriend(uid, await readJson(request), env);
       case "POST /results":
-        return submitResults(uid, await readJson(request), env);
+        return submitResults(uid, await readJson(request), env, signedInAt);
       case "POST /rooms":
         return createRoom(env);
       case "PUT /me/username":

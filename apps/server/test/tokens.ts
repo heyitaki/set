@@ -23,7 +23,9 @@ export function emulatorToken(uid: string, overrides?: JWTPayload): string {
   return `${b64url({ alg: "none", typ: "JWT" })}.${b64url(claims(uid, overrides))}.`;
 }
 
-export const authHeader = (uid: string) => ({ Authorization: `Bearer ${emulatorToken(uid)}` });
+export const authHeader = (uid: string, overrides?: JWTPayload) => ({
+  Authorization: `Bearer ${emulatorToken(uid, overrides)}`,
+});
 
 /** A local RS256 key pair standing in for Google's securetoken JWKS. */
 export async function rsaFixture() {
